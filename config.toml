@@ -1,0 +1,9 @@
+#本地tcp端口及标识信息
+[local]
+port = "8090"
+name = "仿真柜CAC"
+version = "v1.0.0"
+[zap]
+# 日志级别  如果为 -1 则表示打印实时值 建议保留 日志会自动归档和切割
+level = -1
+logInConsole = false

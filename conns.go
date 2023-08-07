@@ -1,11 +1,11 @@
 package trcb
 
-type ConnWapperMap interface {
+type ConnWrapperMap interface {
 	//Add Channel
-	Add(channel ConnWapper)
+	Add(id string, channel ConnWrapper)
 	//Remove Channel by ChannelId
 	Remove(lId string)
 	// Get channel by id
-	Get(channelId string) (ConnWapper, bool)
-	All() []ConnWapper
+	Get(channelId string) (ConnWrapper, bool)
+	All() []ConnWrapper
 }

@@ -48,7 +48,7 @@ $RECYCLE.BIN/
 *.lnk
 .idea
 *.log
+/data
 # End of https://www.toptal.com/developers/gitignore/api/windows,visualstudiocode
 
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
-

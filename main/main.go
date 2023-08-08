@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"trcb"
 	"trcb/logger"
@@ -19,6 +20,17 @@ func main() {
 	cli.SetUpgrade(trcb.GetUpgrader(cli.GetMeta()["p"]))
 	cli.Connect("127.0.0.1:10089")
 	for {
+		resp := &trcb.Device{ID: "610100000000", Points: []trcb.Point{
+			{ID: "00010000", Type: trcb.FLOAT64},
+		}}
+		data, err := json.Marshal(resp)
+		if err != nil {
+			log.Print(err.Error())
+		}
+		err = cli.Send(trcb.LogicFrame{Cmd: "read", PayLoad: string(data)})
+		if err != nil {
+			log.Print(err.Error())
+		}
 		f, err := cli.Read()
 		if err != nil {
 			log.Print(err.Error())

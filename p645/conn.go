@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strconv"
 	"trcb"
 	"trcb/logger"
 )
@@ -96,8 +97,50 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 }
 
 // WriteFrame implements trcb.Conn.
-func (c *Conn) WriteFrame(trcb.LogicFrame) error {
-	panic("unimplemented")
+func (c *Conn) WriteFrame(frame trcb.LogicFrame) error {
+	// 检查下发的逻辑协议
+	if frame.Cmd != "read" {
+		return errors.New("not supported cmd")
+	}
+	if frame.PayLoad == "" {
+		log.Warn("no payload ")
+		return nil
+	}
+	// trcb 连接
+	req := &trcb.Device{}
+
+	err := json.Unmarshal([]byte(frame.PayLoad), &req)
+	// 645 只支持 一个 point 下发
+	if err != nil {
+		return err
+	}
+	if len(req.Points) > 1 || len(req.Points) == 0 {
+		return errors.New("not supported Multiple or nil points ")
+	}
+	// 下发读请求
+	bf := bytes.NewBuffer(make([]byte, 0))
+	err = c.EncodePrefix(bf)
+	if err != nil {
+		return err
+	}
+	// 数据点位值为16进制
+	item, err := strconv.ParseInt(req.Points[0].ID, 16, 64)
+	if err != nil {
+		return err
+	}
+
+	read := ReadRequest(NewAddress(req.ID, LittleEndian), int32(item))
+	err = read.Encode(bf)
+
+	if err != nil {
+		return err
+	}
+	_, err = c.wr.Write(bf.Bytes())
+	if err != nil {
+		return err
+	}
+	return nil
+
 }
 
 type DefaultPrefixHandler struct{}

@@ -37,6 +37,21 @@ type DefaultServer struct {
 	once    sync.Once
 }
 
+// GetMeta implements trcb.Server.
+func (*DefaultServer) GetMeta() map[string]string {
+	panic("unimplemented")
+}
+
+// ServiceID implements trcb.Server.
+func (*DefaultServer) ServiceID() string {
+	panic("unimplemented")
+}
+
+// ServiceName implements trcb.Server.
+func (*DefaultServer) ServiceName() string {
+	panic("unimplemented")
+}
+
 func (d *DefaultServer) SetAcceptor(acceptor trcb.Acceptor) {
 	d.Acceptor = acceptor
 }
@@ -151,7 +166,7 @@ func (d *DefaultServer) connHandler(accept net.Conn) {
 		return
 	}
 	//保存到map之中
-	d.Add(id, &clientInfo)
+
 }
 
 // 处理上来的连接
@@ -159,7 +174,7 @@ type defaultAcceptor struct {
 }
 
 // Accept 将连接保存到内存之中
-func (a *defaultAcceptor) Accept(conn net.Conn, timeout time.Duration) (string, trcb.ConnClient, error) {
+func (a *defaultAcceptor) Accept(conn net.Conn, timeout time.Duration) (string, trcb.Meta, error) {
 	id := conn.RemoteAddr().String()
 	//获取配置中的数据进行赋值
 	client := trcb.ConnClient{}

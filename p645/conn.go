@@ -33,7 +33,6 @@ func init() {
 }
 
 func NewConn(conn net.Conn) trcb.Conn {
-
 	return &Conn{
 		Conn:          conn,
 		rd:            bufio.NewReaderSize(conn, 4096),
@@ -84,6 +83,7 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 		return trcb.LogicFrame{}, err
 	}
 	rd := decode.Data.(*ReadData)
+	
 	resp := &trcb.Device{ID: decode.Address.GetStrAddress(LittleEndian), Points: []trcb.Point{
 		{ID: rd.GetDataTypeStr(), Type: trcb.FLOAT64, Value: rd.GetFloat64Value(), StrValue: rd.GetValue()},
 	}}
@@ -92,14 +92,14 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 		return trcb.LogicFrame{}, err
 	}
 
-	return trcb.LogicFrame{Cmd: "read", PayLoad: string(data)}, nil
+	return trcb.LogicFrame{Cmd: trcb.Read, PayLoad: string(data)}, nil
 
 }
 
 // WriteFrame implements trcb.Conn.
 func (c *Conn) WriteFrame(frame trcb.LogicFrame) error {
 	// 检查下发的逻辑协议
-	if frame.Cmd != "read" {
+	if frame.Cmd != trcb.Read {
 		return errors.New("not supported cmd")
 	}
 	if frame.PayLoad == "" {

@@ -7,8 +7,10 @@ import (
 	"trcb/logger"
 	"trcb/tcp"
 
-	// 引入扩展协议包
+	// 注册扩展协议
 	_ "trcb/p645"
+	_ "trcb/p13762"
+	_ "trcb/p698"
 )
 
 func main() {
@@ -33,10 +35,9 @@ func main() {
 		}
 		f, err := cli.Read()
 		if err != nil {
+
 			log.Print(err.Error())
 		}
 		println(f.PayLoad)
 	}
 }
-
-// 创建本地与下行设备通讯的tcp服务

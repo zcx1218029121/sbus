@@ -12,6 +12,13 @@ const (
 	DefaultLoginWait = time.Second * 10
 	DefaultHeartbeat = time.Second * 55
 )
+const (
+	Read  Cmd = "read"
+	Fun   Cmd = "fun"
+	Write Cmd = "write"
+)
+
+type Cmd string
 
 type Meta map[string]string
 
@@ -23,7 +30,7 @@ type Service interface {
 
 // LogicFrame 逻辑报文
 type LogicFrame struct {
-	Cmd     string // set  event report
+	Cmd     Cmd // set  event report
 	PayLoad string
 }
 
@@ -107,7 +114,6 @@ type Point struct {
 	// 北向服务获取的点位 名称
 	Name string
 	// 数据类型
-
 	Type Type
 
 	// str 的值

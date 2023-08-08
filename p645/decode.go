@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"log"
 )
 
 type Decoder func(buffer *bytes.Buffer) (*InformationElement, error)

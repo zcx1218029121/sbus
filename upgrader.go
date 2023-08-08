@@ -4,7 +4,7 @@ import "net"
 
 var upgraders = make(map[string]Upgrade)
 
-// 注册协议
+// 注册协议升级器
 func Registration(name string, up Upgrade) {
 	upgraders[name] = up
 }
@@ -17,4 +17,6 @@ func Upgrader(conn net.Conn, name string) Conn {
 		return up(conn)
 	}
 }
-
+func GetUpgrader(name string) Upgrade {
+	return upgraders[name]
+}

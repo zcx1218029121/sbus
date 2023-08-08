@@ -108,7 +108,7 @@ type Point struct {
 	Name string
 	// 数据类型
 
-	Type string
+	Type Type
 
 	// str 的值
 	StrValue string

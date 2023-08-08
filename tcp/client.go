@@ -12,6 +12,7 @@ import (
 )
 
 var _ trcb.Dialer = (*defaultDialer)(nil)
+var log = logger.WithField("model", "🖥️")
 
 // 连接状态
 const (
@@ -46,11 +47,15 @@ type ClientOptions struct {
 }
 type Client struct {
 	sync.Mutex
+	//连接的元数据
 	Meta trcb.Meta
 	id   string
 	name string
+	// 拨号器 默认拨号器只有一个连接
 	trcb.Dialer
-	conn    trcb.Conn
+	// 连接器
+	conn trcb.Conn
+	//连接状态
 	state   int32
 	once    sync.Once
 	options ClientOptions
@@ -74,7 +79,7 @@ func (c *Client) Close() {
 	})
 }
 
-// Connect implements trcb.Client.
+// 连接
 func (c *Client) Connect(address string) error {
 	if !atomic.CompareAndSwapInt32(&c.state, StateIdle, StateConnected) {
 		return fmt.Errorf("client has connected")
@@ -100,13 +105,14 @@ func (c *Client) Connect(address string) error {
 	if rawConn == nil {
 		return fmt.Errorf("conn is nil")
 	}
-	// 升级连接器
+	// 升级连接
 	c.conn = c.Upgrade(rawConn)
+	log.Debugf("连接成功 ✅")
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()
 			if err != nil {
-				logger.WithField("module", "tcp.client").Warn("heartbealoop stopped - ", err)
+				log.Warn("heartbealoop 💖 stopped  - ", err)
 			}
 		}()
 
@@ -124,6 +130,10 @@ func (c *Client) heartbealoop() error {
 	return nil
 }
 func (c *Client) ping() error {
+	err := c.conn.Ping()
+	if err != nil {
+		return err
+	}
 	return c.conn.Flush()
 }
 

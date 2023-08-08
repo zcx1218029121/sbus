@@ -9,9 +9,8 @@ import (
 	"testing"
 	"trcb"
 )
-
-func Test_Client(t *testing.T) {
-
+// 测试连接
+func TestClient(t *testing.T) {
 	serv, e := net.Listen("tcp", ":10089")
 	if e != nil {
 		panic(e)
@@ -29,8 +28,8 @@ func Test_Client(t *testing.T) {
 			}(conn)
 		}
 	}()
-
 	c := NewClientWithProps("mock01", "mock", map[string]string{"protol": "mock"}, ClientOptions{})
+	// 升级连接
 	c.SetUpgrade(func(rawConn net.Conn) trcb.Conn {
 		return &MockConn{rawConn}
 	})
@@ -48,17 +47,28 @@ func Test_Client(t *testing.T) {
 			t.Fatalf(err.Error())
 		}
 		if f.PayLoad != "hello mocker" {
-			t.Fatalf("decoder erro")
+			t.Fatalf("decoder err")
 		}
-	
+
 	}
+	c.Close()
 
 }
 
 var _ trcb.Conn = (*MockConn)(nil)
 
+//模拟连接
 type MockConn struct {
 	net.Conn
+}
+
+// 连接的ping
+func (c *MockConn) Ping() error {
+	err := c.WriteFrame(trcb.LogicFrame{Cmd: "protol", PayLoad: "hello mocker"})
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Flush implements trcb.Conn.
@@ -87,16 +97,6 @@ func (c *MockConn) ReadFrame() (trcb.LogicFrame, error) {
 		return trcb.LogicFrame{}, err
 	}
 	return trcb.LogicFrame{Cmd: "report", PayLoad: string(data)}, nil
-}
-
-// ReadLoop implements trcb.Conn.
-func (*MockConn) ReadLoop(lst trcb.MessageListener) error {
-	panic("unimplemented")
-}
-
-// WriteAndRead implements trcb.Conn.
-func (c *MockConn) WriteAndRead(trcb.LogicFrame) (trcb.LogicFrame, error) {
-	return trcb.LogicFrame{}, nil
 }
 
 // WriteFrame implements trcb.Conn.

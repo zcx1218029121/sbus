@@ -49,21 +49,19 @@ type Server interface {
 	GetMeta() map[string]string
 }
 
-// ConnWrapper 连接升级  conn继承此类
+// 连接器处理
 type Conn interface {
 	net.Conn
 	// 读取解析过的协议Frame
 	ReadFrame() (LogicFrame, error)
 	// 写入协议frame
 	WriteFrame(LogicFrame) error
-	// 写入并读取协议Frame
-	WriteAndRead(LogicFrame) (LogicFrame, error)
 	//flush
 	Flush() error
-	// ReadLoop Read loop
-	ReadLoop(lst MessageListener) error
 	// Close 关闭连接 同时关闭 ReadLoop
 	Close() error
+	// Ping 连接如果需要心跳在这里处理
+	Ping() error
 }
 
 // Acceptor 处理连接
@@ -86,16 +84,46 @@ type Client interface {
 	// 关闭连接
 	Shutdown()
 }
+
+// 拨号器
 type Dialer interface {
 	DialAndHandshake(DialerContext) (net.Conn, error)
 }
+
+// 拨号上下文
 type DialerContext struct {
 	Id      string
 	Name    string
 	Address string
 	Timeout time.Duration
 }
-
-// 连接升级器和客户端是一一绑定的
-// 把原始tcp 升级成协议转换连接
 type Upgrade func(rawConn net.Conn) Conn
+
+// 设备采集vo
+type Point struct {
+	// 点位id
+	ID string
+
+	// 北向服务获取的点位 名称
+	Name string
+	// 数据类型
+
+	Type string
+
+	// str 的值
+	StrValue string
+
+	// 数值采集值
+	Value float64
+}
+type Device struct {
+	ID     string
+	Name   string
+	Points []Point
+}
+type Type string
+
+const (
+	FLOAT64 = "float64"
+	STRING  = "string"
+)

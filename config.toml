@@ -1,9 +1,14 @@
-#本地tcp端口及标识信息
-[local]
-port = "8090"
-name = "仿真柜CAC"
-version = "v1.0.0"
-[zap]
-# 日志级别  如果为 -1 则表示打印实时值 建议保留 日志会自动归档和切割
-level = -1
-logInConsole = false
+[channel]
+# 通道配置文件
+c645p1 = { "address" = "127.0.0.1:10089", "protocol" = "645" }
+c1376 = { "address" = "127.0.0.1:10090", "protocol" = "1376" }
+c698 = { "address" = "127.0.0.1:10090", "protocol" = "698" }
+[device]
+# 设备物模型配置文件
+gaea631 = { "cid" = "c645p1", model = { points = [
+    { "id" = "02030000", "name" = "02030000" },
+    { "id" = "02030000", "name" = "02030000" },
+    { "id" = "02030000", "name" = "02030000" },
+    { "id" = "02030000", "name" = "02030000" },
+], "interval" = 10 } }
+[http]

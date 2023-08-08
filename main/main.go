@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"trcb/core"
 	"trcb/global"
+
+	// 引入扩展协议包
+	_ "trcb/p645"
 )
 
 func main() {

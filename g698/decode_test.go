@@ -12,8 +12,6 @@ import (
 //测试数据长度
 func TestLen(t *testing.T) {
 
-	
-
 }
 func TestControl(t *testing.T) {
 	data := []byte{0x43}
@@ -22,7 +20,7 @@ func TestControl(t *testing.T) {
 	if c.HasNext {
 		t.Fatal("分Frame 错误")
 	}
-	
+
 }
 
 //Sa地址测试

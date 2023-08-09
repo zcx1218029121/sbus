@@ -8,12 +8,12 @@ import (
 	"io"
 	"net"
 	"trcb"
-	"trcb/logger"
+	"trcb/g698/choice"
+
 )
 
 // 698 驱动
 var _ trcb.Conn = (*Conn)(nil)
-var log = logger.WithField("model", "📨")
 
 type Conn struct {
 	net.Conn
@@ -44,6 +44,7 @@ func (*Conn) Ping() error {
 	return nil
 }
 
+//0x0000   读取 item code
 // ReadFrame implements trcb.Conn.
 func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 	head := make([]byte, 3)
@@ -77,14 +78,23 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 		return trcb.LogicFrame{}, errors.New("magic number end Is not correct except 0x16  ")
 	}
 	//处理拆包
-	log.Debugf("⬅️ [% x]", protocol)
+
+	f, err := DecodeFrame(bytes.NewBuffer(protocol))
+	if err != nil {
+		return trcb.LogicFrame{}, err
+	}
+
+	if f.GetApdu().GetChoice() == choice.GetResponseNormalList {
+		// build logic 协议
+
+	}
 
 	return trcb.LogicFrame{}, nil
 
 }
 
-// WriteFrame implements trcb.Conn.
-func (*Conn) WriteFrame(trcb.LogicFrame) error {
+// 写入Frame
+func (*Conn) WriteFrame(frame trcb.LogicFrame) error {
 	panic("unimplemented")
 }
 func Read(buffer *bytes.Buffer, data interface{}) error {

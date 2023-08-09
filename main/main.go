@@ -8,9 +8,9 @@ import (
 	"trcb/tcp"
 
 	// 注册扩展协议
-	_ "trcb/p645"
+	_ "trcb/g698"
 	_ "trcb/p13762"
-	_ "trcb/p698"
+	_ "trcb/p645"
 )
 
 func main() {
@@ -19,7 +19,7 @@ func main() {
 		Filename: "./data/gateway.log",
 	})
 	cli := tcp.NewClientWithProps("mock01", "mock", map[string]string{"p": "645"}, tcp.ClientOptions{})
-	cli.SetUpgrade(trcb.GetUpgrader(cli.GetMeta()["p"]))
+	trcb.UpgraderClinet(cli)
 	cli.Connect("127.0.0.1:10089")
 	for {
 		resp := &trcb.Device{ID: "610100000000", Points: []trcb.Point{

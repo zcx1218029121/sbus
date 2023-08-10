@@ -108,7 +108,6 @@ func (c *Conn) WriteFrame(lf trcb.LogicFrame) error {
 	if lf.Cmd == trcb.Read {
 		req := &trcb.Device{}
 		err := json.Unmarshal([]byte(lf.PayLoad), &req)
-		// 645 只支持 一个 point 下发
 		if err != nil {
 			return err
 		}

@@ -83,7 +83,6 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 		return trcb.LogicFrame{}, err
 	}
 	rd := decode.Data.(*ReadData)
-	
 	resp := &trcb.Device{ID: decode.Address.GetStrAddress(LittleEndian), Points: []trcb.Point{
 		{ID: rd.GetDataTypeStr(), Type: trcb.FLOAT64, Value: rd.GetFloat64Value(), StrValue: rd.GetValue()},
 	}}

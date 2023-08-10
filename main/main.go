@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"log"
 	"trcb"
 	"trcb/logger"
 	"trcb/tcp"
@@ -22,26 +21,23 @@ func main() {
 		Level:    "trace",
 		Filename: "./data/gateway.log",
 	})
-	cli := tcp.NewClientWithProps("mock01", "mock", map[string]string{"p": "gs330"}, tcp.ClientOptions{})
+	cli := tcp.NewClientWithProps("gs330", "gs330信号源1", map[string]string{"p": "gs330"}, tcp.ClientOptions{})
 	trcb.UpgraderClinet(cli)
 	cli.Connect("127.0.0.1:10089")
 	for {
-		resp := &trcb.Device{ID: "2", Points: []trcb.Point{
-			{ID: "00010000", Type: trcb.FLOAT64},
-		}}
+		resp := &trcb.Device{ID: "1", Points: []trcb.Point{}}
 		data, err := json.Marshal(resp)
 		if err != nil {
-			log.Print(err.Error())
+			logger.Error(err.Error())
 		}
 		err = cli.Send(trcb.LogicFrame{Cmd: "read", PayLoad: string(data)})
 		if err != nil {
-			log.Print(err.Error())
+			logger.Error(err.Error())
 		}
 		f, err := cli.Read()
 		if err != nil {
-
-			log.Print(err.Error())
+			logger.Error(err.Error())
 		}
-		println(f.PayLoad)
+		logger.Info(f.PayLoad)
 	}
 }

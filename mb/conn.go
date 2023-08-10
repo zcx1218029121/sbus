@@ -56,12 +56,12 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 	//获取报文响应报文长度+2
 	frameLen := head[2] + 2
 	payload := make([]byte, frameLen)
-	_, err = io.ReadFull(c.Conn, payload)
+	_, err = io.ReadFull(c.rd, payload)
 	if err != nil {
 		return trcb.LogicFrame{}, err
 	}
 	// CRC16 校验
-	crc, expect := CRC16(payload[:len(payload)-2]), binary.LittleEndian.Uint16(payload[len(payload)-2:])
+	crc, expect := CRC16(append(head, payload[:len(payload)-2]...)), binary.LittleEndian.Uint16(payload[len(payload)-2:])
 	if crc != expect {
 		return trcb.LogicFrame{}, fmt.Errorf("modbus: response crc '%x' does not match expected '%x'", expect, crc)
 	}
@@ -69,7 +69,6 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 	data := bytes2Uint16(payload)
 	// 批量读响应
 	if head[1] == 0x03 {
-
 		resp := &trcb.Device{ID: "1", Name: "", Points: []trcb.Point{
 			{ID: "0", Name: "Ua", Value: float64(data[0]) * 0.01},
 			{ID: "1", Name: "Ub", Value: float64(data[1]) * 0.01},
@@ -111,7 +110,6 @@ func (c *Conn) WriteFrame(lf trcb.LogicFrame) error {
 		if err != nil {
 			return err
 		}
-		// 设备id 值的是南向id 设备名称是总线唯一id
 		id, err := strconv.ParseInt(req.ID, 16, 64)
 		if err != nil {
 			return err

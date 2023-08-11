@@ -8,11 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 	"trcb"
-	"trcb/logger"
 )
 
 var _ trcb.Dialer = (*defaultDialer)(nil)
-var log = logger.WithField("model", "🖥️")
 
 // 连接状态
 const (
@@ -106,7 +104,7 @@ func (c *Client) Connect(address string) error {
 		return fmt.Errorf("conn is nil")
 	}
 	// 升级连接
-	c.conn = c.Upgrade(rawConn)
+	c.conn = c.Upgrade(rawConn, c.Meta)
 	log.Debugf("连接成功 ✅")
 	if c.options.Heartbeat > 0 {
 		go func() {

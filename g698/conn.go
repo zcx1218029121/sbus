@@ -9,7 +9,6 @@ import (
 	"net"
 	"trcb"
 	"trcb/g698/choice"
-
 )
 
 // 698 驱动
@@ -17,21 +16,28 @@ var _ trcb.Conn = (*Conn)(nil)
 
 type Conn struct {
 	net.Conn
-	rd *bufio.Reader
-	wr *bufio.Writer
+	rd   *bufio.Reader
+	wr   *bufio.Writer
+	meta trcb.Meta
+}
+
+// GetMeta implements trcb.Conn.
+func (c *Conn) GetMeta() trcb.Meta {
+	return c.meta
 }
 
 func init() {
-	trcb.Registration("698", func(rawConn net.Conn) trcb.Conn {
-		return NewConn(rawConn)
+	trcb.Registration("698", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return NewConn(rawConn, meta)
 	})
 }
 
-func NewConn(conn net.Conn) trcb.Conn {
+func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
 	return &Conn{
 		Conn: conn,
 		rd:   bufio.NewReaderSize(conn, 4096),
 		wr:   bufio.NewWriterSize(conn, 1024),
+		meta: meta,
 	}
 }
 

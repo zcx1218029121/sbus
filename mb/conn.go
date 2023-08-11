@@ -15,22 +15,29 @@ var _ trcb.Conn = (*Conn)(nil)
 
 type Conn struct {
 	net.Conn
-	rd *bufio.Reader
-	wr *bufio.Writer
+	rd   *bufio.Reader
+	wr   *bufio.Writer
+	meta trcb.Meta
+}
+
+// GetMeta implements trcb.Conn.
+func (c *Conn) GetMeta() trcb.Meta {
+	return c.meta
 }
 
 func init() {
 	// 注册 gs330 modbus 点位信息
-	trcb.Registration("gs330", func(rawConn net.Conn) trcb.Conn {
-		return NewConn(rawConn)
+	trcb.Registration("gs330", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return NewConn(rawConn, meta)
 	})
 }
 
-func NewConn(conn net.Conn) trcb.Conn {
+func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
 	return &Conn{
 		Conn: conn,
 		rd:   bufio.NewReaderSize(conn, 4096),
 		wr:   bufio.NewWriterSize(conn, 1024),
+		meta: meta,
 	}
 }
 
@@ -53,7 +60,6 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 	if err != nil {
 		return trcb.LogicFrame{}, err
 	}
-	//获取报文响应报文长度+2
 	frameLen := head[2] + 2
 	payload := make([]byte, frameLen)
 	_, err = io.ReadFull(c.rd, payload)
@@ -65,33 +71,33 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 	if crc != expect {
 		return trcb.LogicFrame{}, fmt.Errorf("modbus: response crc '%x' does not match expected '%x'", expect, crc)
 	}
-
 	data := bytes2Uint16(payload)
-	// 批量读响应
+	// 因为 modbus物模型难以维护 这里就默认采用modbus
 	if head[1] == 0x03 {
-		resp := &trcb.Device{ID: "1", Name: "", Points: []trcb.Point{
-			{ID: "0", Name: "Ua", Value: float64(data[0]) * 0.01},
-			{ID: "1", Name: "Ub", Value: float64(data[1]) * 0.01},
-			{ID: "2", Name: "Uc", Value: float64(data[2]) * 0.01},
-			{ID: "3", Name: "Ia", Value: float64(data[3]) * 0.001},
-			{ID: "4", Name: "Ib", Value: float64(data[4]) * 0.001},
-			{ID: "5", Name: "Ic", Value: float64(data[5]) * 0.001},
-			{ID: "6", Name: "Fuab", Value: float64(data[6]) * 0.1},
-			{ID: "7", Name: "Fuac", Value: float64(data[7]) * 0.1},
-			{ID: "8", Name: "Fuia", Value: float64(data[8]) * 0.1},
-			{ID: "9", Name: "Fuib", Value: float64(data[9]) * 0.1},
-			{ID: "10", Name: "Fuic", Value: float64(data[10]) * 0.1},
-			{ID: "11", Name: "Uas", Value: float64(data[11]) * 0.01},
-			{ID: "12", Name: "Ubs", Value: float64(data[12]) * 0.01},
-			{ID: "13", Name: "Ucs", Value: float64(data[13]) * 0.01},
-			{ID: "14", Name: "Ias", Value: float64(data[14]) * 0.001},
-			{ID: "15", Name: "Ibs", Value: float64(data[15]) * 0.001},
-			{ID: "16", Name: "Ics", Value: float64(data[16]) * 0.001},
-			{ID: "17", Name: "Fuabs", Value: float64(data[17]) * 0.1},
-			{ID: "18", Name: "Fuacs", Value: float64(data[18]) * 0.1},
-			{ID: "19", Name: "Fuias", Value: float64(data[19]) * 0.1},
-			{ID: "20", Name: "Fuibs", Value: float64(data[20]) * 0.1},
-			{ID: "21", Name: "Fuics", Value: float64(data[21]) * 0.1},
+
+		resp := &trcb.Device{ID: "1", Name: c.meta["name"], Points: []trcb.Point{
+			{ID: "0", Name: "Ua", Value: float64(data[0]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "1", Name: "Ub", Value: float64(data[1]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "2", Name: "Uc", Value: float64(data[2]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "3", Name: "Ia", Value: float64(data[3]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "4", Name: "Ib", Value: float64(data[4]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "5", Name: "Ic", Value: float64(data[5]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "6", Name: "Fuab", Value: float64(data[6]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "7", Name: "Fuac", Value: float64(data[7]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "8", Name: "Fuia", Value: float64(data[8]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "9", Name: "Fuib", Value: float64(data[9]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "10", Name: "Fuic", Value: float64(data[10]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "11", Name: "Uas", Value: float64(data[11]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "12", Name: "Ubs", Value: float64(data[12]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "13", Name: "Ucs", Value: float64(data[13]) * 0.01, Type: trcb.FLOAT64},
+			{ID: "14", Name: "Ias", Value: float64(data[14]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "15", Name: "Ibs", Value: float64(data[15]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "16", Name: "Ics", Value: float64(data[16]) * 0.001, Type: trcb.FLOAT64},
+			{ID: "17", Name: "Fuabs", Value: float64(data[17]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "18", Name: "Fuacs", Value: float64(data[18]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "19", Name: "Fuias", Value: float64(data[19]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "20", Name: "Fuibs", Value: float64(data[20]) * 0.1, Type: trcb.FLOAT64},
+			{ID: "21", Name: "Fuics", Value: float64(data[21]) * 0.1, Type: trcb.FLOAT64},
 		}}
 		data, err := json.Marshal(resp)
 		if err != nil {

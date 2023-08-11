@@ -25,10 +25,12 @@ type (
 	}
 	//WriteData 写数据
 	WriteData struct {
-		dataType    []byte
-		permissions byte
-		passWord    []byte
-		optCode     []byte
+		dataType []byte
+
+		passWord []byte
+		// 4 个字接
+		optCode  []byte
+		rawValue []byte
 	}
 	ReadRequestData struct {
 		dataType  []byte
@@ -42,11 +44,47 @@ type (
 	}
 )
 
+func (d WriteData) GetDataType() []byte {
+	return d.dataType
+}
+func (d WriteData) GetDataTypeStr() string {
+	return hex.EncodeToString(d.dataType)
+}
+
 func (d ReadData) GetDataType() []byte {
 	return d.dataType
 }
 func (d ReadData) GetDataTypeStr() string {
 	return hex.EncodeToString(d.dataType)
+}
+func (d WriteData) Encode(buffer *bytes.Buffer) error {
+	for index, b := range d.dataType {
+		d.dataType[index] = b + 0x33
+	}
+	if err := binary.Write(buffer, binary.LittleEndian, d.dataType); err != nil {
+		return err
+	}
+
+	for index, b := range d.passWord {
+		d.passWord[index] = b + 0x33
+	}
+	for index, b := range d.optCode {
+		d.optCode[index] = b + 0x33
+	}
+	for index, b := range d.rawValue {
+		d.rawValue[index] = b + 0x33
+	}
+	if err := binary.Write(buffer, binary.LittleEndian, d.passWord); err != nil {
+		return err
+	}
+	if err := binary.Write(buffer, binary.LittleEndian, d.optCode); err != nil {
+		return err
+	}
+	if err := binary.Write(buffer, binary.LittleEndian, d.rawValue); err != nil {
+		return err
+	}
+
+	return nil
 }
 func (d *ReadData) GetFloat64ValueWithTime() *ReadDataWithTime {
 	if d.dataType[3] == 0x01 {
@@ -59,7 +97,7 @@ func (d *ReadData) GetIntValue() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return value,nil
+	return value, nil
 }
 func (d *ReadData) GetFloat64Value() float64 {
 	var data float64
@@ -334,12 +372,25 @@ func (d ReadData) GetLen() byte {
 	}
 	return 4 + byte(len(Number2bcd(d.bcdValue)))
 }
+func NewWriteData(dataType int32, value []byte, passWord uint32, optCode uint32) WriteData {
+	return WriteData{dataType: Int2bytes(dataType), rawValue: value, passWord: uInt2bytes(passWord), optCode: uInt2bytes(optCode)}
+}
+func (d WriteData) GetLen() byte {
+	return 4 + 4 + 4 + byte(len(d.rawValue))
+}
 
 //ReadRequest 读数据
 func ReadRequest(address Address, itemCode int32) *Protocol {
 	c := NewControl()
 	c.SetState(Read)
 	d := NewReadData(itemCode, "")
+	return NewProtocol(address, d, c)
+
+}
+func WriteRequest(address Address, itemCode int32, value []byte, passWord uint32, optCode uint32) *Protocol {
+	c := NewControl()
+	c.SetState(Write)
+	d := NewWriteData(itemCode, value, passWord, optCode)
 	return NewProtocol(address, d, c)
 
 }

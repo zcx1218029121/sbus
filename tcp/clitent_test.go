@@ -9,6 +9,7 @@ import (
 	"testing"
 	"trcb"
 )
+
 // 测试连接
 func TestClient(t *testing.T) {
 	serv, e := net.Listen("tcp", ":10089")
@@ -30,7 +31,7 @@ func TestClient(t *testing.T) {
 	}()
 	c := NewClientWithProps("mock01", "mock", map[string]string{"protol": "mock"}, ClientOptions{})
 	// 升级连接
-	c.SetUpgrade(func(rawConn net.Conn) trcb.Conn {
+	c.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return &MockConn{rawConn}
 	})
 	err := c.Connect("127.0.0.1:10089")
@@ -60,6 +61,11 @@ var _ trcb.Conn = (*MockConn)(nil)
 //模拟连接
 type MockConn struct {
 	net.Conn
+}
+
+// GetMeta implements trcb.Conn.
+func (*MockConn) GetMeta() trcb.Meta {
+	panic("unimplemented")
 }
 
 // 连接的ping

@@ -11,7 +11,6 @@ func Viper() *viper.Viper {
 	v := viper.New()
 	v.SetConfigFile(global.CONFIG_ADDRESS)
 	err := v.ReadInConfig()
-	fmt.Println(v.AllSettings())
 	if err != nil {
 		panic(fmt.Errorf("配置文件错误: %s \n", err))
 	}

@@ -1,8 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"trcb"
+	"trcb/core"
+	"trcb/global"
 	"trcb/logger"
 	"trcb/tcp"
 
@@ -21,23 +22,27 @@ func main() {
 		Level:    "trace",
 		Filename: "./data/gateway.log",
 	})
-	cli := tcp.NewClientWithProps("gs330", "gs330信号源1", map[string]string{"p": "gs330"}, tcp.ClientOptions{})
-	trcb.UpgraderClinet(cli)
-	cli.Connect("127.0.0.1:10089")
-	for {
-		resp := &trcb.Device{ID: "1", Points: []trcb.Point{}}
-		data, err := json.Marshal(resp)
-		if err != nil {
-			logger.Error(err.Error())
-		}
-		err = cli.Send(trcb.LogicFrame{Cmd: "read", PayLoad: string(data)})
-		if err != nil {
-			logger.Error(err.Error())
-		}
-		f, err := cli.Read()
-		if err != nil {
-			logger.Error(err.Error())
-		}
-		logger.Info(f.PayLoad)
+	global.GVA_VP = core.Viper()
+	global.Clients = Clients()
+	dev, ok := global.Clients.Get("1")
+	if ok {
+		// json
+		dev.Send(trcb.LogicFrame{Cmd: "read", PayLoad: "{\"id\": \"1\"}"})
 	}
+
+}
+func Clients() tcp.Clients {
+	cs := tcp.NewClients()
+	for key, d := range global.GVA_CONFIG.Devices {
+		println(d.Meta["p"])
+		cli := tcp.NewClientWithProps(key, d.Meta["name"], d.Meta, tcp.ClientOptions{})
+		trcb.UpgraderClinet(cli)
+		err := cli.Connect(d.Address)
+		if err != nil {
+			logger.WithField("core", "Clients").Errorf("cli %s Connect error case %s", key, err.Error())
+		}
+		cs.Add(cli)
+	}
+	return cs
+
 }

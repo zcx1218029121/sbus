@@ -21,23 +21,30 @@ type Conn struct {
 	rd *bufio.Reader
 	wr *bufio.Writer
 	PrefixHandler
+	meta trcb.Meta
+}
+
+// GetMeta implements trcb.Conn.
+func (c *Conn) GetMeta() trcb.Meta {
+	return c.meta
 }
 
 var log = logger.WithField("model", "📨")
 
 // 注册连接升级器
 func init() {
-	trcb.Registration("645", func(rawConn net.Conn) trcb.Conn {
-		return NewConn(rawConn)
+	trcb.Registration("645", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return NewConn(rawConn, meta)
 	})
 }
 
-func NewConn(conn net.Conn) trcb.Conn {
+func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
 	return &Conn{
 		Conn:          conn,
 		rd:            bufio.NewReaderSize(conn, 4096),
 		wr:            bufio.NewWriterSize(conn, 1024),
 		PrefixHandler: &DefaultPrefixHandler{},
+		meta:          meta,
 	}
 }
 
@@ -98,9 +105,7 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 // WriteFrame implements trcb.Conn.
 func (c *Conn) WriteFrame(frame trcb.LogicFrame) error {
 	// 检查下发的逻辑协议
-	if frame.Cmd != trcb.Read {
-		return errors.New("not supported cmd")
-	}
+
 	if frame.PayLoad == "" {
 		log.Warn("no payload ")
 		return nil
@@ -127,16 +132,35 @@ func (c *Conn) WriteFrame(frame trcb.LogicFrame) error {
 	if err != nil {
 		return err
 	}
-
-	read := ReadRequest(NewAddress(req.ID, LittleEndian), int32(item))
-	err = read.Encode(bf)
-
-	if err != nil {
-		return err
+	if frame.Cmd == trcb.Read {
+		read := ReadRequest(NewAddress(req.ID, LittleEndian), int32(item))
+		err = read.Encode(bf)
+		if err != nil {
+			return err
+		}
+		_, err = c.wr.Write(bf.Bytes())
+		if err != nil {
+			return err
+		}
 	}
-	_, err = c.wr.Write(bf.Bytes())
-	if err != nil {
-		return err
+	if frame.Cmd == trcb.Write {
+		op, err := strconv.ParseInt(c.meta["op"], 10, 64)
+		if err != nil {
+			op = 0
+		}
+		pw, err := strconv.ParseInt(c.meta["pw"], 10, 64)
+		if err != nil {
+			pw = 0
+		}
+		write := WriteRequest(NewAddress(req.ID, LittleEndian), int32(item), []byte{1}, uint32(pw), uint32(op))
+		err = write.Encode(bf)
+		if err != nil {
+			return err
+		}
+		_, err = c.wr.Write(bf.Bytes())
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 

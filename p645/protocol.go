@@ -305,6 +305,14 @@ func Int2bytes(data int32) []byte {
 	b3[3] = uint8(data >> 24)
 	return b3
 }
+func uInt2bytes(data uint32) []byte {
+	var b3 = make([]byte, 4)
+	b3[0] = uint8(data)
+	b3[1] = uint8(data >> 8)
+	b3[2] = uint8(data >> 16)
+	b3[3] = uint8(data >> 24)
+	return b3
+}
 
 func WriteWithOffSet(buffer *bytes.Buffer, data byte) error {
 	return binary.Write(buffer, binary.LittleEndian, data+0x33)

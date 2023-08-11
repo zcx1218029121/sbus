@@ -13,11 +13,11 @@ func Registration(name string, up Upgrade) {
 }
 
 // 协议升级器
-func Upgrader(conn net.Conn, name string) Conn {
+func Upgrader(conn net.Conn, name string, meta Meta) Conn {
 	if up, ok := upgraders[name]; !ok {
 		panic("不支持的协议")
 	} else {
-		return up(conn)
+		return up(conn, meta)
 	}
 }
 func GetUpgrader(name string) Upgrade {

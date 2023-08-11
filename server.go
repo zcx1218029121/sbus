@@ -69,6 +69,7 @@ type Conn interface {
 	Close() error
 	// Ping 连接如果需要心跳在这里处理
 	Ping() error
+	GetMeta() Meta
 }
 
 // Acceptor 处理连接
@@ -104,28 +105,28 @@ type DialerContext struct {
 	Address string
 	Timeout time.Duration
 }
-type Upgrade func(rawConn net.Conn) Conn
+type Upgrade func(rawConn net.Conn, meta Meta) Conn
 
 // 设备采集vo
 type Point struct {
 	// 点位id
-	ID string
+	ID string `json:"id"`
 
 	// 北向服务获取的点位 名称
-	Name string
+	Name string `json:"name"`
 	// 数据类型
-	Type Type
+	Type Type `json:"type"`
 
 	// str 的值
-	StrValue string
+	StrValue string `json:"strValue"`
 
 	// 数值采集值
-	Value float64
+	Value float64 `json:"value"`
 }
 type Device struct {
-	ID     string
-	Name   string
-	Points []Point
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Points []Point `json:"points"`
 }
 type Type string
 

@@ -3,6 +3,7 @@ package tcp
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -143,12 +144,27 @@ func (c *Client) Read() (trcb.Frame, error) {
 	}
 	if c.options.Heartbeat > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
+	} else {
+		c.conn.SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
 	}
 	f, err := c.conn.ReadFrame()
 	if err != nil {
 		return nil, err
 	}
 	return f, nil
+}
+func (c *Client) ReadRaw(raw []byte) error {
+	if c.conn == nil {
+		return errors.New("connection is nil")
+	}
+	if c.options.Heartbeat > 0 {
+		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
+	}
+	_, err := io.ReadFull(c.conn, raw)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
 // Send implements trcb.Client.

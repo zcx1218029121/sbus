@@ -2,11 +2,12 @@ package mb
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"trcb"
 	"trcb/logger"
@@ -17,69 +18,126 @@ var _ trcb.Device = (*Device)(nil)
 
 // Modbus 设备封装
 type Device struct {
+	sync.Mutex
 	// tcp 连接
 	trcb.Client
 	// 设备模型  不支持热重载 点位读取 会根据请求 自动排序分组成pointGroup 对象 目前只支持 word 类型
 	Model      trcb.Model
 	pointGroup map[byte][]*Group
+	pointMap   map[string]trcb.Point
 }
 
 // 创建modbus 启动
-func NewDevice(cli trcb.Client, model trcb.Model) *Device {
-	pg := Groups(model)
-	return &Device{Client: cli, Model: model, pointGroup: pg}
+func NewDevice(cli trcb.Client, md trcb.Model) *Device {
+	pg := Groups(md)
+
+	pm := make(map[string]trcb.Point)
+	for _, p := range md.Points {
+		pm[p.ID] = p
+	}
+	return &Device{Client: cli, Model: md, pointGroup: pg, pointMap: pm}
 }
 
-// 这里 只处理 写请求 采集的同步读功能不支持
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
+	d.Lock()
+	defer d.Unlock()
 	if lf.Cmd != trcb.Write {
 		return nil, errors.New("no Supported Cmd")
 	}
+
+	resp := []trcb.Point{}
+	for _, p := range lf.Points {
+		if p.ID != "" {
+			p.Address = d.pointMap[p.ID].Address
+		} else {
+			if p.Address == "" {
+				return nil, errors.New("id or address cant be nil")
+			}
+		}
+
+		data, err := buildWriteRequest(p)
+		if err != nil {
+			return nil, err
+		}
+		err = d.Send(data)
+		log.Debugf("send [%x]", data)
+		if err != nil {
+			return nil, err
+		}
+		f := make([]byte, 8)
+		err = d.ReadRaw(f)
+		if err != nil {
+			log.Error(err.Error())
+			return nil, err
+		}
+		frame := f
+		log.Debugf("read [%x]", f)
+		paload := frame[3:]
+		crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
+		if crc != expect {
+			log.Errorf("crc error")
+			return nil, err
+		}
+
+		resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, StrValue: "ok"})
+	}
+
 	// 目前只支持处理一条
-	return nil, nil
+	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
 }
 
 // ReadLoop implements trcb.Device.
 func (d *Device) ReadLoop() error {
 	for {
-		time.Sleep(1 * time.Second)
+		result := []trcb.Point{}
 		for _, v := range d.pointGroup {
-			for _, g := range v {
-				data, err := buildRequest(g)
-				if err != nil {
-					log.Error(err.Error())
-					continue
-				}
-				err = d.Send(data)
-				if err != nil {
-					log.Error(err.Error())
-					continue
-				}
-				f, err := d.Read()
-				if err != nil {
-					log.Error(err.Error())
-					continue
-				}
-				frame := f.GetPayload()
-				paload := frame[3:]
-				crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
-				if crc != expect {
-					log.Errorf("crc error")
-					continue
-				}
-				uword := bytes2Uint16(paload[:len(paload)-2])
-				if len(uword) < len(g.Mp) {
-					log.Errorf("size error")
-					continue
-				}
-				for i, mp := range g.Mp {
-					mp.Value = float64(uword[i])
-					fmt.Printf("[%s :%.2f ]\n", mp.ID, (mp.Value))
-				}
+			time.Sleep(500 * time.Millisecond)
+			func() {
+				d.Lock()
+				defer d.Unlock()
+				for _, g := range v {
+					data, err := buildRequest(g)
+					if err != nil {
+						log.Error(err.Error())
+						continue
+					}
+					log.Debugf("send [%x]", data)
+					err = d.Send(data)
+					if err != nil {
+						log.Error(err.Error())
+						continue
+					}
+					f, err := d.Read()
+					if err != nil {
+						log.Error(err.Error())
+						continue
+					}
+					log.Debugf("read [%x]", f.GetPayload())
+					frame := f.GetPayload()
+					paload := frame[3:]
+					crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
+					if crc != expect {
+						log.Errorf("crc error")
+						continue
+					}
+					uword := bytes2Uint16(paload[:len(paload)-2])
+					if len(uword) != len(g.Mp) {
+						log.Errorf("size error")
+						continue
+					}
+					for i, mp := range g.Mp {
+						if mp.Rate == 0 {
+							mp.Rate = 1
+						}
+						result = append(result, trcb.Point{ID: mp.ID, Name: mp.Name, Address: mp.Address, Rate: mp.Rate, Value: float64(uword[i]) * mp.Rate})
+					}
 
-			}
+				}
+			}()
 
 		}
+		data, _ := json.Marshal(&result)
+		println(string(data))
 	}
 }
 
@@ -92,7 +150,7 @@ type modbusPoint struct {
 }
 
 func newModbusPoint(p trcb.Point) *modbusPoint {
-	meta := strings.Split(p.ID, "!")
+	meta := strings.Split(p.Address, "!")
 	if len(meta) < 2 {
 		return nil
 	}
@@ -175,6 +233,25 @@ func buildRequest(group *Group) ([]byte, error) {
 	aduRequest, err := frame.encodeRTUFrame(byte(group.salveId), ProtocolDataUnit{
 		FuncCode: FuncCodeReadHoldingRegisters,
 		Data:     uint162Bytes(uint16(group.start), uint16(len(group.Mp))),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return aduRequest, nil
+
+}
+func buildWriteRequest(p trcb.Point) ([]byte, error) {
+	mp := newModbusPoint(p)
+	if mp == nil {
+		return nil, errors.New("point is error")
+	}
+	if mp.Rate == 0 {
+		mp.Rate = 1
+	}
+	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	aduRequest, err := frame.encodeRTUFrame(byte(mp.salveId), ProtocolDataUnit{
+		FuncCode: FuncCodeWriteMultipleRegisters,
+		Data:     pduDataBlockSuffix(uint162Bytes(uint16(mp.Value/mp.Rate)), uint16(mp.offset), 1),
 	})
 	if err != nil {
 		return nil, err

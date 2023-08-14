@@ -87,6 +87,8 @@ type Client interface {
 	Close()
 	// 关闭连接
 	Shutdown()
+	// 特殊处理modbus连接
+	ReadRaw(raw []byte) error
 }
 
 // 拨号器
@@ -106,8 +108,9 @@ type Upgrade func(rawConn net.Conn, meta Meta) Conn
 // 设备采集vo
 type Point struct {
 	// 点位id
-	ID string `json:"id"`
+	ID      string `json:"id"`
 
+	Address string `json:"address"`
 	// 北向服务获取的点位 名称
 	Name string `json:"name"`
 	// 数据类型

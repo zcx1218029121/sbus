@@ -74,6 +74,7 @@ func NewLengthFieldBasedConnWithRW(conn net.Conn,
 
 // Flush implements zim.Conn
 func (c *LengthFieldBasedConn) Flush() error {
+
 	return c.wr.Flush()
 }
 
@@ -189,7 +190,7 @@ func alignment(order binary.ByteOrder, lenFiled []byte, exp uint64) []byte {
 }
 
 // WriteFrame implements zim.Conn
-func (c *LengthFieldBasedConn) WriteFrame( payload []byte) error {
+func (c *LengthFieldBasedConn) WriteFrame(payload []byte) error {
 	//  屏蔽 除了 OpBinary 之外的操作
 
 	_, err := c.Write(payload)

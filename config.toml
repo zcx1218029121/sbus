@@ -1,2 +1,2 @@
 [devices]
-"1"={"address"="127.0.0.1:61000",meta={"p"="gs330","pw"="123456","op"="123456",name="信号源1"}}
+"1"={"address"="down.zanp.cn:5004",meta={"p"="gs330",name="信号源1","id"="1"}}

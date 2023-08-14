@@ -4,4 +4,6 @@ import "errors"
 
 var ErrStatsNil = errors.New("err:stats nil")
 
-type StatsStorage interface{}
+// 存储采集数据的值
+type StatsStorage interface {
+}

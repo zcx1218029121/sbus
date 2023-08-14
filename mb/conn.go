@@ -3,7 +3,6 @@ package mb
 import (
 	"bufio"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -15,9 +14,10 @@ var _ trcb.Conn = (*Conn)(nil)
 
 type Conn struct {
 	net.Conn
-	rd   *bufio.Reader
-	wr   *bufio.Writer
-	meta trcb.Meta
+	rd      *bufio.Reader
+	wr      *bufio.Writer
+	meta    trcb.Meta
+	slaveId byte
 }
 
 // GetMeta implements trcb.Conn.
@@ -27,17 +27,21 @@ func (c *Conn) GetMeta() trcb.Meta {
 
 func init() {
 	// 注册 gs330 modbus 点位信息
-	trcb.Registration("gs330", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
-		return NewConn(rawConn, meta)
-	})
+	// 拆包器
+	//c := NewLengthFieldBasedConn(&MockConn{data: data}, 2, 65535, 1, 2, 0, binary.BigEndian)
 }
 
 func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
+	id, err := strconv.ParseInt(meta["id"], 16, 64)
+	if err != nil {
+		id = 0
+	}
 	return &Conn{
-		Conn: conn,
-		rd:   bufio.NewReaderSize(conn, 4096),
-		wr:   bufio.NewWriterSize(conn, 1024),
-		meta: meta,
+		Conn:    conn,
+		rd:      bufio.NewReaderSize(conn, 4096),
+		wr:      bufio.NewWriterSize(conn, 1024),
+		meta:    meta,
+		slaveId: byte(id),
 	}
 }
 
@@ -53,91 +57,87 @@ func (c *Conn) Ping() error {
 }
 
 // ReadFrame implements trcb.Conn.
-func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
+func (c *Conn) ReadFrame() (trcb.Frame, error) {
 	// 读取报文头
 	head := make([]uint8, 3)
 	_, err := io.ReadAtLeast(c.rd, head, 3)
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 	frameLen := head[2] + 2
 	payload := make([]byte, frameLen)
 	_, err = io.ReadFull(c.rd, payload)
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 	// CRC16 校验
 	crc, expect := CRC16(append(head, payload[:len(payload)-2]...)), binary.LittleEndian.Uint16(payload[len(payload)-2:])
 	if crc != expect {
-		return trcb.LogicFrame{}, fmt.Errorf("modbus: response crc '%x' does not match expected '%x'", expect, crc)
+		return nil, fmt.Errorf("modbus: response crc '%x' does not match expected '%x'", expect, crc)
 	}
-	data := bytes2Uint16(payload)
-	// 因为 modbus物模型难以维护 这里就默认采用modbus
+	// data := bytes2Uint16(payload)
 	if head[1] == 0x03 {
-
-		resp := &trcb.Device{ID: "1", Name: c.meta["name"], Points: []trcb.Point{
-			{ID: "0", Name: "Ua", Value: float64(data[0]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "1", Name: "Ub", Value: float64(data[1]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "2", Name: "Uc", Value: float64(data[2]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "3", Name: "Ia", Value: float64(data[3]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "4", Name: "Ib", Value: float64(data[4]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "5", Name: "Ic", Value: float64(data[5]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "6", Name: "Fuab", Value: float64(data[6]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "7", Name: "Fuac", Value: float64(data[7]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "8", Name: "Fuia", Value: float64(data[8]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "9", Name: "Fuib", Value: float64(data[9]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "10", Name: "Fuic", Value: float64(data[10]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "11", Name: "Uas", Value: float64(data[11]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "12", Name: "Ubs", Value: float64(data[12]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "13", Name: "Ucs", Value: float64(data[13]) * 0.01, Type: trcb.FLOAT64},
-			{ID: "14", Name: "Ias", Value: float64(data[14]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "15", Name: "Ibs", Value: float64(data[15]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "16", Name: "Ics", Value: float64(data[16]) * 0.001, Type: trcb.FLOAT64},
-			{ID: "17", Name: "Fuabs", Value: float64(data[17]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "18", Name: "Fuacs", Value: float64(data[18]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "19", Name: "Fuias", Value: float64(data[19]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "20", Name: "Fuibs", Value: float64(data[20]) * 0.1, Type: trcb.FLOAT64},
-			{ID: "21", Name: "Fuics", Value: float64(data[21]) * 0.1, Type: trcb.FLOAT64},
-		}}
-		data, err := json.Marshal(resp)
-		if err != nil {
-			return trcb.LogicFrame{}, err
-		}
-		return trcb.LogicFrame{Cmd: trcb.Read, PayLoad: string(data)}, nil
+		// resp := &trcb.Device{ID: "1", Name: c.meta["name"], Points: []trcb.Point{
+		// 	{ID: "0", Name: "Ua", Value: float64(data[0]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "1", Name: "Ub", Value: float64(data[1]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "2", Name: "Uc", Value: float64(data[2]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "3", Name: "Ia", Value: float64(data[3]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "4", Name: "Ib", Value: float64(data[4]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "5", Name: "Ic", Value: float64(data[5]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "6", Name: "Fuab", Value: float64(data[6]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "7", Name: "Fuac", Value: float64(data[7]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "8", Name: "Fuia", Value: float64(data[8]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "9", Name: "Fuib", Value: float64(data[9]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "10", Name: "Fuic", Value: float64(data[10]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "11", Name: "Uas", Value: float64(data[11]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "12", Name: "Ubs", Value: float64(data[12]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "13", Name: "Ucs", Value: float64(data[13]) * 0.01, Type: trcb.FLOAT64},
+		// 	{ID: "14", Name: "Ias", Value: float64(data[14]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "15", Name: "Ibs", Value: float64(data[15]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "16", Name: "Ics", Value: float64(data[16]) * 0.001, Type: trcb.FLOAT64},
+		// 	{ID: "17", Name: "Fuabs", Value: float64(data[17]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "18", Name: "Fuacs", Value: float64(data[18]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "19", Name: "Fuias", Value: float64(data[19]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "20", Name: "Fuibs", Value: float64(data[20]) * 0.1, Type: trcb.FLOAT64},
+		// 	{ID: "21", Name: "Fuics", Value: float64(data[21]) * 0.1, Type: trcb.FLOAT64},
+		// }}
+		// data, err := json.Marshal(resp)
+		// if err != nil {
+		// 	return trcb.LogicFrame{}, err
+		// }
+		// return trcb.LogicFrame{Cmd: trcb.Read, PayLoad: string(data)}, nil
 	}
 
-	return trcb.LogicFrame{}, nil
+	return nil, nil
 }
-func (c *Conn) WriteFrame(lf trcb.LogicFrame) error {
+func (c *Conn) WriteFrame([]byte) error {
 
-	if lf.Cmd == trcb.Read {
-		req := &trcb.Device{}
-		err := json.Unmarshal([]byte(lf.PayLoad), &req)
-		if err != nil {
-			return err
-		}
-		id, err := strconv.ParseInt(req.ID, 16, 64)
-		if err != nil {
-			return err
-		}
-		frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
-		aduRequest, err := frame.encodeRTUFrame(byte(id), ProtocolDataUnit{
-			FuncCode: FuncCodeReadHoldingRegisters,
-			Data:     uint162Bytes(0, 22),
-		})
-		if err != nil {
-			return err
-		}
-		_, err = c.wr.Write(aduRequest)
-		if err != nil {
-			return err
-		}
-	}
+	// if lf.Cmd == trcb.Read {
+	// 	if lf.PayLoad != "" {
+	// 		// req := &trcb.Device{}
+	// 		// err := json.Unmarshal([]byte(lf.PayLoad), &req)
+	// 		// if err != nil {
+	// 		// 	return err
+	// 		// }
+	// 	}
+	// 	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	// 	aduRequest, err := frame.encodeRTUFrame(c.slaveId, ProtocolDataUnit{
+	// 		FuncCode: FuncCodeReadHoldingRegisters,
+	// 		Data:     uint162Bytes(0, 22),
+	// 	})
+	// 	if err != nil {
+	// 		return err
+	// 	}
+	// 	_, err = c.wr.Write(aduRequest)
+	// 	if err != nil {
+	// 		return err
+	// 	}
+	// }
 
-	if lf.Cmd == trcb.Write {
-		//拼接写入响应
+	// if lf.Cmd == trcb.Write {
+	// 	//拼接写入响应
 
-	}
+	// }
 
 	return nil
 }

@@ -105,7 +105,7 @@ func (c *Client) Connect(address string) error {
 	}
 	// 升级连接
 	c.conn = c.Upgrade(rawConn, c.Meta)
-	log.Debugf("连接成功 ✅")
+	log.Debugf("✅ %s:%s  连接成功 ", c.ServiceID(), c.ServiceName())
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()
@@ -128,10 +128,6 @@ func (c *Client) heartbealoop() error {
 	return nil
 }
 func (c *Client) ping() error {
-	err := c.conn.Ping()
-	if err != nil {
-		return err
-	}
 	return c.conn.Flush()
 }
 
@@ -141,22 +137,22 @@ func (c *Client) GetMeta() map[string]string {
 }
 
 // Read implements trcb.Client.
-func (c *Client) Read() (trcb.LogicFrame, error) {
+func (c *Client) Read() (trcb.Frame, error) {
 	if c.conn == nil {
-		return trcb.LogicFrame{}, errors.New("connection is nil")
+		return nil, errors.New("connection is nil")
 	}
 	if c.options.Heartbeat > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
 	}
 	f, err := c.conn.ReadFrame()
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 	return f, nil
 }
 
 // Send implements trcb.Client.
-func (c *Client) Send(frame trcb.LogicFrame) error {
+func (c *Client) Send(frame []byte) error {
 	if atomic.LoadInt32(&c.state) == 0 {
 		return fmt.Errorf("connection is nil")
 	}

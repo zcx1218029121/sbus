@@ -1,6 +1,7 @@
 package global
 
 import (
+	"trcb"
 	"trcb/conf"
 
 	"github.com/spf13/viper"
@@ -14,4 +15,5 @@ var (
 	GVA_CONFIG *conf.Config
 	//GVA_VP  viper 全局配置文件
 	GVA_VP *viper.Viper
+	GVA_STORE trcb.StatsStorage
 )

@@ -74,3 +74,91 @@ func (sf *protocolFrame) encodeRTUFrame(slaveID byte, pdu ProtocolDataUnit) ([]b
 	requestAdu = append(requestAdu, byte(checksum), byte(checksum>>8))
 	return requestAdu, nil
 }
+
+// uint162Bytes creates a sequence of uint16 data.
+func uint162Bytes(value ...uint16) []byte {
+	data := make([]byte, 2*len(value))
+	for i, v := range value {
+		binary.BigEndian.PutUint16(data[i*2:], v)
+	}
+	return data
+}
+
+// bytes2Uint16 bytes convert to uint16 for register.
+func bytes2Uint16(buf []byte) []uint16 {
+	data := make([]uint16, 0, len(buf)/2)
+	for i := 0; i < len(buf)/2; i++ {
+		data = append(data, binary.BigEndian.Uint16(buf[i*2:]))
+	}
+	return data
+}
+
+// pduDataBlockSuffix creates a sequence of uint16 data and append the suffix plus its length.
+func pduDataBlockSuffix(suffix []byte, value ...uint16) []byte {
+	length := 2 * len(value)
+	data := make([]byte, length+1+len(suffix))
+	for i, v := range value {
+		binary.BigEndian.PutUint16(data[i*2:], v)
+	}
+	data[length] = uint8(len(suffix))
+	copy(data[length+1:], suffix)
+	return data
+}
+
+// responseError response error.
+func responseError(response ProtocolDataUnit) error {
+	mbError := &ExceptionError{}
+	if response.Data != nil && len(response.Data) > 0 {
+		mbError.ExceptionCode = response.Data[0]
+	}
+	return mbError
+}
+
+// Exception Code
+const (
+	ExceptionCodeIllegalFunction                    = 1
+	ExceptionCodeIllegalDataAddress                 = 2
+	ExceptionCodeIllegalDataValue                   = 3
+	ExceptionCodeServerDeviceFailure                = 4
+	ExceptionCodeAcknowledge                        = 5
+	ExceptionCodeServerDeviceBusy                   = 6
+	ExceptionCodeNegativeAcknowledge                = 7
+	ExceptionCodeMemoryParityError                  = 8
+	ExceptionCodeGatewayPathUnavailable             = 10
+	ExceptionCodeGatewayTargetDeviceFailedToRespond = 11
+)
+
+// ExceptionError implements error interface.
+type ExceptionError struct {
+	ExceptionCode byte
+}
+
+// Error converts known modbus exception code to error message.
+func (e *ExceptionError) Error() string {
+	var name string
+	switch e.ExceptionCode {
+	case ExceptionCodeIllegalFunction:
+		name = "illegal function"
+	case ExceptionCodeIllegalDataAddress:
+		name = "illegal data address"
+	case ExceptionCodeIllegalDataValue:
+		name = "illegal data value"
+	case ExceptionCodeServerDeviceFailure:
+		name = "server device failure"
+	case ExceptionCodeAcknowledge:
+		name = "acknowledge"
+	case ExceptionCodeServerDeviceBusy:
+		name = "server device busy"
+	case ExceptionCodeNegativeAcknowledge:
+		name = "Negative Acknowledge"
+	case ExceptionCodeMemoryParityError:
+		name = "memory parity error"
+	case ExceptionCodeGatewayPathUnavailable:
+		name = "gateway path unavailable"
+	case ExceptionCodeGatewayTargetDeviceFailedToRespond:
+		name = "gateway target device failed to respond"
+	default:
+		name = "unknown"
+	}
+	return fmt.Sprintf("modbus: exception '%v' (%s)", e.ExceptionCode, name)
+}

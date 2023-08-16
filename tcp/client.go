@@ -10,7 +10,9 @@ import (
 	"time"
 	"trcb"
 )
+
 var _ trcb.Dialer = (*defaultDialer)(nil)
+var ErrConnNil = errors.New("connection is nil")
 
 // 连接状态
 const (
@@ -64,7 +66,6 @@ type Client struct {
 func (c *Client) SetUpgrade(up trcb.Upgrade) {
 	c.Upgrade = up
 }
-
 // 关闭tcp连接
 func (c *Client) Close() {
 	c.once.Do(func() {
@@ -139,7 +140,7 @@ func (c *Client) GetMeta() map[string]string {
 // Read implements trcb.Client.
 func (c *Client) Read() (trcb.Frame, error) {
 	if c.conn == nil {
-		return nil, errors.New("connection is nil")
+		return nil, ErrConnNil
 	}
 	if c.options.Heartbeat > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
@@ -154,7 +155,7 @@ func (c *Client) Read() (trcb.Frame, error) {
 }
 func (c *Client) ReadRaw(raw []byte) error {
 	if c.conn == nil {
-		return errors.New("connection is nil")
+		return ErrConnNil
 	}
 	if c.options.Heartbeat > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
@@ -169,7 +170,7 @@ func (c *Client) ReadRaw(raw []byte) error {
 // Send implements trcb.Client.
 func (c *Client) Send(frame []byte) error {
 	if atomic.LoadInt32(&c.state) == 0 {
-		return fmt.Errorf("connection is nil")
+		return ErrConnNil
 	}
 	c.Lock()
 	defer c.Unlock()

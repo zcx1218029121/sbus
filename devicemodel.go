@@ -34,8 +34,8 @@ func (*deviceModels) Remove(id string) {
 }
 
 // 驱动模型抽象
-// 负责 管理采集循环
-// 同步推送到 状态管理器
+// 1. 管理采集循环
+// 2. 同步推送到 状态管理器
 type deviceModel struct {
 	Device
 	Model
@@ -45,13 +45,15 @@ type deviceModel struct {
 
 // Write implements DeviceModel.
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
-
-	// 拦截 LogicFrame 为Id 写入物模型的id
-
+	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
+	// 目的是给予 业务侧 写入和读取 没有在总线定义的数据
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
 				wf.Points[i].Address = md.Address
+				wf.Points[i].Rate = md.Rate
+				wf.Points[i].Name = md.Name
+				wf.Points[i].Symbol = md.Symbol
 			}
 		}
 	}

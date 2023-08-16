@@ -15,7 +15,7 @@ import (
 var log = logger.WithField("🚀", "modbus")
 var _ trcb.Device = (*Device)(nil)
 
-// Modbus 设备封装
+// Modbus 设备封装 负责把原始报文 封装成逻辑协议
 type Device struct {
 	sync.Mutex
 	trcb.Client
@@ -28,10 +28,11 @@ func NewDevice(cli trcb.Client) *Device {
 
 // 支持批量点位写入设定值
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
+	// 串口 睡眠时间
+	// 不抱着锁睡
 	time.Sleep(100 * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
-	// 处理读请求
 	if lf.Cmd == trcb.Read {
 		return d.doRead(lf)
 	}
@@ -39,35 +40,39 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		return nil, errors.New("no Supported Cmd")
 	}
 	resp := []trcb.Point{}
+	// 忽略设置错误
 	for _, p := range lf.Points {
 		data, err := buildWriteRequest(p)
 		if err != nil {
-			return nil, err
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
+			continue
 		}
 		err = d.Send(data)
 		log.Debugf("send [%x]", data)
 		if err != nil {
-			return nil, err
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
+			continue
 		}
 		f := make([]byte, 8)
 		err = d.ReadRaw(f)
 		if err != nil {
-			log.Error(err.Error())
-			return nil, err
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
+			continue
 		}
 		frame := f
 		log.Debugf("read [%x]", f)
 		paload := frame[3:]
 		crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
 		if crc != expect {
-			log.Errorf("crc error")
-			return nil, err
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: "crc error"})
+			continue
 		}
-
-		resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, StrValue: "ok"})
+		resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: "ok"})
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
 }
+
+// doRead 读取设备的device
 func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
 	pg := Groups(lf.Points)
@@ -78,26 +83,11 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 				log.Error(err.Error())
 				continue
 			}
-			log.Debugf("send [%x]", data)
-			err = d.Send(data)
+			uword, err := d.sendAndRead(data)
 			if err != nil {
 				log.Error(err.Error())
 				continue
 			}
-			f, err := d.Read()
-			if err != nil {
-				log.Error(err.Error())
-				continue
-			}
-			log.Debugf("read [%x]", f.GetPayload())
-			frame := f.GetPayload()
-			paload := frame[3:]
-			crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
-			if crc != expect {
-				log.Errorf("crc error")
-				continue
-			}
-			uword := bytes2Uint16(paload[:len(paload)-2])
 			if len(uword) != len(g.Mp) {
 				log.Errorf("size error")
 				continue
@@ -110,11 +100,30 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			}
 		}
 	}
-	return &trcb.LogicFrame{
-		Cmd:     trcb.Read,
-		Points:  result,
-		PayLoad: "ok",
-	}, nil
+	return &trcb.LogicFrame{Cmd: trcb.Read, Points: result, PayLoad: "ok"}, nil
+}
+
+//发送并读取 报文
+func (d *Device) sendAndRead(data []byte) ([]uint16, error) {
+	log.Debugf("send [%x]", data)
+	err := d.Send(data)
+	if err != nil {
+		return nil, err
+	}
+	f, err := d.Read()
+	if err != nil {
+
+		return nil, err
+	}
+	log.Debugf("read [%x]", f.GetPayload())
+	frame := f.GetPayload()
+	paload := frame[3:]
+	crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
+	if crc != expect {
+		return nil, errors.New("CRC ERR")
+	}
+	uword := bytes2Uint16(paload[:len(paload)-2])
+	return uword, nil
 }
 
 // modbus 点位

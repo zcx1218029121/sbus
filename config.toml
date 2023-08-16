@@ -1,2 +1,4 @@
 [devices]
 "1"={"address"="down.zanp.cn:5004",meta={"p"="gs330",name="信号源1","id"="1"}}
+[model]
+1={}

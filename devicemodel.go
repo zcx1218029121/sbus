@@ -1,0 +1,81 @@
+package trcb
+
+import (
+	"sync"
+	"time"
+)
+
+var _ DeviceModel = (*deviceModel)(nil)
+var _ DeviceModels = (*deviceModels)(nil)
+
+type DeviceModels interface {
+	Add(dm DeviceModel)
+	Remove(id string)
+	Get(id string) (dm DeviceModel, ok bool)
+}
+
+type deviceModels struct {
+	sync.Map
+}
+
+// Add implements DeviceModels.
+func (d *deviceModels) Add(dm DeviceModel) {
+
+}
+
+// Get implements DeviceModels.
+func (*deviceModels) Get(id string) (dm DeviceModel, ok bool) {
+	panic("")
+}
+
+// Remove implements DeviceModels.
+func (*deviceModels) Remove(id string) {
+
+}
+
+// 驱动模型抽象
+// 负责 管理采集循环
+// 同步推送到 状态管理器
+type deviceModel struct {
+	Device
+	Model
+	StatsStorage
+	pointMap map[string]Point
+}
+
+// Write implements DeviceModel.
+func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+
+	// 拦截 LogicFrame 为Id 写入物模型的id
+
+	for i := 0; i < len(wf.Points); i++ {
+		if wf.Points[i].ID != "" {
+			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
+				wf.Points[i].Address = md.Address
+			}
+		}
+	}
+
+	return d.Push(wf)
+}
+
+// 采集循环  向驱动发送所有点的采集请求
+func (d *deviceModel) ReadLoop() error {
+	for {
+		// 采集等待时间
+		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
+		resp, err := d.Push(&LogicFrame{Cmd: Read, Points: d.Points})
+		if err != nil {
+			continue
+		}
+		d.Set(&Model{ID: d.ID, Name: d.Name, Points: resp.Points})
+	}
+
+}
+func NewDeviceModel(dev Device, model Model, store StatsStorage) DeviceModel {
+	pm := make(map[string]Point)
+	for _, p := range model.Points {
+		pm[p.ID] = p
+	}
+	return &deviceModel{Device: dev, Model: model, StatsStorage: store, pointMap: pm}
+}

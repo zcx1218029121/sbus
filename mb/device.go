@@ -2,7 +2,6 @@ package mb
 
 import (
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"sort"
 	"strconv"
@@ -19,42 +18,28 @@ var _ trcb.Device = (*Device)(nil)
 // Modbus 设备封装
 type Device struct {
 	sync.Mutex
-	// tcp 连接
 	trcb.Client
-	// 设备模型  不支持热重载 点位读取 会根据请求 自动排序分组成pointGroup 对象 目前只支持 word 类型
-	Model      trcb.Model
-	pointGroup map[byte][]*Group
-	pointMap   map[string]trcb.Point
 }
 
 // 创建modbus 启动
-func NewDevice(cli trcb.Client, md trcb.Model) *Device {
-	pg := Groups(md)
-
-	pm := make(map[string]trcb.Point)
-	for _, p := range md.Points {
-		pm[p.ID] = p
-	}
-	return &Device{Client: cli, Model: md, pointGroup: pg, pointMap: pm}
+func NewDevice(cli trcb.Client) *Device {
+	return &Device{Client: cli}
 }
 
+// 支持批量点位写入设定值
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
+	time.Sleep(100 * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
+	// 处理读请求
+	if lf.Cmd == trcb.Read {
+		return d.doRead(lf)
+	}
 	if lf.Cmd != trcb.Write {
 		return nil, errors.New("no Supported Cmd")
 	}
-
 	resp := []trcb.Point{}
 	for _, p := range lf.Points {
-		if p.ID != "" {
-			p.Address = d.pointMap[p.ID].Address
-		} else {
-			if p.Address == "" {
-				return nil, errors.New("id or address cant be nil")
-			}
-		}
-
 		data, err := buildWriteRequest(p)
 		if err != nil {
 			return nil, err
@@ -81,64 +66,55 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 
 		resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, StrValue: "ok"})
 	}
-
-	// 目前只支持处理一条
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
 }
-
-// ReadLoop implements trcb.Device.
-func (d *Device) ReadLoop() error {
-	for {
-		result := []trcb.Point{}
-		for _, v := range d.pointGroup {
-			time.Sleep(500 * time.Millisecond)
-			func() {
-				d.Lock()
-				defer d.Unlock()
-				for _, g := range v {
-					data, err := buildRequest(g)
-					if err != nil {
-						log.Error(err.Error())
-						continue
-					}
-					log.Debugf("send [%x]", data)
-					err = d.Send(data)
-					if err != nil {
-						log.Error(err.Error())
-						continue
-					}
-					f, err := d.Read()
-					if err != nil {
-						log.Error(err.Error())
-						continue
-					}
-					log.Debugf("read [%x]", f.GetPayload())
-					frame := f.GetPayload()
-					paload := frame[3:]
-					crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
-					if crc != expect {
-						log.Errorf("crc error")
-						continue
-					}
-					uword := bytes2Uint16(paload[:len(paload)-2])
-					if len(uword) != len(g.Mp) {
-						log.Errorf("size error")
-						continue
-					}
-					for i, mp := range g.Mp {
-						if mp.Rate == 0 {
-							mp.Rate = 1
-						}
-						result = append(result, trcb.Point{ID: mp.ID, Name: mp.Name, Address: mp.Address, Rate: mp.Rate, Value: float64(uword[i]) * mp.Rate})
-					}
-
+func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
+	result := []trcb.Point{}
+	pg := Groups(lf.Points)
+	for _, v := range pg {
+		for _, g := range v {
+			data, err := buildRequest(g)
+			if err != nil {
+				log.Error(err.Error())
+				continue
+			}
+			log.Debugf("send [%x]", data)
+			err = d.Send(data)
+			if err != nil {
+				log.Error(err.Error())
+				continue
+			}
+			f, err := d.Read()
+			if err != nil {
+				log.Error(err.Error())
+				continue
+			}
+			log.Debugf("read [%x]", f.GetPayload())
+			frame := f.GetPayload()
+			paload := frame[3:]
+			crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
+			if crc != expect {
+				log.Errorf("crc error")
+				continue
+			}
+			uword := bytes2Uint16(paload[:len(paload)-2])
+			if len(uword) != len(g.Mp) {
+				log.Errorf("size error")
+				continue
+			}
+			for i, mp := range g.Mp {
+				if mp.Rate == 0 {
+					mp.Rate = 1
 				}
-			}()
-
+				result = append(result, trcb.Point{ID: mp.ID, Name: mp.Name, Address: mp.Address, Rate: mp.Rate, Value: float64(uword[i]) * mp.Rate, Symbol: mp.Symbol})
+			}
 		}
-		data, _ := json.Marshal(&result)
-		println(string(data))
 	}
+	return &trcb.LogicFrame{
+		Cmd:     trcb.Read,
+		Points:  result,
+		PayLoad: "ok",
+	}, nil
 }
 
 // modbus 点位
@@ -150,6 +126,7 @@ type modbusPoint struct {
 }
 
 func newModbusPoint(p trcb.Point) *modbusPoint {
+
 	meta := strings.Split(p.Address, "!")
 	if len(meta) < 2 {
 		return nil
@@ -180,9 +157,9 @@ type Group struct {
 }
 
 // 根据slaveId 进行分组
-func GroupsBySid(md trcb.Model) map[byte][]*modbusPoint {
+func GroupsBySid(ps []trcb.Point) map[byte][]*modbusPoint {
 	sgroup := make(map[byte][]*modbusPoint)
-	for _, p := range md.Points {
+	for _, p := range ps {
 		mb := newModbusPoint(p)
 		if sg, ok := sgroup[byte(mb.salveId)]; ok {
 			sg = append(sg, mb)
@@ -203,8 +180,8 @@ func GroupsBySid(md trcb.Model) map[byte][]*modbusPoint {
 }
 
 // 对modbus point 进行分组  根据分组构建modbus 请求
-func Groups(md trcb.Model) map[byte][]*Group {
-	sps := GroupsBySid(md)
+func Groups(ps []trcb.Point) map[byte][]*Group {
+	sps := GroupsBySid(ps)
 	result := make(map[byte][]*Group)
 	for sid, v := range sps {
 		group := &Group{salveId: int64(sid), fun: FuncCodeReadHoldingRegisters, Mp: make([]*modbusPoint, 0)}
@@ -242,6 +219,7 @@ func buildRequest(group *Group) ([]byte, error) {
 }
 func buildWriteRequest(p trcb.Point) ([]byte, error) {
 	mp := newModbusPoint(p)
+
 	if mp == nil {
 		return nil, errors.New("point is error")
 	}

@@ -10,7 +10,6 @@ import (
 	"time"
 	"trcb"
 )
-
 var _ trcb.Dialer = (*defaultDialer)(nil)
 
 // 连接状态

@@ -87,7 +87,7 @@ type Client interface {
 	Close()
 	// 关闭连接
 	Shutdown()
-	// 特殊处理modbus连接
+	// 有些地方的拆包需要 需要特殊处理
 	ReadRaw(raw []byte) error
 }
 
@@ -109,7 +109,7 @@ type Upgrade func(rawConn net.Conn, meta Meta) Conn
 type Point struct {
 	// 点位id
 	ID      string `json:"id"`
-
+	Symbol  string `json:"symbol"`
 	Address string `json:"address"`
 	// 北向服务获取的点位 名称
 	Name string `json:"name"`
@@ -125,9 +125,10 @@ type Point struct {
 }
 
 type Model struct {
-	ID     string  `json:"id"`
-	Name   string  `json:"name"`
-	Points []Point `json:"points"`
+	ID       string  `json:"id"`
+	Interval int     `json:"interval"`
+	Name     string  `json:"name"`
+	Points   []Point `json:"points"`
 }
 type Type string
 
@@ -138,14 +139,20 @@ const (
 	STRING  = "string"
 )
 
-// 南向设备抽象
+// 驱动
 type Device interface {
-	// 同步推送
 	Push(*LogicFrame) (*LogicFrame, error)
-	// 启动采集循环
-	ReadLoop() error
 }
 type Frame interface {
 	SetPayload([]byte)
 	GetPayload() []byte
+}
+
+// 设备模型的抽象
+type DeviceModel interface {
+	Device
+	//启动循环读取
+	ReadLoop() error
+	// 写入控制命令
+	Write(*LogicFrame) (*LogicFrame, error)
 }

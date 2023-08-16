@@ -3,17 +3,9 @@ package mb
 import (
 	"encoding/binary"
 	"fmt"
-	"net"
-	"trcb"
-	"trcb/tcp/decoder"
 )
 
-func init() {
-	// 注册拆包器
-	trcb.Registration("modbus", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
-		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
-	})
-}
+
 
 const (
 	pduMinSize = 1   // funcCode(1)

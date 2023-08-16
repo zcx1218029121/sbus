@@ -9,8 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 	"trcb"
+	"trcb/logger"
 )
 
+var log = logger.WithField("🔗", "client")
 var _ trcb.Dialer = (*defaultDialer)(nil)
 var ErrConnNil = errors.New("connection is nil")
 
@@ -18,7 +20,6 @@ var ErrConnNil = errors.New("connection is nil")
 const (
 	StateIdle int32 = iota
 	StateConnected
-	StateClose
 )
 
 var _ trcb.Client = (*Client)(nil)
@@ -57,7 +58,6 @@ type Client struct {
 	conn trcb.Conn
 	//连接状态
 	state   int32
-	once    sync.Once
 	options ClientOptions
 	trcb.Upgrade
 }
@@ -66,16 +66,15 @@ type Client struct {
 func (c *Client) SetUpgrade(up trcb.Upgrade) {
 	c.Upgrade = up
 }
+
 // 关闭tcp连接
 func (c *Client) Close() {
-	c.once.Do(func() {
 		if c.conn == nil {
 			return
 		}
 		c.conn.Flush()
 		c.conn.Close()
-		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateClose)
-	})
+		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 }
 
 // 连接
@@ -169,7 +168,7 @@ func (c *Client) ReadRaw(raw []byte) error {
 
 // Send implements trcb.Client.
 func (c *Client) Send(frame []byte) error {
-	if atomic.LoadInt32(&c.state) == 0 {
+	if atomic.LoadInt32(&c.state) != 1 {
 		return ErrConnNil
 	}
 	c.Lock()

@@ -14,18 +14,29 @@ type DeviceModels interface {
 	Get(id string) (dm DeviceModel, ok bool)
 }
 
+func NewDeviceModels() DeviceModels {
+	return &deviceModels{}
+}
+
 type deviceModels struct {
 	sync.Map
 }
 
 // Add implements DeviceModels.
 func (d *deviceModels) Add(dm DeviceModel) {
-
+	d.Store(dm.ServiceID(), dm)
 }
 
 // Get implements DeviceModels.
-func (*deviceModels) Get(id string) (dm DeviceModel, ok bool) {
-	panic("")
+func (d *deviceModels) Get(id string) (dm DeviceModel, ok bool) {
+	if id == "" {
+		return nil, false
+	}
+	if dm, ok := d.Load(id); ok {
+		return dm.(DeviceModel), ok
+	} else {
+		return nil, false
+	}
 }
 
 // Remove implements DeviceModels.
@@ -43,7 +54,22 @@ type deviceModel struct {
 	pointMap map[string]Point
 }
 
-// Write implements DeviceModel.
+// GetMeta implements DeviceModel.
+func (d *deviceModel) GetMeta() map[string]string {
+	return d.Meta
+}
+
+// ServiceID implements DeviceModel.
+func (d *deviceModel) ServiceID() string {
+	return d.Model.ID
+}
+
+// ServiceName implements DeviceModel.
+func (d *deviceModel) ServiceName() string {
+	return d.Model.Name
+}
+
+// 直接写入 LogicFrame
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
 	// 目的是给予 业务侧 写入和读取 没有在总线定义的数据
@@ -74,6 +100,7 @@ func (d *deviceModel) ReadLoop() error {
 	}
 
 }
+
 func NewDeviceModel(dev Device, model Model, store StatsStorage) DeviceModel {
 	pm := make(map[string]Point)
 	for _, p := range model.Points {

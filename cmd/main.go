@@ -8,6 +8,8 @@ import (
 	"trcb/global"
 	"trcb/logger"
 	"trcb/mb"
+	"trcb/request"
+	"trcb/response"
 	"trcb/tcp"
 	"trcb/tcp/decoder"
 
@@ -24,11 +26,8 @@ func main() {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
 	global.GVA_STORE = trcb.NewStatsStorage()
-	dev := mb.NewDevice(cli)
-	err := cli.Connect("down.zanp.cn:5004")
-	if err != nil {
-		println(err.Error())
-	}
+	global.GVA_DMS = trcb.NewDeviceModels()
+	dev := mb.NewDeviceWithAddress("down.zanp.cn:5004")
 	dm := trcb.NewDeviceModel(dev, trcb.Model{ID: "1", Name: "信号源1", Points: []trcb.Point{
 		{Address: "1!400001", ID: "1", Name: "Ua", Rate: 0.01, Symbol: "V"},
 		{Address: "1!400002", ID: "2", Name: "Ub", Rate: 0.01, Symbol: "V"},
@@ -69,32 +68,51 @@ func main() {
 		{Address: "2!401018", ID: "13", Name: "Fui5", Rate: 0.001, Symbol: "A"},
 		{Address: "2!401019", ID: "14", Name: "Fui6", Rate: 0.001, Symbol: "A"},
 	}}, global.GVA_STORE)
+	global.GVA_DMS.Add(dm)
+	global.GVA_DMS.Add(dm2)
 	go dm.ReadLoop()
 	go dm2.ReadLoop()
-
 	r := gin.Default()
-
 	api := r.Group("/api")
 	{
 		read := api.Group("/read")
-		read.GET("/one", func(ctx *gin.Context) {
-			id := ctx.Query("id")
-			if vo, ok := global.GVA_STORE.Get(id); ok {
-				trcb.OkWithData(vo, ctx)
-			} else {
-				trcb.FailWithMessage("not find'", ctx)
-			}
-		})
-		read.GET("/all", func(ctx *gin.Context) {
-			trcb.OkWithData(global.GVA_STORE.All(), ctx)
-		})
+		{
 
-		api.GET("/send", func(ctx *gin.Context) {
-			lf, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12", Value: 20.99}, {ID: "13", Value: 13.99}}})
-			if err != nil {
-				trcb.FailWithMessage(err.Error(), ctx)
+			read.GET("/one", func(ctx *gin.Context) {
+				id := ctx.Query("id")
+				if vo, ok := global.GVA_STORE.Get(id); ok {
+					response.OkWithData(vo, ctx)
+				} else {
+					response.FailWithMessage("not find'", ctx)
+				}
+			})
+			read.GET("/all", func(ctx *gin.Context) {
+				response.OkWithData(global.GVA_STORE.All(), ctx)
+			})
+
+			api.GET("/send", func(ctx *gin.Context) {
+				lf, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12", Value: 20.99}, {ID: "13", Value: 13.99}}})
+				if err != nil {
+					response.FailWithMessage(err.Error(), ctx)
+				} else {
+					response.OkWithData(lf, ctx)
+				}
+			})
+		}
+		// 写入点位
+		api.POST("/write", func(ctx *gin.Context) {
+			wreq := &request.WriteReq{}
+			ctx.BindJSON(&wreq)
+			if dm, ok := global.GVA_DMS.Get(wreq.ID); !ok {
+				response.FailWithMessage("not find ", ctx)
 			} else {
-				trcb.OkWithData(lf, ctx)
+				resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: wreq.Points})
+				if err != nil {
+					response.FailWithMessage(err.Error(), ctx)
+					return
+				} else {
+					response.OkWithData(resp, ctx)
+				}
 			}
 		})
 	}

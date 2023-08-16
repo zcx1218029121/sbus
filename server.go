@@ -1,7 +1,6 @@
 package trcb
 
 import (
-	"context"
 	"net"
 	"time"
 )
@@ -34,27 +33,8 @@ type LogicFrame struct {
 	PayLoad string
 	Points  []Point
 }
-
-// MessageListener
 type MessageListener interface {
 	Receive(Conn, []byte)
-}
-
-type Server interface {
-	Service
-	SetAcceptor(Acceptor)
-	SetMessageListener(MessageListener)
-	SetConnWrapperMap(ConnWrapperMap)
-	GetConnWrapperMap() ConnWrapperMap
-	Start() error
-	// Push 异步发送
-	Push(string, LogicFrame) error
-	// PushAndRead 同步发送
-	PushAndRead(string, LogicFrame) (LogicFrame, error)
-	Shutdown(context.Context) error
-	Running() bool
-
-	GetMeta() map[string]string
 }
 
 // 连接器处理
@@ -75,7 +55,6 @@ type Acceptor interface {
 	Accept(net.Conn, time.Duration) (string, Meta, error)
 }
 type Client interface {
-	Service
 	SetUpgrade(Upgrade)
 	// connect to server
 	Connect(string) error
@@ -117,19 +96,19 @@ type Point struct {
 	Type Type `json:"type"`
 	// str 的值
 	StrValue string `json:"strValue"`
-
 	// 数值采集值
 	Value float64 `json:"value"`
 	// 采集数据的倍率
 	Rate float64 `json:"rate"`
 }
-
 type Model struct {
+	Meta     Meta    `json:"meta"`
 	ID       string  `json:"id"`
 	Interval int     `json:"interval"`
 	Name     string  `json:"name"`
 	Points   []Point `json:"points"`
 }
+
 type Type string
 
 const (
@@ -150,6 +129,7 @@ type Frame interface {
 
 // 设备模型的抽象
 type DeviceModel interface {
+	Service
 	Device
 	//启动循环读取
 	ReadLoop() error

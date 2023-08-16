@@ -26,11 +26,7 @@ func (c *Conn) GetMeta() trcb.Meta {
 	return c.meta
 }
 
-func init() {
-	trcb.Registration("698", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
-		return NewConn(rawConn, meta)
-	})
-}
+
 
 func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
 	return &Conn{

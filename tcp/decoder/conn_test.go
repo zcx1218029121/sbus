@@ -40,6 +40,19 @@ func TestLengthFileConninitialBytesToStrip2(t *testing.T) {
 	}
 
 }
+func TestLengt645(t *testing.T) {
+	data := "68640022200300689107333436353333337c16"
+	c := NewLengthFieldBasedConn(&MockConn{data: data}, 9, 255, 1, 2, 0, binary.BigEndian)
+	f, err := c.ReadFrame()
+	if err != nil {
+		t.Fatalf(err.Error())
+	}
+
+	if hex.EncodeToString(f.GetPayload()) != data {
+		t.Fatalf("got [%s] want [%s] ", hex.EncodeToString(f.GetPayload()), data)
+	}
+
+}
 func TestLengthFileConninitialBytesToStrip(t *testing.T) {
 	c := NewLengthFieldBasedConn(&MockConn{data: "686868000C01020304050607080910121314"}, 3, 65535, 2, 0, 3, binary.BigEndian)
 	f, err := c.ReadFrame()

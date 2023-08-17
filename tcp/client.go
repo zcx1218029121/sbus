@@ -62,6 +62,11 @@ type Client struct {
 	trcb.Upgrade
 }
 
+// GetState implements trcb.Client.
+func (c *Client) GetState() int32 {
+	return atomic.LoadInt32(&c.state)
+}
+
 // 设置连接升级器
 func (c *Client) SetUpgrade(up trcb.Upgrade) {
 	c.Upgrade = up
@@ -69,12 +74,12 @@ func (c *Client) SetUpgrade(up trcb.Upgrade) {
 
 // 关闭tcp连接
 func (c *Client) Close() {
-		if c.conn == nil {
-			return
-		}
-		c.conn.Flush()
-		c.conn.Close()
-		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
+	if c.conn == nil {
+		return
+	}
+	c.conn.Flush()
+	c.conn.Close()
+	atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 }
 
 // 连接

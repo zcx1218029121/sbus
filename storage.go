@@ -6,18 +6,19 @@ import (
 )
 
 var ErrStatsNil = errors.New("err:stats nil")
-var _ StatsStorage = (*statsStorageImpl)(nil)
-type StatsStorage interface {
+var _ StatusStorage = (*StatusStorageImpl)(nil)
+
+type StatusStorage interface {
 	Set(model *Model)
 	All() []*Model
 	Get(id string) (*Model, bool)
 }
-type statsStorageImpl struct {
+type StatusStorageImpl struct {
 	sync.Map
 }
 
 // All implements StatsStorage.
-func (d *statsStorageImpl) All() []*Model {
+func (d *StatusStorageImpl) All() []*Model {
 	result := make([]*Model, 0)
 	d.Range(func(key, value interface{}) bool {
 		result = append(result, value.(*Model))
@@ -27,7 +28,7 @@ func (d *statsStorageImpl) All() []*Model {
 }
 
 // Get implements StatsStorage.
-func (s *statsStorageImpl) Get(id string) (*Model, bool) {
+func (s *StatusStorageImpl) Get(id string) (*Model, bool) {
 	if id == "" {
 		return nil, false
 	}
@@ -37,10 +38,11 @@ func (s *statsStorageImpl) Get(id string) (*Model, bool) {
 		return nil, false
 	}
 }
+
 // Set implements StatsStorage.
-func (s *statsStorageImpl) Set(model *Model) {
+func (s *StatusStorageImpl) Set(model *Model) {
 	s.Store(model.ID, model)
 }
-func NewStatsStorage() StatsStorage {
-	return &statsStorageImpl{}
+func NewStatsStorage() StatusStorage {
+	return &StatusStorageImpl{}
 }

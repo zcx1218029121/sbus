@@ -40,7 +40,7 @@ func main() {
 		{Address: "1!400009", ID: "9", Name: "Fuia", Rate: 0.1, Symbol: "度"},
 		{Address: "1!400010", ID: "10", Name: "Fuib", Rate: 0.1, Symbol: "度"},
 		{Address: "1!400011", ID: "11", Name: "Fuic", Rate: 0.1, Symbol: "度"},
-		{Address: "1!400012", ID: "12", Name: "Uas", Rate: 0.1, Symbol: "V"},
+		{Address: "1!400012", ID: "12", Name: "Uas", Rate: 0.01, Symbol: "V"},
 		{Address: "1!400013", ID: "13", Name: "Ubs", Rate: 0.01, Symbol: "V"},
 		{Address: "1!400014", ID: "14", Name: "Ucs", Rate: 0.01, Symbol: "V"},
 		{Address: "1!400015", ID: "15", Name: "Ias", Rate: 0.01, Symbol: "A"},
@@ -114,6 +114,13 @@ func main() {
 					response.OkWithData(resp, ctx)
 				}
 			}
+		})
+		api.GET("/status", func(ctx *gin.Context) {
+			result := make([]response.DevResp, 0)
+			for _, dm := range global.GVA_DMS.All() {
+				result = append(result, response.DevResp{ID: dm.ServiceID(), Name: dm.ServiceName(), State: dm.GetState()})
+			}
+			response.OkWithData(result, ctx)
 		})
 	}
 	r.Run(":9999")

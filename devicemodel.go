@@ -12,6 +12,7 @@ type DeviceModels interface {
 	Add(dm DeviceModel)
 	Remove(id string)
 	Get(id string) (dm DeviceModel, ok bool)
+	All() []DeviceModel
 }
 
 func NewDeviceModels() DeviceModels {
@@ -20,6 +21,16 @@ func NewDeviceModels() DeviceModels {
 
 type deviceModels struct {
 	sync.Map
+}
+
+// All implements DeviceModels.
+func (d *deviceModels) All() []DeviceModel {
+	result := make([]DeviceModel, 0)
+	d.Range(func(key, value interface{}) bool {
+		result = append(result, value.(DeviceModel))
+		return true
+	})
+	return result
 }
 
 // Add implements DeviceModels.
@@ -50,7 +61,7 @@ func (*deviceModels) Remove(id string) {
 type deviceModel struct {
 	Device
 	Model
-	StatsStorage
+	StatusStorage
 	pointMap map[string]Point
 }
 
@@ -96,15 +107,19 @@ func (d *deviceModel) ReadLoop() error {
 		if err != nil {
 			continue
 		}
-		d.Set(&Model{ID: d.ID, Name: d.Name, Points: resp.Points})
+		var stats int32 = 0
+		if len(resp.Points) > 0 {
+			stats = 1
+		}
+		d.Set(&Model{ID: d.ID, Name: d.Name, Points: resp.Points, Status: stats})
 	}
 
 }
 
-func NewDeviceModel(dev Device, model Model, store StatsStorage) DeviceModel {
+func NewDeviceModel(dev Device, model Model, store StatusStorage) DeviceModel {
 	pm := make(map[string]Point)
 	for _, p := range model.Points {
 		pm[p.ID] = p
 	}
-	return &deviceModel{Device: dev, Model: model, StatsStorage: store, pointMap: pm}
+	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm}
 }

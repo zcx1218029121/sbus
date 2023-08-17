@@ -68,6 +68,8 @@ type Client interface {
 	Shutdown()
 	// 有些地方的拆包需要 需要特殊处理
 	ReadRaw(raw []byte) error
+
+	GetState() int32
 }
 
 // 拨号器
@@ -106,6 +108,7 @@ type Model struct {
 	ID       string  `json:"id"`
 	Interval int     `json:"interval"`
 	Name     string  `json:"name"`
+	Status   int32   `json:"status"`
 	Points   []Point `json:"points"`
 }
 
@@ -121,6 +124,7 @@ const (
 // 驱动
 type Device interface {
 	Push(*LogicFrame) (*LogicFrame, error)
+	GetState() int32
 }
 type Frame interface {
 	SetPayload([]byte)

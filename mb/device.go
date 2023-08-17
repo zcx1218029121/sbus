@@ -168,7 +168,6 @@ type modbusPoint struct {
 }
 
 func newModbusPoint(p trcb.Point) *modbusPoint {
-
 	meta := strings.Split(p.Address, "!")
 	if len(meta) < 2 {
 		return nil

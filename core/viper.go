@@ -1,7 +1,6 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
 	"trcb/global"
 
@@ -31,8 +30,5 @@ func Viper() *viper.Viper {
 	if err != nil {
 		panic(fmt.Errorf("配置文件错误: %w", err))
 	}
-
-	data, _ := json.Marshal(&global.GVA_CONFIG)
-	println(string(data))
 	return v
 }

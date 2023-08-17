@@ -1,3 +1,7 @@
+[local]
+"port"=":9999"
+
+
 [devices]
 "1" = { "address" = "down.zanp.cn:5004", "p" = "modbus" }
 "2" = { "address" = "down.zanp.cn:5001", "p" = "645" }

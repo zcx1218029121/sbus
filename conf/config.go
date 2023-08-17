@@ -1,9 +1,15 @@
 package conf
 
+import "trcb"
+
 // Config 全局配置文件
 type Config struct {
-	Local   Local
+	// http 相关配置
+	Local Local
+	// 全局配置
 	Devices map[string]Device
+	// 设备模型
+	Model map[string]trcb.Model
 }
 
 // Local 本地tcp端口及标识信息
@@ -16,9 +22,8 @@ type Local struct {
 	Version string
 }
 type Device struct {
-	ID string
-	// 设备地址
+	// tcp 地址
 	Address string
-	// 设备元数据
-	Meta map[string]string
+	// 驱动解析协议
+	P string
 }

@@ -65,6 +65,11 @@ type deviceModel struct {
 	pointMap map[string]Point
 }
 
+// ID implements DeviceModel.
+func (d *deviceModel) ID() string {
+	return d.Device.ID()
+}
+
 // GetMeta implements DeviceModel.
 func (d *deviceModel) GetMeta() map[string]string {
 	return d.Meta
@@ -111,7 +116,7 @@ func (d *deviceModel) ReadLoop() error {
 		if len(resp.Points) > 0 {
 			stats = 1
 		}
-		d.Set(&Model{ID: d.ID, Name: d.Name, Points: resp.Points, Status: stats})
+		d.Set(&Model{ID: d.Model.ID, Name: d.Name, Points: resp.Points, Status: stats})
 	}
 
 }

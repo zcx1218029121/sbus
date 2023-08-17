@@ -24,7 +24,7 @@ const (
 
 var _ trcb.Client = (*Client)(nil)
 
-func NewClientWithProps(id, name string, meta map[string]string, opts ClientOptions) trcb.Client {
+func NewClientWithProps(opts ClientOptions) trcb.Client {
 	if opts.WriteWait == 0 {
 		opts.WriteWait = trcb.DefaultWriteWait
 	}
@@ -33,10 +33,7 @@ func NewClientWithProps(id, name string, meta map[string]string, opts ClientOpti
 	}
 
 	cli := &Client{
-		id:      id,
-		name:    name,
 		options: opts,
-		Meta:    meta,
 	}
 	return cli
 }
@@ -50,8 +47,6 @@ type Client struct {
 	sync.Mutex
 	//连接的元数据
 	Meta trcb.Meta
-	id   string
-	name string
 	// 拨号器 默认拨号器只有一个连接
 	trcb.Dialer
 	// 连接器
@@ -95,8 +90,6 @@ func (c *Client) Connect(address string) error {
 	}
 
 	rawConn, err := c.DialAndHandshake(trcb.DialerContext{
-		Id:      c.id,
-		Name:    c.name,
 		Address: address,
 		Timeout: trcb.DefaultLoginWait,
 	})
@@ -110,7 +103,7 @@ func (c *Client) Connect(address string) error {
 	}
 	// 升级连接
 	c.conn = c.Upgrade(rawConn, c.Meta)
-	log.Debugf("✅ %s:%s  连接成功 ", c.ServiceID(), c.ServiceName())
+	log.Debugf("✅  %s  连接成功 ", address)
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()
@@ -187,16 +180,6 @@ func (c *Client) Send(frame []byte) error {
 		return err
 	}
 	return c.conn.Flush()
-}
-
-// ServiceID implements trcb.Client.
-func (c *Client) ServiceID() string {
-	return c.id
-}
-
-// ServiceName implements trcb.Client.
-func (c *Client) ServiceName() string {
-	return c.name
 }
 
 // SetDialer implements trcb.Client.

@@ -9,17 +9,22 @@ import (
 
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
-var _ trcb.Device = (*Device)(nil)
 
 // 645 驱动
 type Device struct {
 	sync.Mutex
 	trcb.Client
+	id      string
+	address string
 }
 
+// ID implements trcb.Device.
+func (d *Device) ID() string {
+	return d.ID()
+}
 // Push implements trcb.Device.
 func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-	// 串口 睡眠时间 
+	// 串口 睡眠时间
 	// 不抱着锁睡
 	time.Sleep(100 * time.Millisecond)
 	d.Lock()

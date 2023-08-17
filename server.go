@@ -104,6 +104,8 @@ type Point struct {
 	Rate float64 `json:"rate"`
 }
 type Model struct {
+	// 驱动id
+	Device   string  `json:"device"`
 	Meta     Meta    `json:"meta"`
 	ID       string  `json:"id"`
 	Interval int     `json:"interval"`
@@ -123,7 +125,11 @@ const (
 
 // 驱动
 type Device interface {
+	// 获取驱动id
+	ID() string
+	// 获取数据推送
 	Push(*LogicFrame) (*LogicFrame, error)
+	// 获取驱动状态
 	GetState() int32
 }
 type Frame interface {
@@ -134,6 +140,7 @@ type Frame interface {
 // 设备模型的抽象
 type DeviceModel interface {
 	Service
+
 	Device
 	//启动循环读取
 	ReadLoop() error

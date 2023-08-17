@@ -18,4 +18,5 @@ var (
 	// 全局设备状态 缓存
 	GVA_STORE trcb.StatusStorage
 	GVA_DMS   trcb.DeviceModels
+	GVA_DS    trcb.Devices
 )

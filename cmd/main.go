@@ -5,6 +5,7 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/logger"
+
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
 	_ "trcb/p645"
@@ -17,6 +18,16 @@ func main() {
 	})
 	// 初始化配置文件
 	global.GVA_VP = core.Viper()
+
+	
+	logPath := "./data/gateway.log"
+	if global.GVA_CONFIG.Local.LogFile != "" {
+		logPath = global.GVA_CONFIG.Local.LogFile
+	}
+	_ = logger.Init(logger.Settings{
+		Level:    global.GVA_CONFIG.Local.Log,
+		Filename: logPath,
+	})
 	// 初始化全局状态存储
 	global.GVA_STORE = trcb.NewStatsStorage()
 	global.GVA_DMS = trcb.NewDeviceModels()

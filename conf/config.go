@@ -14,12 +14,14 @@ type Config struct {
 
 // Local 本地tcp端口及标识信息
 type Local struct {
+	LogFile string
 	//端口
 	Port string
 	//项目名称
 	Name string
 	//版本信息
 	Version string
+	Log     string
 }
 type Device struct {
 	// tcp 地址

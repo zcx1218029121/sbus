@@ -111,7 +111,7 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 
 // 采集循环  向驱动发送所有点的采集请求
 func (d *deviceModel) ReadLoop() error {
-	// 如果驱动内没有 任何点位 为了避免空转 直接结束
+	// 如果没有绑定任何任何点位直接结束 为了避免空转 直接结束
 	if len(d.Points) == 0 {
 		return nil
 	}

@@ -379,7 +379,7 @@ func (d WriteData) GetLen() byte {
 	return 4 + 4 + 4 + byte(len(d.rawValue))
 }
 
-//ReadRequest 读数据
+// ReadRequest 读数据
 func ReadRequest(address Address, itemCode int32) *Protocol {
 	c := NewControl()
 	c.SetState(Read)
@@ -395,7 +395,7 @@ func WriteRequest(address Address, itemCode int32, value []byte, passWord uint32
 
 }
 
-//ReadRequestWithBlock 读数据
+// ReadRequestWithBlock 读数据
 func ReadRequestWithBlock(address Address, data ReadRequestData) *Protocol {
 	c := NewControl()
 	c.SetState(Read)
@@ -403,7 +403,7 @@ func ReadRequestWithBlock(address Address, data ReadRequestData) *Protocol {
 
 }
 
-//ReadResponse 创建读响应
+// ReadResponse 创建读响应
 func ReadResponse(address Address, itemCode int32, control *Control, rawValue string) *Protocol {
 	return &Protocol{
 		Start:      Start,

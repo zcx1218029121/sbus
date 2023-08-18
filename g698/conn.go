@@ -26,11 +26,7 @@ func (c *Conn) GetMeta() trcb.Meta {
 	return c.meta
 }
 
-func init() {
-	trcb.Registration("698", func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
-		return NewConn(rawConn, meta)
-	})
-}
+
 
 func NewConn(conn net.Conn, meta trcb.Meta) trcb.Conn {
 	return &Conn{
@@ -52,11 +48,11 @@ func (*Conn) Ping() error {
 
 //0x0000   读取 item code
 // ReadFrame implements trcb.Conn.
-func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
+func (c *Conn) ReadFrame() (trcb.Frame, error) {
 	head := make([]byte, 3)
 	_, err := io.ReadAtLeast(c.rd, head, 3)
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 	bf := bytes.NewBuffer(head)
 	{
@@ -64,7 +60,7 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 		_ = Read(bf, &start)
 
 		if start != Start {
-			return trcb.LogicFrame{}, errors.New("magic number Is not correct except 0x68  ")
+			return nil, errors.New("magic number Is not correct except 0x68  ")
 		}
 	}
 	var ldata uint16
@@ -77,17 +73,17 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 
 	_, err = io.ReadAtLeast(c.rd, protocol, int(dataLen))
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 
 	if protocol[dataLen-1] != End {
-		return trcb.LogicFrame{}, errors.New("magic number end Is not correct except 0x16  ")
+		return nil, errors.New("magic number end Is not correct except 0x16  ")
 	}
 	//处理拆包
 
 	f, err := DecodeFrame(bytes.NewBuffer(protocol))
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return nil, err
 	}
 
 	if f.GetApdu().GetChoice() == choice.GetResponseNormalList {
@@ -95,12 +91,12 @@ func (c *Conn) ReadFrame() (trcb.LogicFrame, error) {
 
 	}
 
-	return trcb.LogicFrame{}, nil
+	return nil, nil
 
 }
 
 // 写入Frame
-func (*Conn) WriteFrame(frame trcb.LogicFrame) error {
+func (*Conn) WriteFrame(frame []byte) error {
 	panic("unimplemented")
 }
 func Read(buffer *bytes.Buffer, data interface{}) error {

@@ -1,0 +1,23 @@
+[
+    {
+        "name": "定长长度拆包器长度3",
+        "data": "27373adb628b4a3184f6",
+        "count":1,
+        "size":3,
+        "exp": "27373a"
+    },
+    {
+        "name": "定长长度拆包器10",
+        "data": "27373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f627373adb628b4a3184f6",
+        "size":10,
+        "count":2,
+        "exp": "27373adb628b4a3184f6"
+    },
+    {
+        "name": "定长长度拆包器10次循环后",
+        "count":10,
+        "size":10,
+        "data": "5eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd75eee86ed25fb9a8b1bd7",
+        "exp": "5eee86ed25fb9a8b1bd7"
+    }
+]

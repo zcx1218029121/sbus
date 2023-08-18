@@ -47,7 +47,6 @@ func Decode(buffer *bytes.Buffer) (*Protocol, error) {
 	read(&p.CS)
 	read(&p.End)
 	if err != nil {
-		log.Print(err.Error())
 	}
 	return p, err
 }
@@ -156,7 +155,6 @@ func DecodeException(buffer *bytes.Buffer) error {
 	var data uint16
 	err := binary.Read(buffer, binary.LittleEndian, &data)
 	if err != nil {
-		log.Print(err)
 		return nil
 	}
 	return &Exception{data}

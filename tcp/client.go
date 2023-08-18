@@ -3,25 +3,28 @@ package tcp
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 	"trcb"
+	"trcb/logger"
 )
 
+var log = logger.WithField("🔗", "client")
 var _ trcb.Dialer = (*defaultDialer)(nil)
+var ErrConnNil = errors.New("connection is nil")
 
 // 连接状态
 const (
 	StateIdle int32 = iota
 	StateConnected
-	StateClose
 )
 
 var _ trcb.Client = (*Client)(nil)
 
-func NewClientWithProps(id, name string, meta map[string]string, opts ClientOptions) trcb.Client {
+func NewClientWithProps(opts ClientOptions) trcb.Client {
 	if opts.WriteWait == 0 {
 		opts.WriteWait = trcb.DefaultWriteWait
 	}
@@ -30,10 +33,7 @@ func NewClientWithProps(id, name string, meta map[string]string, opts ClientOpti
 	}
 
 	cli := &Client{
-		id:      id,
-		name:    name,
 		options: opts,
-		Meta:    meta,
 	}
 	return cli
 }
@@ -47,17 +47,19 @@ type Client struct {
 	sync.Mutex
 	//连接的元数据
 	Meta trcb.Meta
-	id   string
-	name string
 	// 拨号器 默认拨号器只有一个连接
 	trcb.Dialer
 	// 连接器
 	conn trcb.Conn
 	//连接状态
 	state   int32
-	once    sync.Once
 	options ClientOptions
 	trcb.Upgrade
+}
+
+// GetState implements trcb.Client.
+func (c *Client) GetState() int32 {
+	return atomic.LoadInt32(&c.state)
 }
 
 // 设置连接升级器
@@ -67,14 +69,12 @@ func (c *Client) SetUpgrade(up trcb.Upgrade) {
 
 // 关闭tcp连接
 func (c *Client) Close() {
-	c.once.Do(func() {
-		if c.conn == nil {
-			return
-		}
-		c.conn.Flush()
-		c.conn.Close()
-		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateClose)
-	})
+	if c.conn == nil {
+		return
+	}
+	c.conn.Flush()
+	c.conn.Close()
+	atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 }
 
 // 连接
@@ -90,8 +90,6 @@ func (c *Client) Connect(address string) error {
 	}
 
 	rawConn, err := c.DialAndHandshake(trcb.DialerContext{
-		Id:      c.id,
-		Name:    c.name,
 		Address: address,
 		Timeout: trcb.DefaultLoginWait,
 	})
@@ -105,7 +103,7 @@ func (c *Client) Connect(address string) error {
 	}
 	// 升级连接
 	c.conn = c.Upgrade(rawConn, c.Meta)
-	log.Debugf("连接成功 ✅")
+	log.Debugf("✅  %s  连接成功 ", address)
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()
@@ -128,10 +126,6 @@ func (c *Client) heartbealoop() error {
 	return nil
 }
 func (c *Client) ping() error {
-	err := c.conn.Ping()
-	if err != nil {
-		return err
-	}
 	return c.conn.Flush()
 }
 
@@ -141,24 +135,39 @@ func (c *Client) GetMeta() map[string]string {
 }
 
 // Read implements trcb.Client.
-func (c *Client) Read() (trcb.LogicFrame, error) {
+func (c *Client) Read() (trcb.Frame, error) {
 	if c.conn == nil {
-		return trcb.LogicFrame{}, errors.New("connection is nil")
+		return nil, ErrConnNil
+	}
+	if c.options.Heartbeat > 0 {
+		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
+	} else {
+		c.conn.SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
+	}
+	f, err := c.conn.ReadFrame()
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+func (c *Client) ReadRaw(raw []byte) error {
+	if c.conn == nil {
+		return ErrConnNil
 	}
 	if c.options.Heartbeat > 0 {
 		_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
 	}
-	f, err := c.conn.ReadFrame()
+	_, err := io.ReadFull(c.conn, raw)
 	if err != nil {
-		return trcb.LogicFrame{}, err
+		return err
 	}
-	return f, nil
+	return nil
 }
 
 // Send implements trcb.Client.
-func (c *Client) Send(frame trcb.LogicFrame) error {
-	if atomic.LoadInt32(&c.state) == 0 {
-		return fmt.Errorf("connection is nil")
+func (c *Client) Send(frame []byte) error {
+	if atomic.LoadInt32(&c.state) != 1 {
+		return ErrConnNil
 	}
 	c.Lock()
 	defer c.Unlock()
@@ -171,16 +180,6 @@ func (c *Client) Send(frame trcb.LogicFrame) error {
 		return err
 	}
 	return c.conn.Flush()
-}
-
-// ServiceID implements trcb.Client.
-func (c *Client) ServiceID() string {
-	return c.id
-}
-
-// ServiceName implements trcb.Client.
-func (c *Client) ServiceName() string {
-	return c.name
 }
 
 // SetDialer implements trcb.Client.

@@ -5,6 +5,7 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/logger"
+
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
 	_ "trcb/p645"

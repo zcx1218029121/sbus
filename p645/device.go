@@ -156,16 +156,3 @@ func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
 	}
 	return str[0], point
 }
-
-func reverseAndConvert(input string) string {
-	var reversed strings.Builder
-	for i := len(input) - 2; i >= 0; i -= 2 {
-		byteStr := input[i : i+2]
-		reversed.WriteString(reverseByte(byteStr))
-	}
-	return reversed.String()
-}
-
-func reverseByte(byteStr string) string {
-	return byteStr[2:] + byteStr[:2]
-}

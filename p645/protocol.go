@@ -160,10 +160,13 @@ func (t YearDateTimeS) GetLen() byte {
 
 // NewAddress ，构建设备地址
 // 参数：
-//      address ： 设备地址
-//      order ： 大小端表示
+//
+//	address ： 设备地址
+//	order ： 大小端表示
+//
 // 返回值：
-//      *Address 设备地址
+//
+//	*Address 设备地址
 func NewAddress(address string, order Order) Address {
 	value := Number2bcd(address)
 	if !order {
@@ -193,9 +196,12 @@ func NewProtocol(address Address, data InformationElement, control *Control) *Pr
 
 // Encode ，协议解码
 // 参数：
-//      buffer ： 字节码缓冲
+//
+//	buffer ： 字节码缓冲
+//
 // 返回值：
-//      error 解码异常
+//
+//	error 解码异常
 func (a Address) Encode(buffer *bytes.Buffer) error {
 	return binary.Write(buffer, binary.BigEndian, a.value)
 }
@@ -215,7 +221,7 @@ func (a Address) GetLen() byte {
 	return 6
 }
 
-//GetHex 返回16进制string
+// GetHex 返回16进制string
 func GetHex(protocol *Protocol) (string, error) {
 	bf := bytes.NewBuffer(make([]byte, 0))
 	if err := protocol.Encode(bf); err != nil {

@@ -119,9 +119,10 @@ type Type string
 
 const (
 	Uword   = "uword"
-	Word    = "ord"
+	Word    = "word"
 	FLOAT64 = "float64"
 	STRING  = "string"
+	Bin     = "byte"
 )
 
 // 驱动

@@ -98,6 +98,7 @@ func (d *ReadData) GetIntValue() (int, error) {
 	}
 	return value, nil
 }
+
 func (d *ReadData) GetFloat64Value() float64 {
 	var data float64
 	if d.dataType[3] == 0x00 {

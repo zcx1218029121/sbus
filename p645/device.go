@@ -3,7 +3,6 @@ package p645
 import (
 	"bytes"
 	"encoding/binary"
-	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -71,6 +70,9 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			return nil, err
 		}
 		val, err := d.sendAmdRead645(bf.Bytes())
+		if p645.Rate == 0 {
+			p645.Rate = 1
+		}
 		if err == nil {
 			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol})
 		}
@@ -81,19 +83,30 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
 	for _, p645 := range lf.Points {
 		deviceId, pointId := getDeviceMs(&p645)
-		valueBytes := make([]byte, 0)
-		binary.LittleEndian.PutUint64(valueBytes, math.Float64bits(p645.Value))
-		p := WriteRequest(NewAddress(deviceId, BigEndian), int32(pointId), valueBytes, 0000000, 1)
+		pwd, err := strconv.ParseInt(lf.Meta["pwd"], 16, 64)
+		if err != nil {
+			logger.Debugf("类型转换错误 [%v]", err)
+			return nil, err
+		}
+		qt, err := strconv.ParseInt(lf.Meta["op"], 16, 64)
+		if err != nil {
+			logger.Debugf("类型转换错误 [%v]", err)
+			return nil, err
+		}
+		p := WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
 		bf := bytes.NewBuffer(make([]byte, 0))
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-		val, err := d.sendAmdRead645(bf.Bytes())
+		_, err = d.sendAmdRead645(bf.Bytes())
+		if p645.Rate == 0 {
+			p645.Rate = 1
+		}
 		if err == nil {
-			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol})
+			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, StrValue: "ok", Address: p645.Address, Rate: p645.Rate, Value: 0, Symbol: p645.Symbol})
 		}
 	}
-	return &trcb.LogicFrame{Cmd: trcb.Read, PayLoad: lf.PayLoad, Points: result}, nil
+	return &trcb.LogicFrame{Cmd: trcb.Write, PayLoad: lf.PayLoad, Points: result}, nil
 }
 
 // 发送并读取报文
@@ -103,27 +116,30 @@ func (d *Device) sendAmdRead645(data []byte) (float64, error) {
 	if err != nil {
 		d.Close()
 		log.Errorf(err.Error())
-		return 0.0, err
+		return 0, err
 	}
 	f, err := d.Read()
 	if err != nil {
 		d.Close()
 		log.Errorf(err.Error())
-		return 0.0, err
+		return 0, err
 	}
 	log.Debugf("645 read [%x]", f.GetPayload())
 	p, err := Decode(bytes.NewBuffer(f.GetPayload()))
 	if err != nil {
 		log.Errorf(err.Error())
-		return 0.0, err
+		return 0, err
 	}
-	str := p.Data.(*ReadData).GetValue()
-	val, err := strconv.ParseFloat(str, 64)
-	if err != nil {
-		log.Errorf(err.Error())
-		return 0.0, err
+	if read, ok := p.Data.(*ReadData); ok {
+		str := read.GetValue()
+		val, err := strconv.ParseInt(str, 10, 64)
+		if err != nil {
+			log.Errorf(err.Error())
+			return 0, err
+		}
+		return float64(val), nil
 	}
-	return val, nil
+	return 0, nil
 }
 
 // 解析数据获取设备id
@@ -139,4 +155,17 @@ func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
 		return "", 0
 	}
 	return str[0], point
+}
+
+func reverseAndConvert(input string) string {
+	var reversed strings.Builder
+	for i := len(input) - 2; i >= 0; i -= 2 {
+		byteStr := input[i : i+2]
+		reversed.WriteString(reverseByte(byteStr))
+	}
+	return reversed.String()
+}
+
+func reverseByte(byteStr string) string {
+	return byteStr[2:] + byteStr[:2]
 }

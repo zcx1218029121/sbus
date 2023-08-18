@@ -21,7 +21,7 @@ func Handler(control *Control, buffer *bytes.Buffer, size byte) (InformationElem
 		return DecodeRead(buffer, int(size)), nil
 	}
 	if control.IsState(Write) {
-			
+		return DecodeWrite(buffer, int(size)), nil
 	}
 	//佳和强制联机
 	if control.Data == 0x8a {
@@ -47,6 +47,8 @@ func Decode(buffer *bytes.Buffer) (*Protocol, error) {
 	read(&p.CS)
 	read(&p.End)
 	if err != nil {
+
+		return nil, err
 	}
 	return p, err
 }
@@ -150,6 +152,11 @@ func DecodeRead(buffer *bytes.Buffer, size int) InformationElement {
 	data.bcdValue = Bcd2Number(dataValue)
 	data.dataType = dataType
 	return data
+}
+
+//
+func DecodeWrite(buffer *bytes.Buffer, size int) InformationElement {
+	return NullData{}
 }
 func DecodeException(buffer *bytes.Buffer) error {
 	var data uint16

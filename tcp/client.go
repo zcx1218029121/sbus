@@ -76,8 +76,6 @@ func (c *Client) Close() {
 	c.conn.Close()
 	atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 }
-
-// 连接
 func (c *Client) Connect(address string) error {
 	if !atomic.CompareAndSwapInt32(&c.state, StateIdle, StateConnected) {
 		return fmt.Errorf("client has connected")
@@ -103,7 +101,7 @@ func (c *Client) Connect(address string) error {
 	}
 	// 升级连接
 	c.conn = c.Upgrade(rawConn, c.Meta)
-	log.Debugf("✅  %s  连接成功 ", address)
+	log.Infof("✅  %s  连接成功 ", address)
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()

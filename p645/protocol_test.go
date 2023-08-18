@@ -137,3 +137,14 @@ func TestReadResponse(t *testing.T) {
 		t.Errorf("地址错误")
 	}
 }
+
+func TestEncodeReq(t *testing.T) {
+	exp := "6801000000341268140d423542374741454133333333343616"
+	data := make([]byte, 0)
+	wr := WriteRequest(NewAddress("010000003412", BigEndian), 0x040F020F, []byte{1}, 0x0E120E14, 0x0)
+	bf := bytes.NewBuffer(data)
+	_ = wr.Encode(bf)
+	if exp != hex.EncodeToString(bf.Bytes()) {
+		t.Fatalf("exp %s but got %s", exp, hex.EncodeToString(bf.Bytes()))
+	}
+}

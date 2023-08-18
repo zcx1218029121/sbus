@@ -21,7 +21,7 @@ func Handler(control *Control, buffer *bytes.Buffer, size byte) (InformationElem
 		return DecodeRead(buffer, int(size)), nil
 	}
 	if control.IsState(Write) {
-
+			
 	}
 	//佳和强制联机
 	if control.Data == 0x8a {

@@ -18,6 +18,12 @@ import (
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
 
+func init() {
+	trcb.Registration("645", func(id, address string) trcb.Device {
+		return NewDeviceWithAddress(address, id)
+	})
+}
+
 // 645 驱动
 type Device struct {
 	sync.Mutex
@@ -38,7 +44,7 @@ func NewDeviceWithAddress(address string, Id string) *Device {
 
 // ID implements trcb.Device.
 func (d *Device) ID() string {
-	return d.ID()
+	return d.id
 }
 
 // Push implements trcb.Device.
@@ -59,9 +65,7 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
 	for _, p645 := range lf.Points {
 		deviceId, pointId := getDeviceMs(&p645)
-		valueBytes := make([]byte, 0)
-		binary.LittleEndian.PutUint64(valueBytes, math.Float64bits(p645.Value))
-		p := WriteRequest(NewAddress(deviceId, BigEndian), int32(pointId), valueBytes, 0000000, 1)
+		p := ReadRequest(NewAddress(deviceId, LittleEndian), int32(pointId))
 		bf := bytes.NewBuffer(make([]byte, 0))
 		if err := p.Encode(bf); err != nil {
 			return nil, err

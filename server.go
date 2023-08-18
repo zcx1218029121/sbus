@@ -30,6 +30,7 @@ type Service interface {
 // LogicFrame 逻辑报文
 type LogicFrame struct {
 	Cmd     Cmd // set  event report
+	Meta    Meta
 	PayLoad string
 	Points  []Point
 }

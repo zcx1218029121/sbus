@@ -87,6 +87,12 @@ func (d *deviceModel) ServiceName() string {
 
 // 直接写入 LogicFrame
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+	for k, v := range d.Meta {
+		// 允许业务侧覆盖这个  Meta
+		if _, ok := wf.Meta[k]; !ok {
+			wf.Meta[k] = v
+		}
+	}
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
 	// 目的是给予 业务侧 写入和读取 没有在总线定义的数据
 	for i := 0; i < len(wf.Points); i++ {
@@ -113,7 +119,7 @@ func (d *deviceModel) ReadLoop() error {
 	for {
 		// 采集等待时间
 		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
-		resp, err := d.Push(&LogicFrame{Cmd: Read, Points: d.Points})
+		resp, err := d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: d.Points})
 		if err != nil {
 			continue
 		}

@@ -26,9 +26,8 @@ type (
 	//WriteData 写数据
 	WriteData struct {
 		dataType []byte
-
 		passWord []byte
-		// 4 个字接
+		// 4 个字
 		optCode  []byte
 		rawValue []byte
 	}

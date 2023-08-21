@@ -53,6 +53,7 @@ func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	time.Sleep(100 * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
+	_ = d.Connect(d.address)
 	switch f.Cmd {
 	case trcb.Write:
 		return d.doWrite(f)

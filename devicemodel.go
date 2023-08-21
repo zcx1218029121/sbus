@@ -87,6 +87,9 @@ func (d *deviceModel) ServiceName() string {
 
 // 直接写入 LogicFrame
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+	if wf.Meta == nil {
+		wf.Meta = Meta{}
+	}
 	for k, v := range d.Meta {
 		// 允许业务侧覆盖这个  Meta
 		if _, ok := wf.Meta[k]; !ok {
@@ -111,7 +114,7 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 
 // 采集循环  向驱动发送所有点的采集请求
 func (d *deviceModel) ReadLoop() error {
-	// 如果没有绑定任何任何点位直接结束 为了避免空转 直接结束
+	// 如果驱动内没有 任何点位 为了避免空转 直接结束
 	if len(d.Points) == 0 {
 		return nil
 	}

@@ -12,14 +12,8 @@ import (
 )
 
 func main() {
-	_ = logger.Init(logger.Settings{
-		Level:    "trace",
-		Filename: "./data/gateway.log",
-	})
 	// 初始化配置文件
 	global.GVA_VP = core.Viper()
-
-	
 	logPath := "./data/gateway.log"
 	if global.GVA_CONFIG.Local.LogFile != "" {
 		logPath = global.GVA_CONFIG.Local.LogFile
@@ -38,7 +32,7 @@ func main() {
 	// 初始化 http 服务路由
 	r := core.Routers()
 	if global.GVA_CONFIG.Local.Port == "" {
-		r.Run(":9999")
+		r.Run(":9998")
 	} else {
 		r.Run(global.GVA_CONFIG.Local.Port)
 	}

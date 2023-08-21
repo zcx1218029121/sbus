@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-//TestRead 测试上报请求
+// TestRead 测试上报请求
 func TestDecode(t *testing.T) {
 	str := "681401003182216891083333343339333333f116"
 	decodeString, err := hex.DecodeString(str)
@@ -33,7 +33,7 @@ func TestDecode(t *testing.T) {
 
 }
 
-//TestRead 测试解析读请求
+// TestRead 测试解析读请求
 func TestRead(t *testing.T) {
 	str := "6881040007213a68910733353535333333ba16"
 	data := make([]byte, 0)
@@ -49,7 +49,7 @@ func TestRead(t *testing.T) {
 	fmt.Printf("%f", p2.Data.(*ReadData).GetFloat64Value())
 }
 
-//TestSend 测试发送
+// TestSend 测试发送
 func TestSend(t *testing.T) {
 	str := "68610100000000681104333334331416"
 	data := make([]byte, 0)
@@ -139,9 +139,9 @@ func TestReadResponse(t *testing.T) {
 }
 
 func TestEncodeReq(t *testing.T) {
-	exp := "6801000000341268140d423542374741454133333333343616"
+	exp := "68010000000010681414353842374741454133333333736d333333333333db16"
 	data := make([]byte, 0)
-	wr := WriteRequest(NewAddress("010000003412", BigEndian), 0x040F020F, []byte{1}, 0x0E120E14, 0x0)
+	wr := WriteRequest(NewAddress("100000000001", LittleEndian), 0x040F020F, []byte{1}, 0x0E120E14, 0x0)
 	bf := bytes.NewBuffer(data)
 	_ = wr.Encode(bf)
 	if exp != hex.EncodeToString(bf.Bytes()) {

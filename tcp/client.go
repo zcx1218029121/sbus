@@ -93,7 +93,7 @@ func (c *Client) Connect(ctx trcb.DialerContext) error {
 		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 		return err
 	}
-	// 拨号失败耶
+	// 拨号失败
 	if rawConn == nil {
 		return fmt.Errorf("conn is nil")
 	}

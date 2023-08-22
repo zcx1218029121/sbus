@@ -103,21 +103,23 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
-			if wf.Cmd == Read {
-				// 读命令拦截只写的
-				if wf.Points[i].Act == CanWrite {
-					continue
-				}
-			}
-
-			if wf.Cmd == Write {
-				// 写命令拦截只读的
-				if wf.Points[i].Act == CanRead {
-					continue
-				}
-			}
+			cmd := wf.Cmd
 
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
+				if cmd == Read {
+					// 读命令拦截只写的
+					if md.Act == CanWrite {
+						continue
+					}
+				}
+
+				if cmd == Write {
+					// 写命令拦截只读的
+					if md.Act == CanRead {
+						continue
+					}
+				}
+
 				wf.Points[i].Address = md.Address
 				wf.Points[i].Rate = md.Rate
 				wf.Points[i].Name = md.Name

@@ -58,7 +58,7 @@ func (d *Device) ID() string {
 func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	// 串口 睡眠时间
 	// 不抱着锁睡
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
 	_ = d.Connect(d.ctx)
@@ -127,6 +127,8 @@ func (d *Device) sendAmdRead645(data []byte) (float64, error) {
 		log.Errorf(err.Error())
 		return 0, err
 	}
+	// 给串口反应的时间
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
 	f, err := d.Read()
 	if err != nil {
 		d.Close()

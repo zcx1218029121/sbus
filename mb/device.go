@@ -60,10 +60,9 @@ func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 
 // 支持批量点位写入设定值
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-
 	// 串口 睡眠时间
 	// 不抱着锁睡
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
 	_ = d.Connect(d.ctx)
@@ -163,12 +162,14 @@ func (d *Device) sendAndRead(data []byte) ([]uint16, error) {
 		d.Close()
 		return nil, err
 	}
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
 	f, err := d.Read()
 	if err != nil {
 		d.Close()
 		return nil, err
 	}
 	log.Debugf("read [%x]", f.GetPayload())
+
 	frame := f.GetPayload()
 	paload := frame[3:]
 	crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])

@@ -12,6 +12,8 @@ const (
 	DefaultWriteWait = time.Second * 10
 	DefaultLoginWait = time.Second * 10
 	DefaultHeartbeat = time.Second * 55
+	// 毫秒
+	DefaultDelay = 100
 )
 const (
 	Read  Cmd = "read"
@@ -102,6 +104,7 @@ type DialerContext struct {
 	Name    string
 	Address string
 	Timeout time.Duration
+	Delay   int64
 	Rtu     serial.Config
 }
 type Upgrade func(rawConn net.Conn, meta Meta) Conn

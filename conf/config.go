@@ -31,13 +31,13 @@ type Device struct {
 	Rtu     Rtu
 	// 驱动解析协议
 	P string
+	// 串口延迟
+	Delay uint64
 }
 type Rtu struct {
-	Name string
-	Baud int
-	Size byte
-
-	Parity string
-
+	Name     string
+	Baud     int
+	Size     byte
+	Parity   string
 	StopBits byte
 }

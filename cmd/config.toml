@@ -4,10 +4,12 @@
 "log"="debug"
 "logFile"=""
 [devices]
+# 驱动0 为串口驱动
+# "0" = { "p" = "modbus","rtu"={"name"="com1","Baud"=9600,"Parity"="N"}}
 "1" = { "address"="down.zanp.cn:5004", "p" = "modbus"}
 "2" = { "address"="down.zanp.cn:5001", "p" = "645"}
 [model]
-"1" = { "device" = "1", "name" = "信号源1", "meta" = {"address"="1","model"="gs330"}, "points" = [
+"1" = { "device" = "0", "name" = "信号源1", "meta" = {"address"="1","model"="gs330"}, "points" = [
     { Address = "1!400001", ID = "1", Name = "Ua", Rate = 0.01, Symbol = "V",Act =2 },
     { Address = "1!400002", ID = "2", Name = "Ub", Rate = 0.01, Symbol = "V",Act =2 },
     { Address = "1!400003", ID = "3", Name = "Uc", Rate = 0.01, Symbol = "V" ,Act =2},
@@ -55,8 +57,8 @@
     
 ] }    
 "4" = { "device" = "2", "name" = "LCTAC", "meta" = {"pwd"="0E120E14","op"="00000000","address"="100000000001","model"="Mrelay"}, "points" = [
-    { Address = "100000000201!040F0501", ID = "1", Name = "I1", Symbol = "A" ,Act =2},
-    { Address = "100000000201!040F0503", ID = "2", Name = "I1", Symbol = "A" ,Act =2},
+    { Address = "100000000201!040F0501", ID = "1", Name = "I1", Symbol = "A",Act =2 },
+    { Address = "100000000201!040F0503", ID = "2", Name = "I1", Symbol = "A",Act =2 },
     { Address = "100000000201!040F0504", ID = "3", Name = "I1", Symbol = "A" ,Act =2},
     { Address = "100000000201!020E0001", ID = "4", Name = "I1", Symbol = "A" ,Act =2},
 ] }  

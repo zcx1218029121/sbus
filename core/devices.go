@@ -38,9 +38,15 @@ func BuildDevices(conf map[string]conf.Device) trcb.Devices {
 				Parity:   p,
 			}
 
+			delay := confdev.Delay
+			if delay == 0 {
+				delay = trcb.DefaultDelay
+			}
+
 			ds.Add(builder(k, trcb.DialerContext{
 				Address: confdev.Address,
 				Rtu:     conf,
+				Delay:   int64(delay),
 			}))
 		}
 	}

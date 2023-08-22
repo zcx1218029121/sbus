@@ -1,6 +1,8 @@
 package conf
 
-import "trcb"
+import (
+	"trcb"
+)
 
 // Config 全局配置文件
 type Config struct {
@@ -26,6 +28,16 @@ type Local struct {
 type Device struct {
 	// tcp 地址
 	Address string
+	Rtu     Rtu
 	// 驱动解析协议
 	P string
+}
+type Rtu struct {
+	Name string
+	Baud int
+	Size byte
+
+	Parity string
+
+	StopBits byte
 }

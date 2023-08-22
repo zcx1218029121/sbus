@@ -4,7 +4,7 @@ import "sync"
 
 var _ Devices = (*devicesImpl)(nil)
 
-type DevicesBuilder func(id string, address string) Device
+type DevicesBuilder func(id string, ctx DialerContext) Device
 
 var builders = make(map[string]DevicesBuilder)
 

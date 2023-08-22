@@ -3,6 +3,8 @@ package trcb
 import (
 	"net"
 	"time"
+
+	"github.com/tarm/serial"
 )
 
 const (
@@ -17,6 +19,14 @@ const (
 	Write Cmd = "write"
 )
 
+type Act uint8
+
+const (
+	CanRead Act = iota
+	CanWrite
+	CanReadWrite
+)
+
 type Cmd string
 
 type Meta map[string]string
@@ -29,11 +39,19 @@ type Service interface {
 
 // LogicFrame 逻辑报文
 type LogicFrame struct {
-	Cmd     Cmd // set  event report
+	Cmd     Cmd
 	Meta    Meta
 	PayLoad string
 	Points  []Point
 }
+
+func NewWriteLogicFrame(Meta Meta, PayLoad string, Points []Point) *LogicFrame {
+	return &LogicFrame{Cmd: Write, PayLoad: PayLoad, Points: Points}
+}
+func NewReadLogicFrame(Meta Meta, PayLoad string, Points []Point) *LogicFrame {
+	return &LogicFrame{Cmd: Read, PayLoad: PayLoad, Points: Points}
+}
+
 type MessageListener interface {
 	Receive(Conn, []byte)
 }
@@ -58,7 +76,7 @@ type Acceptor interface {
 type Client interface {
 	SetUpgrade(Upgrade)
 	// connect to server
-	Connect(string) error
+	Connect(DialerContext) error
 	// SetDialer 设置拨号处理器
 	SetDialer(Dialer)
 	Send([]byte) error
@@ -84,6 +102,7 @@ type DialerContext struct {
 	Name    string
 	Address string
 	Timeout time.Duration
+	Rtu     serial.Config
 }
 type Upgrade func(rawConn net.Conn, meta Meta) Conn
 
@@ -103,6 +122,7 @@ type Point struct {
 	Value float64 `json:"value"`
 	// 采集数据的倍率
 	Rate float64 `json:"rate"`
+	Act  Act     `json:"act"`
 }
 type Model struct {
 	// 驱动id

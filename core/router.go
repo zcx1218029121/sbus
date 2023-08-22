@@ -12,7 +12,7 @@ func Routers() *gin.Engine {
 	{
 		router.RouterGroupApp.ReadRouter.Init(api)
 		router.RouterGroupApp.WriteRouter.Init(api)
-
+		router.RouterGroupApp.SysRouter.Init(api)
 	}
 	return Router
 }

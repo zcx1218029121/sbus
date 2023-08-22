@@ -18,8 +18,17 @@ var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
 
 func init() {
-	trcb.Registration("645", func(id, address string) trcb.Device {
-		return NewDeviceWithAddress(address, id)
+	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
 	})
 }
 
@@ -27,18 +36,17 @@ func init() {
 type Device struct {
 	sync.Mutex
 	trcb.Client
-	id      string
-	address string
+	id  string
+	ctx trcb.DialerContext
 }
 
 // 645启动器
-func NewDeviceWithAddress(address string, Id string) *Device {
+func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 9, 255, 1, 2, 0, binary.BigEndian)
 	})
-	_ = cli.Connect(address)
-	return &Device{Client: cli, address: address, id: Id}
+	return &Device{Client: cli, ctx: ctx, id: Id}
 }
 
 // ID implements trcb.Device.
@@ -53,7 +61,7 @@ func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	time.Sleep(100 * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
-	_ = d.Connect(d.address)
+	_ = d.Connect(d.ctx)
 	switch f.Cmd {
 	case trcb.Write:
 		return d.doWrite(f)

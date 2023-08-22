@@ -19,14 +19,27 @@ var log = logger.WithField("🚀", "modbus")
 var _ trcb.Device = (*Device)(nil)
 
 func init() {
-	trcb.Registration("modbus", func(id, address string) trcb.Device {
-		return NewDeviceWithAddress(address, id)
+	// trcb.Registration("modbus", func(id, address string) trcb.Device {
+	// 	return NewDeviceWithAddress(address, id)
+	// })
+	trcb.Registration("modbus", func(id string, ctx trcb.DialerContext) trcb.Device {
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+
 	})
 }
 
 // Modbus 设备封装 负责把原始报文 封装成逻辑协议
 type Device struct {
-	address string
+	ctx trcb.DialerContext
 	sync.Mutex
 	trcb.Client
 	id string
@@ -37,17 +50,12 @@ func (d *Device) ID() string {
 	return d.id
 }
 
-// 创建modbus 启动
-func NewDeviceWithCli(cli trcb.Client, address string) *Device {
-	return &Device{Client: cli, address: address}
-}
-func NewDeviceWithAddress(address string, Id string) *Device {
+func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	_ = cli.Connect(address)
-	return &Device{Client: cli, address: address, id: Id}
+	return &Device{Client: cli, ctx: ctx, id: Id}
 }
 
 // 支持批量点位写入设定值
@@ -58,7 +66,7 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	time.Sleep(100 * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
-	_ = d.Connect(d.address)
+	_ = d.Connect(d.ctx)
 	if lf.Cmd == trcb.Read {
 		return d.doRead(lf)
 	}

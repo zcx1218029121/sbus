@@ -85,8 +85,10 @@ func (d *deviceModel) ServiceName() string {
 	return d.Model.Name
 }
 
-// 直接写入 LogicFrame
+// 拦截请求 构建一个新的
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+	req := &LogicFrame{}
+
 	if wf.Meta == nil {
 		wf.Meta = Meta{}
 	}
@@ -96,20 +98,40 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 			wf.Meta[k] = v
 		}
 	}
+
+	reqPoint := make([]Point, 0)
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
-	// 目的是给予 业务侧 写入和读取 没有在总线定义的数据
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
+			if wf.Cmd == Read {
+				// 读命令拦截只写的
+				if wf.Points[i].Act == CanWrite {
+					continue
+				}
+			}
+
+			if wf.Cmd == Write {
+				// 写命令拦截只读的
+				if wf.Points[i].Act == CanRead {
+					continue
+				}
+			}
+
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
 				wf.Points[i].Address = md.Address
 				wf.Points[i].Rate = md.Rate
 				wf.Points[i].Name = md.Name
 				wf.Points[i].Symbol = md.Symbol
+				wf.Points[i].Act = md.Act
 			}
+			reqPoint = append(reqPoint, wf.Points...)
 		}
 	}
-
-	return d.Push(wf)
+	req.Cmd = wf.Cmd
+	req.Meta = wf.Meta
+	req.PayLoad = wf.PayLoad
+	req.Points = reqPoint
+	return d.Push(req)
 }
 
 // 采集循环  向驱动发送所有点的采集请求
@@ -122,7 +144,14 @@ func (d *deviceModel) ReadLoop() error {
 	for {
 		// 采集等待时间
 		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
-		resp, err := d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: d.Points})
+		reqPoints := make([]Point, 0)
+		for _, p := range d.Points {
+			if p.Act != CanWrite {
+				reqPoints = append(reqPoints, p)
+			}
+		}
+
+		resp, err := d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: reqPoints})
 		if err != nil {
 			continue
 		}
@@ -130,7 +159,7 @@ func (d *deviceModel) ReadLoop() error {
 		if len(resp.Points) > 0 {
 			stats = 1
 		}
-		d.Set(&Model{ID: d.Model.ID, Name: d.Name, Points: resp.Points, Status: stats})
+		d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
 	}
 
 }

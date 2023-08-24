@@ -125,6 +125,7 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 				wf.Points[i].Name = md.Name
 				wf.Points[i].Symbol = md.Symbol
 				wf.Points[i].Act = md.Act
+				wf.Points[i].Type = md.Type
 			}
 			reqPoint = append(reqPoint, wf.Points...)
 		}

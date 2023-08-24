@@ -9,11 +9,11 @@ import (
 
 var _ net.Conn = (*Conn)(nil)
 
+// 把 serial.Port 封装成 模拟的 tcp
 type Conn struct {
 	*serial.Port
 }
 
-// rtu拨号
 func DialTimeout(c *serial.Config, time time.Duration) (net.Conn, error) {
 	c.ReadTimeout = time
 	conn, err := serial.OpenPort(c)
@@ -25,12 +25,12 @@ func DialTimeout(c *serial.Config, time time.Duration) (net.Conn, error) {
 
 // LocalAddr implements net.Conn.
 func (*Conn) LocalAddr() net.Addr {
-	return nil
+	return &net.TCPAddr{}
 }
 
 // RemoteAddr implements net.Conn.
 func (*Conn) RemoteAddr() net.Addr {
-	return nil
+	return &net.TCPAddr{}
 }
 
 // SetDeadline implements net.Conn.

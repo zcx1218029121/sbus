@@ -13,10 +13,8 @@ import (
 	"trcb/tcp"
 	"trcb/tcp/decoder"
 )
-
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
-
 func init() {
 	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
 		if ctx.Address != "" {

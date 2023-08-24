@@ -1,13 +1,26 @@
 package mb
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"trcb"
 )
 
-
+type Number interface {
+	float64 | float32 | int16 | int32 | uint16 | uint32 | int64 | uint64
+}
 
 const (
+	minCoil            = 1
+	maxCoil            = 65535
+	minInput           = 100001
+	maxInput           = 165535
+	minInputRegister   = 300001
+	maxInputRegister   = 365535
+	minHoldingRegister = 400001
+	maxHoldingRegister = 465535
+
 	pduMinSize = 1   // funcCode(1)
 	pduMaxSize = 253 // funcCode(1) + data(252)
 
@@ -153,4 +166,79 @@ func (e *ExceptionError) Error() string {
 		name = "unknown"
 	}
 	return fmt.Sprintf("modbus: exception '%v' (%s)", e.ExceptionCode, name)
+}
+func verify(reqSlaveID, rspSlaveID uint8, reqPDU, rspPDU ProtocolDataUnit) error {
+	switch {
+	case reqSlaveID != rspSlaveID: // Check slaveID same
+		return fmt.Errorf("modbus: response slave id '%v' does not match request '%v'", rspSlaveID, reqSlaveID)
+
+	case rspPDU.FuncCode != reqPDU.FuncCode: // Check correct function code returned (exception)
+		return responseError(rspPDU)
+
+	case rspPDU.Data == nil || len(rspPDU.Data) == 0: // check Empty response
+		return fmt.Errorf("modbus: response data is empty")
+	}
+	return nil
+}
+
+const (
+	// Bits
+	ReadBitsQuantityMin  = 1    // 0x0001
+	ReadBitsQuantityMax  = 2000 // 0x07d0
+	WriteBitsQuantityMin = 1    // 1
+	WriteBitsQuantityMax = 1968 // 0x07b0
+	// 16 Bits
+	ReadRegQuantityMin             = 1   // 1
+	ReadRegQuantityMax             = 125 // 0x007d
+	WriteRegQuantityMin            = 1   // 1
+	WriteRegQuantityMax            = 123 // 0x007b
+	ReadWriteOnReadRegQuantityMin  = 1   // 1
+	ReadWriteOnReadRegQuantityMax  = 125 // 0x007d
+	ReadWriteOnWriteRegQuantityMin = 1   // 1
+	ReadWriteOnWriteRegQuantityMax = 121 // 0x0079
+)
+
+func write[T Number](data T, order binary.ByteOrder) []byte {
+	bf := bytes.NewBuffer(make([]byte, 0))
+	binary.Write(bf, order, data)
+	return bf.Bytes()
+}
+func read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
+	var data T
+	binary.Read(bf, order, &data)
+	return float64(data)
+}
+
+/**
+Int16 Type = iota
+Uint16
+Int32
+Uint32
+Float32
+Float64
+Int64
+Uint64
+)
+**/
+func writePoint(p *modbusPoint) []byte {
+	value := p.Value / p.Rate
+	switch p.Type {
+	case trcb.Uint16:
+		return write(uint16(value), p.order)
+	case trcb.Int16:
+		return write(int16(value), p.order)
+	case trcb.Int32:
+		return write(int32(value), p.order)
+	case trcb.Uint32:
+		return write(uint32(value), p.order)
+	case trcb.Float32:
+		return write(float32(value), p.order)
+	case trcb.Float64:
+		return write(value, p.order)
+	case trcb.Int64:
+		return write(int64(value), p.order)
+	case trcb.Uint64:
+		return write(uint64(value), p.order)
+	}
+	return nil
 }

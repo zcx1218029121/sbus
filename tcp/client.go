@@ -58,6 +58,29 @@ type Client struct {
 	trcb.Upgrade
 }
 
+// GetConn implements trcb.Client.
+func (c *Client) GetConn() trcb.Conn {
+	return c.conn
+}
+
+//发送并读取 读没有加锁 需要调用方自己保证
+func (c *Client) SendAndRead(data []byte, Delay int64) (trcb.Frame, error) {
+	log.Debugf("send [%x]", data)
+	err := c.Send(data)
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	time.Sleep(time.Duration(Delay) * time.Millisecond)
+	f, err := c.Read()
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	log.Debugf("read [%x]", f.GetPayload())
+	return f, nil
+}
+
 // GetState implements trcb.Client.
 func (c *Client) GetState() int32 {
 	return atomic.LoadInt32(&c.state)
@@ -201,6 +224,7 @@ func (d *defaultDialer) DialAndHandshake(ctx trcb.DialerContext) (net.Conn, erro
 
 }
 
+// rtu 拨号器
 type DefaultRtuDialer struct {
 }
 

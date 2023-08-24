@@ -3,12 +3,9 @@ package global
 import (
 	"trcb"
 	"trcb/conf"
-
 	"github.com/spf13/viper"
 )
 
-// CONFIG_ADDRESS 配置文件默认地址
-var CONFIG_ADDRESS = "config.toml"
 
 var (
 	// GVA_CONFIG 全局配置文件

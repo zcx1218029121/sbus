@@ -7,6 +7,7 @@ import (
 	"trcb/logger"
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
+	// 引入解析645解析驱动
 	_ "trcb/p645"
 )
 

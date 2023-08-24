@@ -89,8 +89,10 @@ type Client interface {
 	Shutdown()
 	// 有些地方的拆包需要 需要特殊处理
 	ReadRaw(raw []byte) error
-
 	GetState() int32
+	SendAndRead([]byte, int64) (Frame, error)
+
+	GetConn() Conn
 }
 
 // 拨号器
@@ -138,15 +140,7 @@ type Model struct {
 	Points   []Point `json:"points"`
 }
 
-type Type string
-
-const (
-	Uword   = "uword"
-	Word    = "word"
-	FLOAT64 = "float64"
-	STRING  = "string"
-	Bin     = "byte"
-)
+type Type uint
 
 // 驱动
 type Device interface {
@@ -165,10 +159,20 @@ type Frame interface {
 // 设备模型的抽象
 type DeviceModel interface {
 	Service
-
 	Device
 	//启动循环读取
 	ReadLoop() error
 	// 写入控制命令
 	Write(*LogicFrame) (*LogicFrame, error)
 }
+
+const (
+	Uint16 Type = iota
+	Int16
+	Int32
+	Uint32
+	Float32
+	Float64
+	Int64
+	Uint64
+)

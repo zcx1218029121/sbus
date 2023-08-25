@@ -5,13 +5,16 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/logger"
+
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
 	// 引入解析645解析驱动
 	_ "trcb/p645"
 )
 
+
 func main() {
+
 	// 初始化配置文件
 	global.GVA_VP = core.Viper()
 	logPath := "./data/gateway.log"
@@ -31,6 +34,7 @@ func main() {
 	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
 	// 初始化 http 服务路由
 	r := core.Routers()
+
 	if global.GVA_CONFIG.Local.Port == "" {
 		r.Run(":9998")
 	} else {

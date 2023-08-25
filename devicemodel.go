@@ -6,6 +6,7 @@ import (
 )
 
 var _ DeviceModel = (*deviceModel)(nil)
+
 var _ DeviceModels = (*deviceModels)(nil)
 
 type DeviceModels interface {
@@ -63,6 +64,17 @@ type deviceModel struct {
 	Model
 	StatusStorage
 	pointMap map[string]Point
+}
+
+// ReadAll implements DeviceModel.
+func (d *deviceModel) ReadAll() (*LogicFrame, error) {
+	reqPoints := make([]Point, 0)
+	for _, p := range d.Points {
+		if p.Act != CanWrite {
+			reqPoints = append(reqPoints, p)
+		}
+	}
+	return d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: reqPoints})
 }
 
 // ID implements DeviceModel.
@@ -143,18 +155,10 @@ func (d *deviceModel) ReadLoop() error {
 	if len(d.Points) == 0 {
 		return nil
 	}
-
 	for {
 		// 采集等待时间
 		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
-		reqPoints := make([]Point, 0)
-		for _, p := range d.Points {
-			if p.Act != CanWrite {
-				reqPoints = append(reqPoints, p)
-			}
-		}
-
-		resp, err := d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: reqPoints})
+		resp, err := d.ReadAll()
 		if err != nil {
 			continue
 		}

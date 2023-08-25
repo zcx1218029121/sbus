@@ -15,7 +15,6 @@ func BuildDevices(conf map[string]conf.Device) trcb.Devices {
 			panic(fmt.Sprintf("不支持的协议 %s ", confdev.P))
 		} else {
 			var p serial.Parity
-
 			switch confdev.Rtu.Parity {
 			case "N":
 				p = serial.ParityNone

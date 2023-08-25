@@ -6,6 +6,8 @@
 "logFile"=""
 [devices]
 # 驱动0 为串口驱动 示例
+# "1" = {"address"="127.0.0.1:502","p" = "modbus-rtu","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
+# "1" = {"address"="127.0.0.1:502","p" = "modbus","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
 "1" = {"address"="127.0.0.1:502","p" = "modbus-tcp","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
 [model]
 "1" = { "device" = "1", "name" = "信号源1", "meta" = {"address"="1","model"="gs330"}, "points" = [

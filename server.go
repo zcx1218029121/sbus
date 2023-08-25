@@ -164,6 +164,7 @@ type DeviceModel interface {
 	ReadLoop() error
 	// 写入控制命令
 	Write(*LogicFrame) (*LogicFrame, error)
+	ReadAll() (*LogicFrame, error)
 }
 
 const (

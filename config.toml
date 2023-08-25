@@ -4,7 +4,7 @@
 "log"="debug"
 "logFile"=""
 [devices]
-"1" = { "address"="down.zanp.cn:5004", "p" = "modbus"}
+"1" = { "address"="down.zanp.cn:5004", "p" = "modbus","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
 "2" = { "address"="down.zanp.cn:5001", "p" = "645"}
 [model]
 "1" = { "device" = "1", "name" = "信号源1", "meta" = {}, "points" = [

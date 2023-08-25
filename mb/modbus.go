@@ -7,6 +7,54 @@ import (
 	"trcb"
 )
 
+/*!
+ * Constants which defines the format of a modbus frame. The example is
+ * shown for a Modbus RTU/ASCII frame. Note that the Modbus PDU is not
+ * dependent on the underlying transport.
+ *
+ * <code>
+ * <------------------------ MODBUS SERIAL LINE ADU (1) ------------------->
+ *              <----------- MODBUS PDU (1') ---------------->
+ *  +-----------+---------------+----------------------------+-------------+
+ *  | Address   | Function Code | Data                       | CRC/LRC     |
+ *  +-----------+---------------+----------------------------+-------------+
+ *  |           |               |                                   |
+ * (2)        (3/2')           (3')                                (4)
+ *
+ * (1)  ... SerADUMaxSize    = 256
+ * (2)  ... SerAddressOffset = 0
+ * (3)  ... SerPDUOffset     = 1
+ * (4)  ... SerCrcSize       = 2
+ *      ... SerLrcSize       = 1
+ *
+ * (1') ... SerPDUMaxSize         = 253
+ * (2') ... SerPDUFuncCodeOffset  = 0
+ * (3') ... SerPDUDataOffset       = 1
+ * </code>
+ */
+
+/*!
+ * <------------------------ MODBUS TCP/IP ADU(1) ------------------------->
+ *                              <----------- MODBUS PDU (1') -------------->
+ *  +-----------+---------------+------------------------------------------+
+ *  | TID | PID | Length | UID  | Function Code  | Data                    |
+ *  +-----------+---------------+------------------------------------------+
+ *  |     |     |        |      |
+ * (2)   (3)   (4)      (5)    (6)
+ *
+ * (2)  ... TCPTidOffset    = 0 (Transaction Identifier - 2 Byte)
+ * (3)  ... TCPPidOffset    = 2 (Protocol Identifier - 2 Byte)
+ * (4)  ... TCPLengthOffset = 4 (Number of bytes - 2 Byte)( UID + PDU length )
+ * (5)  ... TCPUidOffset    = 6 (Unit Identifier - 1 Byte)
+ * (6)  ... TCPPDUOffset    = 7 (Modbus PDU )
+ *
+ * (1)  ... TCPADUMaxSize   = 260 Modbus TCP/IP Application Data Unit
+ * (1') ... SerPDUMaxSize   = 253 Modbus Protocol Data Unit
+ */
+
+/*
+Package modbus provides a client for modbus TCP and RTU/ASCII.contain modbus TCP server
+*/
 type Number interface {
 	float64 | float32 | int16 | int32 | uint16 | uint32 | int64 | uint64
 }
@@ -241,4 +289,18 @@ func writePoint(p *modbusPoint) []byte {
 		return write(uint64(value), p.order)
 	}
 	return nil
+}
+
+// ClientProvider is the interface implements underlying methods.
+type ClientProvider interface {
+	trcb.Client
+	// Connect try to connect the remote server
+	Connect(trcb.DialerContext) error
+
+	// Send request to the remote server,it implements on SendRawFrame
+	send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error)
+	// SendPdu send pdu request to the remote server
+	SendPdu(slaveID byte, pduRequest []byte) (pduResponse []byte, err error)
+	// SendRawFrame send raw frame to the remote server
+	SendRawFrame(aduRequest []byte) (aduResponse []byte, err error)
 }

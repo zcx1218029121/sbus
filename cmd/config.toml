@@ -2,14 +2,15 @@
 "port"=":9999"
 ## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
 "log"="debug"
+# 默认日志为 ./data/gateway.log
 "logFile"=""
 [devices]
 # 驱动0 为串口驱动 示例
-"1" = {"p" = "modbus","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
+"1" = {"address"="127.0.0.1:502","p" = "modbus-tcp","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
 [model]
 "1" = { "device" = "1", "name" = "信号源1", "meta" = {"address"="1","model"="gs330"}, "points" = [
-    { Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate =  0.01, Symbol = "V",Act =2,type = 4},
-    { Address = "1!300001!B!16", ID = "2", Name = "Ub", Rate = 0.01, Symbol = "V",Act =2 ,type = 4},
+    { Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate =  0.01, Symbol = "V",Act =2},
+    { Address = "1!400001!B!16", ID = "2", Name = "Ub", Rate = 0.01, Symbol = "V",Act =2 },
     { Address = "1!400003!B!16", ID = "3", Name = "Uc", Rate = 0.01, Symbol = "V" ,Act =2},
     { Address = "1!400004!B!16", ID = "4", Name = "Ia", Rate = 0.01, Symbol = "A" ,Act =2},
     { Address = "1!400005!B!16", ID = "5", Name = "Ib", Rate = 0.01, Symbol = "A" ,Act =2},
@@ -30,18 +31,18 @@
     { Address = "1!400020!B!16", ID = "20", Name = "Fuias", Rate = 0.1, Symbol = "度" ,Act =2},
     { Address = "1!400021!B!16", ID = "21", Name = "Fuibs", Rate = 0.1, Symbol = "度" ,Act =2},
 ] }
-"3" = { "device" = "2", "name" = "Mrelay", "meta" = {"pwd"="0E120E14","op"="00000000"}, "points" = [
+# "3" = { "device" = "2", "name" = "Mrelay", "meta" = {"pwd"="0E120E14","op"="00000000"}, "points" = [
     
-    { Address = "100000000001!040F0201", ID = "1", Name = "I1", Symbol = "A" },
-    { Address = "100000000001!040F0102", ID = "2", Name = "I1", Symbol = "A" },
-    { Address = "100000000001!040F0203", ID = "3", Name = "I1", Symbol = "A" },
-    { Address = "100000000001!040F0204", ID = "4", Name = "I1", Symbol = "A" },
+#     { Address = "100000000001!040F0201", ID = "1", Name = "I1", Symbol = "A" },
+#     { Address = "100000000001!040F0102", ID = "2", Name = "I1", Symbol = "A" },
+#     { Address = "100000000001!040F0203", ID = "3", Name = "I1", Symbol = "A" },
+#     { Address = "100000000001!040F0204", ID = "4", Name = "I1", Symbol = "A" },
     
-] }    
+# ] }    
 
-"4" = { "device" = "2", "name" = "LCTAC", "meta" = {"pwd"="0E120E14","op"="00000000"}, "points" = [
-    { Address = "100000000201!040F0501", ID = "1", Name = "I1", Symbol = "A" },
-    { Address = "100000000201!040F0503", ID = "2", Name = "I1", Symbol = "A" },
-    { Address = "100000000201!040F0504", ID = "3", Name = "I1", Symbol = "A" },
-    { Address = "100000000201!020E0001", ID = "4", Name = "I1", Symbol = "A" },
-] }  
+# "4" = { "device" = "2", "name" = "LCTAC", "meta" = {"pwd"="0E120E14","op"="00000000"}, "points" = [
+#     { Address = "100000000201!040F0501", ID = "1", Name = "I1", Symbol = "A" },
+#     { Address = "100000000201!040F0503", ID = "2", Name = "I1", Symbol = "A" },
+#     { Address = "100000000201!040F0504", ID = "3", Name = "I1", Symbol = "A" },
+#     { Address = "100000000201!020E0001", ID = "4", Name = "I1", Symbol = "A" },
+# ] }  

@@ -16,7 +16,9 @@ var log = logger.WithField("🚀", "modbus")
 var _ trcb.Device = (*Device)(nil)
 
 func init() {
+	// 支持mobus RTU 协议
 	trcb.Registration("modbus", func(id string, ctx trcb.DialerContext) trcb.Device {
+		// tcp cover rtu
 		if ctx.Address != "" {
 			dev := NewDeviceWithCtx(ctx, id)
 			dev.Connect(dev.ctx)
@@ -28,13 +30,39 @@ func init() {
 			return dev
 		}
 	})
+	trcb.Registration("modbus-tcp", func(id string, ctx trcb.DialerContext) trcb.Device {
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtxTcp(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			// rtu cover tcp
+			dev := NewDeviceWithCtxTcp(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+	})
+	trcb.Registration("modbus-ASCII", func(id string, ctx trcb.DialerContext) trcb.Device {
+		// tcp cover ASCII
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtxASCII(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			dev := NewDeviceWithCtxASCII(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+	})
 }
 
 // Modbus 设备封装 负责把原始报文 封装成逻辑协议
 type Device struct {
 	ctx trcb.DialerContext
 	sync.Mutex
-	trcb.Client
+	*client
 	id string
 }
 
@@ -67,7 +95,21 @@ func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	return &Device{Client: cli, ctx: ctx, id: Id}
+	return &Device{client: &client{ClientProvider: &RTUClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
+}
+func NewDeviceWithCtxTcp(ctx trcb.DialerContext, Id string) *Device {
+	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
+	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
+	})
+	return &Device{client: &client{ClientProvider: &TCPClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
+}
+func NewDeviceWithCtxASCII(ctx trcb.DialerContext, Id string) *Device {
+	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
+	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
+	})
+	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx, pool: newPool(asciiCharacterMaxSize)}}, ctx: ctx, id: Id}
 }
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	if lf.Cmd == trcb.Read {
@@ -100,14 +142,6 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 				log.Error(err.Error())
 				continue
 			}
-
-			// uword := bytes2Uint16(data)
-			// for i, mp := range g.Mp {
-			// 	if mp.Rate == 0 {
-			// 		mp.Rate = 1
-			// 	}
-			// 	result = append(result, trcb.Point{ID: mp.ID, Name: mp.Name, Address: mp.Address, Rate: mp.Rate, Value: float64(uword[i]) * mp.Rate, Symbol: mp.Symbol})
-			// }
 			result = append(result, g.ParsePointValue(bytes.NewBuffer(data))...)
 
 		}

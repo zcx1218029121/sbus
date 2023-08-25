@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 	"trcb"
 )
@@ -11,6 +12,46 @@ import (
 const (
 	rtuExceptionSize = 5
 )
+
+var _ ClientProvider = (*RTUClientProvider)(nil)
+
+type client struct {
+	ClientProvider
+	addressMin byte
+	addressMax byte
+}
+
+type RTUClientProvider struct {
+	trcb.Client
+	ctx trcb.DialerContext
+	sync.Mutex
+}
+
+// SendPdu implements ClientProvider.
+func (*RTUClientProvider) SendPdu(slaveID byte, pduRequest []byte) (pduResponse []byte, err error) {
+	panic("unimplemented")
+}
+
+// send implements ClientProvider.
+func (d *RTUClientProvider) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
+	var response ProtocolDataUnit
+	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	aduRequest, err := frame.encodeRTUFrame(slaveID, request)
+	if err != nil {
+		return response, err
+	}
+	aduResponse, err := d.SendRawFrame(aduRequest)
+	if err != nil {
+		return response, err
+	}
+	rspSlaveID, pdu, err := decodeRTUFrame(aduResponse)
+	if err != nil {
+		return response, err
+	}
+	response = ProtocolDataUnit{pdu[0], pdu[1:]}
+	err = verify(slaveID, rspSlaveID, request, response)
+	return response, err
+}
 
 func decodeRTUFrame(adu []byte) (uint8, []byte, error) {
 	// Calculate checksum
@@ -25,7 +66,7 @@ func decodeRTUFrame(adu []byte) (uint8, []byte, error) {
 // mobus 所有报文方法的封装
 
 // SendRawFrame send Adu frame
-func (d *Device) SendRawFrame(aduRequest []byte) (aduResponse []byte, err error) {
+func (d *RTUClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte, err error) {
 	d.Lock()
 	defer d.Unlock()
 	_ = d.Connect(d.ctx)
@@ -95,7 +136,7 @@ func (d *Device) SendRawFrame(aduRequest []byte) (aduResponse []byte, err error)
 //  Byte count            : 1 byte
 //  Coil status           : N* bytes (=N or N+1)
 //  return coils status
-func (d *Device) ReadCoils(slaveID byte, address, quantity uint16) ([]byte, error) {
+func (d *client) ReadCoils(slaveID byte, address, quantity uint16) ([]byte, error) {
 	if quantity < ReadBitsQuantityMin || quantity > ReadBitsQuantityMax {
 		return nil, fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
 			quantity, ReadBitsQuantityMin, ReadBitsQuantityMax)
@@ -129,7 +170,7 @@ func (d *Device) ReadCoils(slaveID byte, address, quantity uint16) ([]byte, erro
 //  Byte count            : 1 byte
 //  Input status          : N* bytes (=N or N+1)
 //  return result data
-func (d *Device) ReadDiscreteInputs(slaveID byte, address, quantity uint16) ([]byte, error) {
+func (d *client) ReadDiscreteInputs(slaveID byte, address, quantity uint16) ([]byte, error) {
 
 	if quantity < ReadBitsQuantityMin || quantity > ReadBitsQuantityMax {
 		return nil, fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
@@ -162,7 +203,7 @@ func (d *Device) ReadDiscreteInputs(slaveID byte, address, quantity uint16) ([]b
 //  Function code         : 1 byte (0x05)
 //  Output address        : 2 bytes
 //  Output value          : 2 bytes
-func (d *Device) WriteSingleCoil(slaveID byte, address uint16, isOn bool) error {
+func (d *client) WriteSingleCoil(slaveID byte, address uint16, isOn bool) error {
 
 	var value uint16
 	if isOn { // The requested ON/OFF state can only be 0xFF00 and 0x0000
@@ -203,7 +244,7 @@ func (d *Device) WriteSingleCoil(slaveID byte, address uint16, isOn bool) error 
 //  Function code         : 1 byte (0x0F)
 //  Starting address      : 2 bytes
 //  Quantity of outputs   : 2 bytes
-func (d *Device) WriteMultipleCoils(slaveID byte, address, quantity uint16, value []byte) error {
+func (d *client) WriteMultipleCoils(slaveID byte, address, quantity uint16, value []byte) error {
 
 	if quantity < WriteBitsQuantityMin || quantity > WriteBitsQuantityMax {
 		return fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
@@ -213,7 +254,6 @@ func (d *Device) WriteMultipleCoils(slaveID byte, address, quantity uint16, valu
 	if len(value)*8 < int(quantity) {
 		return fmt.Errorf("modbus: value bits size '%v' does not greater or equal to quantity '%v'", len(value)*8, quantity)
 	}
-
 	response, err := d.send(slaveID, ProtocolDataUnit{
 		FuncCode: FuncCodeWriteMultipleCoils,
 		Data:     pduDataBlockSuffix(value, address, quantity),
@@ -247,7 +287,7 @@ func (d *Device) WriteMultipleCoils(slaveID byte, address, quantity uint16, valu
 //  Function code         : 1 byte (0x04)
 //  Byte count            : 1 byte
 //  Input registers       : Nx2 bytes
-func (d *Device) ReadInputRegistersBytes(slaveID byte, address, quantity uint16) ([]byte, error) {
+func (d *client) ReadInputRegistersBytes(slaveID byte, address, quantity uint16) ([]byte, error) {
 
 	if quantity < ReadRegQuantityMin || quantity > ReadRegQuantityMax {
 		return nil, fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
@@ -281,7 +321,7 @@ func (d *Device) ReadInputRegistersBytes(slaveID byte, address, quantity uint16)
 //  Function code         : 1 byte (0x04)
 //  Byte count            : 1 byte
 //  Input registers       : N 2-bytes
-func (d *Device) ReadInputRegisters(slaveID byte, address, quantity uint16) ([]uint16, error) {
+func (d *client) ReadInputRegisters(slaveID byte, address, quantity uint16) ([]uint16, error) {
 	b, err := d.ReadInputRegistersBytes(slaveID, address, quantity)
 	if err != nil {
 		return nil, err
@@ -298,7 +338,7 @@ func (d *Device) ReadInputRegisters(slaveID byte, address, quantity uint16) ([]u
 //  Function code         : 1 byte (0x03)
 //  Byte count            : 1 byte
 //  Register value        : Nx2 bytes
-func (d *Device) ReadHoldingRegistersBytes(slaveID byte, address, quantity uint16) ([]byte, error) {
+func (d *client) ReadHoldingRegistersBytes(slaveID byte, address, quantity uint16) ([]byte, error) {
 
 	if quantity < ReadRegQuantityMin || quantity > ReadRegQuantityMax {
 		return nil, fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
@@ -331,7 +371,7 @@ func (d *Device) ReadHoldingRegistersBytes(slaveID byte, address, quantity uint1
 //  Function code         : 1 byte (0x03)
 //  Byte count            : 1 byte
 //  Register value        : N 2-bytes
-func (d *Device) ReadHoldingRegisters(slaveID byte, address, quantity uint16) ([]uint16, error) {
+func (d *client) ReadHoldingRegisters(slaveID byte, address, quantity uint16) ([]uint16, error) {
 	b, err := d.ReadHoldingRegistersBytes(slaveID, address, quantity)
 	if err != nil {
 		return nil, err
@@ -348,7 +388,7 @@ func (d *Device) ReadHoldingRegisters(slaveID byte, address, quantity uint16) ([
 //  Function code         : 1 byte (0x06)
 //  Register address      : 2 bytes
 //  Register value        : 2 bytes
-func (d *Device) WriteSingleRegister(slaveID byte, address, value uint16) error {
+func (d *client) WriteSingleRegister(slaveID byte, address, value uint16) error {
 
 	response, err := d.send(slaveID, ProtocolDataUnit{
 		FuncCode: FuncCodeWriteSingleRegister,
@@ -383,7 +423,7 @@ func (d *Device) WriteSingleRegister(slaveID byte, address, value uint16) error 
 //  Function code         : 1 byte (0x10)
 //  Starting address      : 2 bytes
 //  Quantity of registers : 2 bytes
-func (d *Device) WriteMultipleRegistersBytes(slaveID byte, address, quantity uint16, value []byte) error {
+func (d *client) WriteMultipleRegistersBytes(slaveID byte, address, quantity uint16, value []byte) error {
 
 	if quantity < WriteRegQuantityMin || quantity > WriteRegQuantityMax {
 		return fmt.Errorf("modbus: quantity '%v' must be between '%v' and '%v'",
@@ -427,7 +467,7 @@ func (d *Device) WriteMultipleRegistersBytes(slaveID byte, address, quantity uin
 //  Function code         : 1 byte (0x10)
 //  Starting address      : 2 bytes
 //  Quantity of registers : 2 bytes
-func (d *Device) WriteMultipleRegisters(slaveID byte, address, quantity uint16, value []uint16) error {
+func (d *client) WriteMultipleRegisters(slaveID byte, address, quantity uint16, value []uint16) error {
 	return d.WriteMultipleRegistersBytes(slaveID, address, quantity, uint162Bytes(value...))
 }
 
@@ -442,7 +482,7 @@ func (d *Device) WriteMultipleRegisters(slaveID byte, address, quantity uint16, 
 //  Reference address     : 2 bytes
 //  AND-mask              : 2 bytes
 //  OR-mask               : 2 bytes
-func (d *Device) MaskWriteRegister(slaveID byte, address, andMask, orMask uint16) error {
+func (d *client) MaskWriteRegister(slaveID byte, address, andMask, orMask uint16) error {
 
 	response, err := d.send(slaveID, ProtocolDataUnit{
 		FuncCode: FuncCodeMaskWriteRegister,
@@ -482,7 +522,7 @@ func (d *Device) MaskWriteRegister(slaveID byte, address, andMask, orMask uint16
 //  Function code         : 1 byte (0x17)
 //  Byte count            : 1 byte
 //  Read registers value  : Nx2 bytes
-func (d *Device) ReadWriteMultipleRegistersBytes(slaveID byte, readAddress, readQuantity,
+func (d *client) ReadWriteMultipleRegistersBytes(slaveID byte, readAddress, readQuantity,
 	writeAddress, writeQuantity uint16, value []byte) ([]byte, error) {
 
 	if readQuantity < ReadWriteOnReadRegQuantityMin || readQuantity > ReadWriteOnReadRegQuantityMax {
@@ -526,7 +566,7 @@ func (d *Device) ReadWriteMultipleRegistersBytes(slaveID byte, readAddress, read
 //  Function code         : 1 byte (0x17)
 //  Byte count            : 1 byte
 //  Read registers value  : N 2-bytes
-func (d *Device) ReadWriteMultipleRegisters(slaveID byte, readAddress, readQuantity,
+func (d *client) ReadWriteMultipleRegisters(slaveID byte, readAddress, readQuantity,
 	writeAddress, writeQuantity uint16, value []byte) ([]uint16, error) {
 	b, err := d.ReadWriteMultipleRegistersBytes(slaveID, readAddress, readQuantity,
 		writeAddress, writeQuantity, value)
@@ -545,7 +585,7 @@ func (d *Device) ReadWriteMultipleRegisters(slaveID byte, readAddress, readQuant
 //  Byte count            : 2 bytes  only include follow
 //  FIFO count            : 2 bytes (<=31)
 //  FIFO value register   : Nx2 bytes
-func (d *Device) ReadFIFOQueue(slaveID byte, address uint16) ([]byte, error) {
+func (d *client) ReadFIFOQueue(slaveID byte, address uint16) ([]byte, error) {
 
 	response, err := d.send(slaveID, ProtocolDataUnit{
 		FuncCode: FuncCodeReadFIFOQueue,

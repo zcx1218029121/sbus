@@ -13,8 +13,10 @@ import (
 	"trcb/tcp"
 	"trcb/tcp/decoder"
 )
+
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
+
 func init() {
 	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
 		if ctx.Address != "" {
@@ -81,7 +83,7 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			p645.Rate = 1
 		}
 		if err == nil {
-			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol})
+			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol, Max: p645.Max, Min: p645.Min, Step: p645.Step})
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Read, PayLoad: lf.PayLoad, Points: result}, nil

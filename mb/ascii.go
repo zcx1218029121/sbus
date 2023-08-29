@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"sync"
+	"time"
 	"trcb"
 )
 
@@ -14,13 +15,13 @@ const (
 	hexTable   = "0123456789ABCDEF"
 )
 
+var asciiPool = newPool(asciiCharacterMaxSize)
 var _ ClientProvider = (*ASCIIClientProvider)(nil)
 
 type ASCIIClientProvider struct {
 	trcb.Client
 	ctx trcb.DialerContext
 	sync.Mutex
-	*pool
 }
 
 // SendPdu implements ClientProvider.
@@ -29,17 +30,55 @@ func (*ASCIIClientProvider) SendPdu(slaveID byte, pduRequest []byte) (pduRespons
 }
 
 // SendRawFrame implements ClientProvider.
-func (*ASCIIClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte, err error) {
-	panic("unimplemented")
+func (sf *ASCIIClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte, err error) {
+	sf.Lock()
+	defer sf.Unlock()
+	_ = sf.Connect(sf.ctx)
+	// if err != nil {
+	// 	log.Errorf(err.Error())
+	// 	sf.Close()
+	// 	return
+	// }
+	// Send the request
+	log.Debugf("sending [% x]", aduRequest)
+
+	_, err = sf.GetConn().Write(aduRequest)
+	if err != nil {
+		log.Errorf(err.Error())
+		sf.Close()
+		return
+	}
+
+	// Get the response
+	var n int
+	var data [asciiCharacterMaxSize]byte
+	length := 0
+	for {
+
+		sf.GetConn().SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
+		if n, err = sf.GetConn().Read(data[length:]); err != nil {
+			return
+		}
+		length += n
+		if length >= asciiCharacterMaxSize || n == 0 {
+			break
+		}
+		// Expect end of frame in the data received
+		if length > asciiAduMinSize {
+			if string(data[length-len(asciiEnd):length]) == asciiEnd {
+				break
+			}
+		}
+	}
+	aduResponse = data[:length]
+	log.Debugf("received [% x]", aduResponse)
+	return aduResponse, nil
 }
 
 // send implements ClientProvider.
 func (sf *ASCIIClientProvider) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
 	var response ProtocolDataUnit
-
-	frame := sf.pool.get()
-	defer sf.pool.put(frame)
-
+	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
 	aduRequest, err := frame.encodeASCIIFrame(slaveID, request)
 	if err != nil {
 		return response, err

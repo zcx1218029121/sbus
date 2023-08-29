@@ -128,6 +128,9 @@ type Point struct {
 	// 采集数据的倍率
 	Rate float64 `json:"rate"`
 	Act  Act     `json:"act"`
+	Max  float64 `json:"max"`
+	Min  float64 `json:"min"`
+	Step float64 `json:"step"`
 }
 type Model struct {
 	// 驱动id
@@ -150,6 +153,7 @@ type Device interface {
 	Push(*LogicFrame) (*LogicFrame, error)
 	// 获取驱动状态
 	GetState() int32
+	Close()
 }
 type Frame interface {
 	SetPayload([]byte)
@@ -176,4 +180,6 @@ const (
 	Float64
 	Int64
 	Uint64
+	Uint8
+	Int8
 )

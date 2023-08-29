@@ -99,6 +99,9 @@ func (d *deviceModel) ServiceName() string {
 
 // 拦截请求 构建一个新的
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+
+	nopassPoint := make([]Point, 0)
+
 	req := &LogicFrame{}
 
 	if wf.Meta == nil {
@@ -110,26 +113,45 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 			wf.Meta[k] = v
 		}
 	}
-
 	reqPoint := make([]Point, 0)
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
 			cmd := wf.Cmd
-
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
 				if cmd == Read {
 					// 读命令拦截只写的
 					if md.Act == CanWrite {
+						wf.Points[i].StrValue = "no permissions"
+						nopassPoint = append(nopassPoint, wf.Points[i])
 						continue
 					}
 				}
-
 				if cmd == Write {
 					// 写命令拦截只读的
 					if md.Act == CanRead {
+						wf.Points[i].StrValue = "no permissions"
+						nopassPoint = append(nopassPoint, wf.Points[i])
 						continue
 					}
+
+					// 不加限制
+					if md.Max == 0 && md.Min == 0 && md.Step == 0 {
+
+					} else {
+						// 边界检查
+						if md.Max < wf.Points[i].Value {
+							wf.Points[i].StrValue = "over max value"
+							nopassPoint = append(nopassPoint, wf.Points[i])
+							continue
+						}
+						if md.Min > wf.Points[i].Value {
+							wf.Points[i].StrValue = "Is less than the minimum "
+							nopassPoint = append(nopassPoint, wf.Points[i])
+							continue
+						}
+					}
+
 				}
 
 				wf.Points[i].Address = md.Address
@@ -138,6 +160,8 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 				wf.Points[i].Symbol = md.Symbol
 				wf.Points[i].Act = md.Act
 				wf.Points[i].Type = md.Type
+				wf.Points[i].Max = md.Max
+				wf.Points[i].Min = md.Min
 			}
 			reqPoint = append(reqPoint, wf.Points...)
 		}
@@ -146,7 +170,15 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 	req.Meta = wf.Meta
 	req.PayLoad = wf.PayLoad
 	req.Points = reqPoint
-	return d.Push(req)
+
+	// 拦截返回响应码 对 权限不够大小超限的点位进行拦截
+	resp, err := d.Push(req)
+	if err != nil {
+		return nil, err
+	}
+	resp.Points = append(resp.Points, nopassPoint...)
+
+	return resp, nil
 }
 
 // 采集循环  向驱动发送所有点的采集请求
@@ -165,6 +197,9 @@ func (d *deviceModel) ReadLoop() error {
 		var stats int32 = 0
 		if len(resp.Points) > 0 {
 			stats = 1
+		}
+		if len(resp.Points) == 0 {
+			continue
 		}
 		d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"trcb"
 	"trcb/global"
 	"trcb/response"
 
@@ -15,4 +16,7 @@ func (s *SysApi) Model(ctx *gin.Context) {
 
 func (s *SysApi) Devices(ctx *gin.Context) {
 	response.OkWithData(global.GVA_CONFIG.Devices, ctx)
+}
+func (s *SysApi) Protocols(ctx *gin.Context) {
+	response.OkWithData(trcb.Supportprotocols(), ctx)
 }

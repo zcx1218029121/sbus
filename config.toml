@@ -7,8 +7,8 @@
 "1" = { "address"="down.zanp.cn:5004", "p" = "modbus","rtu"={"name"="com3","Baud"=9600,"Parity"="N"}}
 "2" = { "address"="down.zanp.cn:5001", "p" = "645"}
 [model]
-"1" = { "device" = "1", "name" = "信号源1", "meta" = {}, "points" = [
-    { Address = "1!400001", ID = "1", Name = "Ua", Rate = 0.01, Symbol = "V" },
+"1" = { "device" = "1", "name" = "信号源1", "meta" = {"model"="xxxxxxx","asasd"="zxczxc"}, "points" = [
+    { Address = "1!400001", ID = "1", Name = "Ua", Rate = 0.01, Symbol = "V" ,Max = "200",step = 0.01},
     { Address = "1!400002", ID = "2", Name = "Ub", Rate = 0.01, Symbol = "V" },
     { Address = "1!400003", ID = "3", Name = "Uc", Rate = 0.01, Symbol = "V" },
     { Address = "1!400004", ID = "4", Name = "Ia", Rate = 0.01, Symbol = "A" },

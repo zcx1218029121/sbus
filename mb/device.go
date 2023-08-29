@@ -47,12 +47,18 @@ func init() {
 		// tcp cover ASCII
 		if ctx.Address != "" {
 			dev := NewDeviceWithCtxASCII(ctx, id)
-			dev.Connect(dev.ctx)
+			err := dev.Connect(dev.ctx)
+			if err != nil {
+				println(err.Error())
+			}
 			return dev
 		} else {
 			dev := NewDeviceWithCtxASCII(ctx, id)
 			dev.SetDialer(&tcp.DefaultRtuDialer{})
-			dev.Connect(dev.ctx)
+			err := dev.Connect(dev.ctx)
+			if err != nil {
+				println(err.Error())
+			}
 			return dev
 		}
 	})
@@ -109,7 +115,7 @@ func NewDeviceWithCtxASCII(ctx trcb.DialerContext, Id string) *Device {
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx, pool: newPool(asciiCharacterMaxSize)}}, ctx: ctx, id: Id}
+	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
 }
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	if lf.Cmd == trcb.Read {

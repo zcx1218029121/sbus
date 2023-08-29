@@ -18,6 +18,14 @@ func GetBuilder(key string) (DevicesBuilder, bool) {
 		return nil, false
 	}
 }
+func Supportprotocols() []string {
+	result := make([]string, 0)
+	for k := range builders {
+		result = append(result, k)
+	}
+	return result
+
+}
 
 type Devices interface {
 	Add(d Device)

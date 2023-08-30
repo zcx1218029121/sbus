@@ -101,21 +101,21 @@ func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	return &Device{client: &client{ClientProvider: &RTUClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
+	return &Device{client: &client{ClientProvider: &RTUClientProvider{Client: cli, ctx: ctx, pool: rtuPool}}, ctx: ctx, id: Id}
 }
 func NewDeviceWithCtxTcp(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	return &Device{client: &client{ClientProvider: &TCPClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
+	return &Device{client: &client{ClientProvider: &TCPClientProvider{Client: cli, ctx: ctx, pool: tcpPool}}, ctx: ctx, id: Id}
 }
 func NewDeviceWithCtxASCII(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx}}, ctx: ctx, id: Id}
+	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx, pool: asciiPool}}, ctx: ctx, id: Id}
 }
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	if lf.Cmd == trcb.Read {

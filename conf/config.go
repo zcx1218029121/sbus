@@ -16,6 +16,7 @@ type Config struct {
 
 // Local 本地tcp端口及标识信息
 type Local struct {
+	Accouts map[string]string
 	LogFile string
 	//端口
 	Port string

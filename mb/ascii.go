@@ -22,6 +22,7 @@ type ASCIIClientProvider struct {
 	trcb.Client
 	ctx trcb.DialerContext
 	sync.Mutex
+	*pool
 }
 
 // SendPdu implements ClientProvider.
@@ -78,7 +79,8 @@ func (sf *ASCIIClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []by
 // send implements ClientProvider.
 func (sf *ASCIIClientProvider) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
 	var response ProtocolDataUnit
-	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	frame := sf.pool.get()
+	defer sf.pool.put(frame)
 	aduRequest, err := frame.encodeASCIIFrame(slaveID, request)
 	if err != nil {
 		return response, err

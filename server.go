@@ -1,6 +1,7 @@
 package trcb
 
 import (
+	"context"
 	"net"
 	"time"
 
@@ -37,6 +38,36 @@ type Service interface {
 	ServiceID() string
 	ServiceName() string
 	GetMeta() map[string]string
+}
+
+//用于设置一个状态监听器，将连接断开的事件上报给业务层，让业务层可以实现一些逻辑处理。
+type StateListener interface {
+	Disconnect(channId string) error
+}
+
+// Tcp
+type Server interface {
+	Service
+	SetAcceptor(Acceptor)
+	//SetMessageListener 设置上行消息监听器
+	SetMessageListener(MessageListener)
+	//SetStateListener 设置连接状态监听服务
+	SetStateListener(StateListener)
+	// SetReadWait 设置读超时
+	SetReadWait(time.Duration)
+	// SetChannelMap 设置Channel管理服务
+	SetChannelMap(ChannelMap)
+	GetChannelMap() ChannelMap
+	// Start 用于在内部实现网络端口的监听和接收连接，
+	// 并完成一个Channel的初始化过程。
+	Start() error
+	// Push 消息到指定的Channel中
+	//  string channelID
+	//  []byte 序列化之后的消息数据
+	Push(string, []byte) error
+	// Shutdown 服务下线，关闭连接
+	Shutdown(context.Context) error
+	IsRuning() bool
 }
 
 // LogicFrame 逻辑报文
@@ -183,3 +214,19 @@ const (
 	Uint8
 	Int8
 )
+
+//Agent 发送方 也就是从那个通道来的
+type Agent interface {
+	//通道id
+	ID() string
+	Push([]byte) error
+	// 附加的元数据
+	GetMeta() Meta
+}
+type Channel interface {
+	Conn
+	Agent
+	Readloop(lst MessageListener) error
+	SetWriteWait(time.Duration)
+	SetReadWait(time.Duration)
+}

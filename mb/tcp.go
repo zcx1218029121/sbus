@@ -12,6 +12,7 @@ import (
 	"trcb"
 )
 
+var tcpPool = newPool(tcpAduMaxSize)
 var _ ClientProvider = (*TCPClientProvider)(nil)
 
 type TCPClientProvider struct {
@@ -20,6 +21,7 @@ type TCPClientProvider struct {
 	sync.Mutex
 	// For synchronization between messages of server & client
 	transactionID uint32
+	*pool
 }
 
 // SendPdu implements ClientProvider.
@@ -188,7 +190,8 @@ func verifyTCPFrame(reqHead, rspHead protocolTCPHeader, reqPDU, rspPDU ProtocolD
 func (sf *TCPClientProvider) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
 	var response ProtocolDataUnit
 
-	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	frame := sf.pool.get()
+	defer sf.pool.put(frame)
 	// add transaction id
 	tid := uint16(atomic.AddUint32(&sf.transactionID, 1))
 

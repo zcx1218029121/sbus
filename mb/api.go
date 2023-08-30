@@ -13,6 +13,7 @@ const (
 	rtuExceptionSize = 5
 )
 
+var rtuPool = newPool(rtuAduMaxSize)
 var _ ClientProvider = (*RTUClientProvider)(nil)
 
 type client struct {
@@ -25,6 +26,7 @@ type RTUClientProvider struct {
 	trcb.Client
 	ctx trcb.DialerContext
 	sync.Mutex
+	*pool
 }
 
 // SendPdu implements ClientProvider.
@@ -35,7 +37,9 @@ func (*RTUClientProvider) SendPdu(slaveID byte, pduRequest []byte) (pduResponse 
 // send implements ClientProvider.
 func (d *RTUClientProvider) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
 	var response ProtocolDataUnit
-	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	frame := d.pool.get()
+	defer d.pool.put(frame)
+
 	aduRequest, err := frame.encodeRTUFrame(slaveID, request)
 	if err != nil {
 		return response, err

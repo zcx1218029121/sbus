@@ -3,6 +3,8 @@ package p645
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/hex"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 )
 
 var _ trcb.Device = (*Device)(nil)
+
 var log = logger.WithField("🚀", "645-2007")
 
 func init() {
@@ -44,7 +47,7 @@ type Device struct {
 func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
-		return decoder.NewLengthFieldBasedConn(rawConn, 9, 255, 1, 2, 0, binary.BigEndian)
+		return &decoder.PrefixConn{Conn: decoder.NewLengthFieldBasedConn(rawConn, 9, 255, 1, 2, 0, binary.BigEndian), Start: 0x68}
 	})
 	return &Device{Client: cli, ctx: ctx, id: Id}
 }
@@ -73,12 +76,20 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
 	for _, p645 := range lf.Points {
 		deviceId, pointId := getDeviceMs(&p645)
+		pre, err := hex.DecodeString(lf.Meta["fe"])
+		if err != nil {
+			return nil, err
+		}
+
 		p := ReadRequest(NewAddress(deviceId, LittleEndian), int32(pointId))
 		bf := bytes.NewBuffer(make([]byte, 0))
+		// 写入引导词
+		bf.Write(pre)
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-		val, err := d.sendAmdRead645(bf.Bytes())
+
+		val, err := d.sendAndRead645(bf.Bytes())
 		if p645.Rate == 0 {
 			p645.Rate = 1
 		}
@@ -102,12 +113,17 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			logger.Debugf("类型转换错误 [%v]", err)
 			return nil, err
 		}
+		pre, err := hex.DecodeString(lf.Meta["fe"])
+		if err != nil {
+			return nil, err
+		}
 		p := WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
 		bf := bytes.NewBuffer(make([]byte, 0))
+		bf.Write(pre)
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-		_, err = d.sendAmdRead645(bf.Bytes())
+		_, err = d.sendAndRead645(bf.Bytes())
 		if p645.Rate == 0 {
 			p645.Rate = 1
 		}
@@ -119,7 +135,7 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 }
 
 // 发送并读取报文
-func (d *Device) sendAmdRead645(data []byte) (float64, error) {
+func (d *Device) sendAndRead645(data []byte) (float64, error) {
 	log.Debugf("645 send [%x]", data)
 	err := d.Send(data)
 	if err != nil {
@@ -135,8 +151,17 @@ func (d *Device) sendAmdRead645(data []byte) (float64, error) {
 		log.Errorf(err.Error())
 		return 0, err
 	}
-	log.Debugf("645 read [%x]", f.GetPayload())
-	p, err := Decode(bytes.NewBuffer(f.GetPayload()))
+	content := f.GetPayload()
+	// 添加cs 校验
+	var cs uint8
+	for _, v := range content[:len(content)-2] {
+		cs += v
+	}
+	if cs != content[len(content)-2] {
+		return 0, errors.New("cs errors")
+	}
+	log.Debugf("645 read [%x]", content)
+	p, err := Decode(bytes.NewBuffer(content))
 	if err != nil {
 		log.Errorf(err.Error())
 		return 0, err

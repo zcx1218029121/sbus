@@ -1,0 +1,11 @@
+name = "sbus"
+version = "0.0.1"
+dirs = [
+    "cmd"
+]
+
+[[files]]
+path = "LICENSE"
+destination = "share"
+newname = "LICENSE"
+norename = true

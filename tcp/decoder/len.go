@@ -12,6 +12,34 @@ var _ trcb.Conn = (*LengthFieldBasedConn)(nil)
 
 var ErrOverMax = errors.New("over max len")
 
+type PrefixConn struct {
+	trcb.Conn
+	Start byte
+}
+
+func (p *PrefixConn) ReadFrame() (trcb.Frame, error) {
+	// peek 直到返回的值为开始字符
+	preLen := 0
+	for {
+		pdata, err := p.GetRd().Peek(1 + preLen)
+		if err != nil {
+			return nil, err
+		}
+		if pdata[len(pdata)-1] == p.Start {
+			break
+		} else {
+			// 对长度进行 ++
+			preLen += 1
+		}
+	}
+	// 读取前导词
+	_, err := p.GetRd().Read(make([]byte, preLen))
+	if err != nil {
+		return nil, err
+	}
+	return p.Conn.ReadFrame()
+}
+
 // ! 基于长度域的拆包器
 type LengthFieldBasedConn struct {
 	net.Conn
@@ -31,6 +59,11 @@ type LengthFieldBasedConn struct {
 	lengthFieldLength uint64
 	// 长度域大小端
 	byteOrder binary.ByteOrder
+}
+
+// GetRd implements trcb.Conn.
+func (c *LengthFieldBasedConn) GetRd() *bufio.Reader {
+	return c.rd
 }
 
 func NewLengthFieldBasedConn(conn net.Conn,

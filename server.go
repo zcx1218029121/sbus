@@ -1,6 +1,7 @@
 package trcb
 
 import (
+	"bufio"
 	"context"
 	"net"
 	"time"
@@ -100,6 +101,7 @@ type Conn interface {
 	Flush() error
 	// Close 关闭连接 同时关闭 ReadLoop
 	Close() error
+	GetRd() *bufio.Reader
 }
 
 // Acceptor 处理连接
@@ -157,11 +159,14 @@ type Point struct {
 	// 数值采集值
 	Value float64 `json:"value"`
 	// 采集数据的倍率
-	Rate float64 `json:"rate"`
-	Act  Act     `json:"act"`
-	Max  float64 `json:"max"`
-	Min  float64 `json:"min"`
-	Step float64 `json:"step"`
+	Rate    float64 `json:"rate"`
+	Act     Act     `json:"act"`
+	Max     float64 `json:"max"`
+	Min     float64 `json:"min"`
+	Step    float64 `json:"step"`
+	// 是否跳过初始化 因为0 值依然是有效程序 如果点位无需初始化的话 请配置
+	Skip    bool    `json:"sk"`
+	Default float64 `json:"default"`
 }
 type Model struct {
 	// 驱动id
@@ -200,6 +205,7 @@ type DeviceModel interface {
 	// 写入控制命令
 	Write(*LogicFrame) (*LogicFrame, error)
 	ReadAll() (*LogicFrame, error)
+	InitDefault()
 }
 
 const (

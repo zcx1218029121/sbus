@@ -13,6 +13,7 @@ import (
 )
 
 var log = logger.WithField("🚀", "modbus")
+
 var _ trcb.Device = (*Device)(nil)
 
 func init() {

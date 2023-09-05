@@ -52,8 +52,8 @@ func (d *deviceModels) Get(id string) (dm DeviceModel, ok bool) {
 }
 
 // Remove implements DeviceModels.
-func (*deviceModels) Remove(id string) {
-
+func (d *deviceModels) Remove(id string) {
+	d.Delete(id)
 }
 
 // 驱动模型抽象
@@ -64,6 +64,25 @@ type deviceModel struct {
 	Model
 	StatusStorage
 	pointMap map[string]Point
+}
+
+// initDefault implements DeviceModel.
+func (d *deviceModel) InitDefault() {
+	initPoint := make([]Point, 0)
+	for _, p := range d.Model.Points {
+		// 因为 0 值在写入的时候依然是一个有效的值 所以即使是0值依然需要写入
+		// if p.Default == 0 {
+		// 	continue
+		// }
+		// 是否跳过初始化
+		if p.Skip {
+			continue
+		}
+		p.Value = p.Default
+		initPoint = append(initPoint, p)
+	}
+
+	d.Write(&LogicFrame{Cmd: Write, Points: initPoint})
 }
 
 // ReadAll implements DeviceModel.
@@ -134,10 +153,9 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 						nopassPoint = append(nopassPoint, wf.Points[i])
 						continue
 					}
-
 					// 不加限制
-					if md.Max == 0 && md.Min == 0 && md.Step == 0 {
-
+					if md.Max == 0 && md.Min == 0 {
+						// noting to do
 					} else {
 						// 边界检查
 						if md.Max < wf.Points[i].Value {
@@ -170,7 +188,6 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 	req.Meta = wf.Meta
 	req.PayLoad = wf.PayLoad
 	req.Points = reqPoint
-
 	// 拦截返回响应码 对 权限不够大小超限的点位进行拦截
 	resp, err := d.Push(req)
 	if err != nil {

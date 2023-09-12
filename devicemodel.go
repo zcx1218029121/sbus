@@ -3,10 +3,11 @@ package trcb
 import (
 	"sync"
 	"time"
+
+	"github.com/jinzhu/copier"
 )
 
 var _ DeviceModel = (*deviceModel)(nil)
-
 var _ DeviceModels = (*deviceModels)(nil)
 
 type DeviceModels interface {
@@ -118,9 +119,7 @@ func (d *deviceModel) ServiceName() string {
 
 // 拦截请求 构建一个新的
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
-
 	nopassPoint := make([]Point, 0)
-
 	req := &LogicFrame{}
 
 	if wf.Meta == nil {
@@ -171,15 +170,7 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 					}
 
 				}
-
-				wf.Points[i].Address = md.Address
-				wf.Points[i].Rate = md.Rate
-				wf.Points[i].Name = md.Name
-				wf.Points[i].Symbol = md.Symbol
-				wf.Points[i].Act = md.Act
-				wf.Points[i].Type = md.Type
-				wf.Points[i].Max = md.Max
-				wf.Points[i].Min = md.Min
+				copier.Copy(wf.Points[i], md)
 			}
 			reqPoint = append(reqPoint, wf.Points...)
 		}
@@ -219,6 +210,7 @@ func (d *deviceModel) ReadLoop() error {
 			continue
 		}
 		d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
+
 	}
 
 }

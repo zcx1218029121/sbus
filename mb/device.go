@@ -10,6 +10,8 @@ import (
 	"trcb/logger"
 	"trcb/tcp"
 	"trcb/tcp/decoder"
+
+	"github.com/jinzhu/copier"
 )
 
 var log = logger.WithField("🚀", "modbus")
@@ -129,10 +131,16 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	for _, p := range lf.Points {
 		err := d.WriteRequest(p)
 		if err != nil {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: err.Error()})
+			var respPoint trcb.Point
+			copier.Copy(&respPoint, p)
+			p.StrValue = err.Error()
+			resp = append(resp, p)
 			continue
 		} else {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "ok"})
+			var respPoint trcb.Point
+			copier.Copy(&respPoint, p)
+			p.StrValue = "ok"
+			resp = append(resp, p)
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
@@ -146,7 +154,7 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		for _, g := range v {
 			data, err := d.ReadRequest(g)
 			if err != nil {
-				log.Error(err.Error())
+				log.Error(err)
 				continue
 			}
 			result = append(result, g.ParsePointValue(bytes.NewBuffer(data))...)

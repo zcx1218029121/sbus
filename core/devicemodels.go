@@ -10,7 +10,7 @@ func BuildDeviceModels(md map[string]trcb.Model, store trcb.StatusStorage, devic
 		m.ID = k
 		if dev, ok := devices.Get(m.Device); ok {
 			dm := trcb.NewDeviceModel(dev, m, store)
-			dm.InitDefault()
+			go dm.InitDefault()
 			go dm.ReadLoop()
 			ds.Add(dm)
 		}

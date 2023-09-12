@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
@@ -12,9 +13,17 @@ import (
 	_ "trcb/p645"
 )
 
+var (
+	VERSION             = "NONE"
+	BUILDTIME    string = "NONE"
+	BUILDCOMMIT  string = "NONE"
+	BUILDBRANCH  string = "NONE"
+	BUILDREFNAME string = "NONE"
+	GOVERSION    string = "NONE"
+)
 
 func main() {
-
+	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件
 	global.GVA_VP = core.Viper()
 	logPath := "./data/gateway.log"
@@ -41,4 +50,13 @@ func main() {
 		r.Run(global.GVA_CONFIG.Local.Port)
 	}
 
+}
+func banner() string {
+	return `        
+Version:     %s
+Branch:      %s
+Commit:      %s
+Build Time:  %s
+Go Version:  %s
+		`
 }

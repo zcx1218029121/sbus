@@ -146,6 +146,7 @@ type Upgrade func(rawConn net.Conn, meta Meta) Conn
 
 // 设备采集vo
 type Point struct {
+	Meta Meta `json:"meta"`
 	// 点位id
 	ID      string `json:"id"`
 	Symbol  string `json:"symbol"`
@@ -155,18 +156,19 @@ type Point struct {
 	// 数据类型
 	Type Type `json:"type"`
 	// str 的值
-	StrValue string `json:"strValue"`
+	StrValue string `json:"strValue" copier:"-"`
 	// 数值采集值
-	Value float64 `json:"value"`
+	Value float64 `json:"value" copier:"-"`
 	// 采集数据的倍率
-	Rate    float64 `json:"rate"`
-	Act     Act     `json:"act"`
-	Max     float64 `json:"max"`
-	Min     float64 `json:"min"`
-	Step    float64 `json:"step"`
+	Rate float64 `json:"rate"`
+	Act  Act     `json:"act"`
+	Max  float64 `json:"max"`
+	Min  float64 `json:"min"`
+	Step float64 `json:"step"`
 	// 是否跳过初始化 因为0 值依然是有效程序 如果点位无需初始化的话 请配置
 	Skip    bool    `json:"sk"`
 	Default float64 `json:"default"`
+	Des     string  `json:"des"`
 }
 type Model struct {
 	// 驱动id
@@ -177,6 +179,8 @@ type Model struct {
 	Name     string  `json:"name"`
 	Status   int32   `json:"status"`
 	Points   []Point `json:"points"`
+	// 启动主动上报
+	EnableReport bool `json:"EnableReport"`
 }
 
 type Type uint

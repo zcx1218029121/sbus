@@ -6,6 +6,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/jinzhu/copier"
 	"github.com/tarm/serial"
 )
 
@@ -239,4 +240,14 @@ type Channel interface {
 	Readloop(lst MessageListener) error
 	SetWriteWait(time.Duration)
 	SetReadWait(time.Duration)
+}
+
+func CopyWithValue(toValue Point, fromValue Point, value float64) {
+	copier.Copy(&toValue, fromValue)
+	toValue.Value = value
+}
+
+func CopyWithStrValue(toValue Point, fromValue Point, str string) {
+	copier.Copy(&toValue, fromValue)
+	toValue.StrValue = str
 }

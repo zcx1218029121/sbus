@@ -128,7 +128,9 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			p645.Rate = 1
 		}
 		if err == nil {
-			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, StrValue: "ok", Address: p645.Address, Rate: p645.Rate, Value: 0, Symbol: p645.Symbol})
+			var resPoint trcb.Point
+			trcb.CopyWithStrValue(resPoint,p645,"ok")
+			result = append(result, resPoint)
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, PayLoad: lf.PayLoad, Points: result}, nil

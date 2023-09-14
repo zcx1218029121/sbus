@@ -10,8 +10,6 @@ import (
 	"trcb/logger"
 	"trcb/tcp"
 	"trcb/tcp/decoder"
-
-	"github.com/jinzhu/copier"
 )
 
 var log = logger.WithField("🚀", "modbus")
@@ -132,15 +130,13 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		err := d.WriteRequest(p)
 		if err != nil {
 			var respPoint trcb.Point
-			copier.Copy(&respPoint, p)
-			p.StrValue = err.Error()
-			resp = append(resp, p)
+			trcb.CopyWithStrValue(respPoint, p, err.Error())
+			resp = append(resp, respPoint)
 			continue
 		} else {
 			var respPoint trcb.Point
-			copier.Copy(&respPoint, p)
-			p.StrValue = "ok"
-			resp = append(resp, p)
+			trcb.CopyWithStrValue(respPoint, p, "ok")
+			resp = append(resp, respPoint)
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil

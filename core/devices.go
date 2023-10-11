@@ -26,7 +26,6 @@ func BuildDevices(conf map[string]conf.Device) trcb.Devices {
 				p = serial.ParityMark
 			case "S":
 				p = serial.ParitySpace
-
 			}
 
 			conf := serial.Config{
@@ -46,6 +45,7 @@ func BuildDevices(conf map[string]conf.Device) trcb.Devices {
 				Address: confdev.Address,
 				Rtu:     conf,
 				Delay:   int64(delay),
+				Timeout: trcb.DefaultReadWait,
 			}))
 		}
 	}

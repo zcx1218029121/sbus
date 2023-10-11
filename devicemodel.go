@@ -1,10 +1,10 @@
 package trcb
 
 import (
+	"strconv"
 	"sync"
 	"time"
-
-	"github.com/jinzhu/copier"
+	 lua "github.com/yuin/gopher-lua"
 )
 
 var _ DeviceModel = (*deviceModel)(nil)
@@ -16,7 +16,6 @@ type DeviceModels interface {
 	Get(id string) (dm DeviceModel, ok bool)
 	All() []DeviceModel
 }
-
 func NewDeviceModels() DeviceModels {
 	return &deviceModels{}
 }
@@ -35,7 +34,7 @@ func (d *deviceModels) All() []DeviceModel {
 	return result
 }
 
-// Add implements DeviceModels.
+// Add implements DeviceModels. 
 func (d *deviceModels) Add(dm DeviceModel) {
 	d.Store(dm.ServiceID(), dm)
 }
@@ -71,19 +70,18 @@ type deviceModel struct {
 func (d *deviceModel) InitDefault() {
 	initPoint := make([]Point, 0)
 	for _, p := range d.Model.Points {
-		// 因为 0 值在写入的时候依然是一个有效的值 所以即使是0值依然需要写入
-		// if p.Default == 0 {
-		// 	continue
-		// }
-		// 是否跳过初始化
-		if p.Skip {
-			continue
-		}
 		p.Value = p.Default
+		if p.Default == 0 {
+			if p.Must {
+				initPoint = append(initPoint, p)
+			} else {
+				// 不初始化0值
+				continue
+			}
+		}
 		initPoint = append(initPoint, p)
 	}
-
-	d.Write(&LogicFrame{Cmd: Write, Points: initPoint})
+	d.Push(&LogicFrame{Cmd: Write, Points: initPoint})
 }
 
 // ReadAll implements DeviceModel.
@@ -91,7 +89,11 @@ func (d *deviceModel) ReadAll() (*LogicFrame, error) {
 	reqPoints := make([]Point, 0)
 	for _, p := range d.Points {
 		if p.Act != CanWrite {
-			reqPoints = append(reqPoints, p)
+			if p.Ca == "" {
+				// 虚拟点位 不传给 驱动
+				reqPoints = append(reqPoints, p)
+			}
+
 		}
 	}
 	return d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: reqPoints})
@@ -117,11 +119,10 @@ func (d *deviceModel) ServiceName() string {
 	return d.Model.Name
 }
 
-// 拦截请求 构建一个新的
+// 拦截请求 构建一个新的.
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 	nopassPoint := make([]Point, 0)
 	req := &LogicFrame{}
-
 	if wf.Meta == nil {
 		wf.Meta = Meta{}
 	}
@@ -170,8 +171,18 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 					}
 
 				}
-				copier.Copy(wf.Points[i], md)
+				wf.Points[i].Address = md.Address
+				wf.Points[i].Rate = md.Rate
+				wf.Points[i].Name = md.Name
+				wf.Points[i].Symbol = md.Symbol
+				wf.Points[i].Act = md.Act
+				wf.Points[i].Type = md.Type
+				wf.Points[i].Max = md.Max
+				wf.Points[i].Min = md.Min
+
 			}
+			reqPoint = append(reqPoint, wf.Points...)
+		} else {
 			reqPoint = append(reqPoint, wf.Points...)
 		}
 	}
@@ -185,7 +196,6 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 		return nil, err
 	}
 	resp.Points = append(resp.Points, nopassPoint...)
-
 	return resp, nil
 }
 
@@ -196,21 +206,43 @@ func (d *deviceModel) ReadLoop() error {
 		return nil
 	}
 	for {
-		// 采集等待时间
-		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
-		resp, err := d.ReadAll()
-		if err != nil {
-			continue
-		}
-		var stats int32 = 0
-		if len(resp.Points) > 0 {
-			stats = 1
-		}
-		if len(resp.Points) == 0 {
-			continue
-		}
-		d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
-
+		func(d *deviceModel) {
+			l := lua.NewState()
+			defer l.Close()
+			// 采集等待时间
+			time.Sleep(time.Duration(d.Interval) * time.Millisecond)
+			resp, err := d.ReadAll()
+			if err != nil {
+				return
+			}
+			var stats int32 = 0
+			if len(resp.Points) > 0 {
+				stats = 1
+			}
+			if len(resp.Points) == 0 {
+				return
+			}
+			d.InitializeLua(l, resp.Points)
+			for _, p := range d.Points {
+				if p.Ca != "" {
+					err = l.DoString(p.Ca)
+					if err != nil {
+						p.StrValue = err.Error()
+						resp.Points = append(resp.Points, p)
+						continue
+					}
+					floatvar, err := strconv.ParseFloat(l.Get(-1).String(), 64)
+					if err != nil {
+						p.StrValue = err.Error()
+						resp.Points = append(resp.Points, p)
+					} else {
+						p.Value = floatvar
+						resp.Points = append(resp.Points, p)
+					}
+				}
+			}
+			d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
+		}(d)
 	}
 
 }
@@ -221,4 +253,13 @@ func NewDeviceModel(dev Device, model Model, store StatusStorage) DeviceModel {
 		pm[p.ID] = p
 	}
 	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm}
+}
+func (d *deviceModel) InitializeLua(l *lua.LState, ps []Point) {
+	modelSnap := l.NewTable()
+	modelSnap.RawSet(lua.LString("id"), lua.LString(d.Model.ID))
+	modelSnap.RawSet(lua.LString("name"), lua.LString(d.Model.Name))
+	for _, p := range ps {
+		modelSnap.RawSet(lua.LString(p.Name), lua.LNumber(p.Value))
+	}
+	l.SetGlobal("dm", modelSnap)
 }

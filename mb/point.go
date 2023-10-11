@@ -12,6 +12,7 @@ const (
 	min = minCoil
 	max = maxHoldingRegister
 )
+const sLen = "len"
 
 // modbus 点位
 type modbusPoint struct {
@@ -26,11 +27,21 @@ type modbusPoint struct {
 }
 
 func (p *modbusPoint) quantitySize() int {
+
 	switch p.Type {
 	case trcb.Uint16, trcb.Int16:
 		return 1
 	case trcb.Uint32, trcb.Int32, trcb.Float32:
 		return 2
+	case trcb.Hex, trcb.Str:
+		quantity := 24
+		if strlen, ok := p.Meta[sLen]; ok {
+			rawlen, err := strconv.ParseInt(strlen, 10, 64)
+			if err == nil {
+				quantity = int(rawlen) / 2
+			}
+		}
+		return quantity
 	default:
 		return 4
 	}
@@ -53,7 +64,6 @@ func (p *modbusPoint) ParseValue(bf *bytes.Buffer) {
 		p.Value = read[uint16](bf, p.order) * p.Rate
 	case trcb.Int16:
 		p.Value = read[int16](bf, p.order) * p.Rate
-
 	case trcb.Int32:
 		p.Value = read[int32](bf, p.order) * p.Rate
 	case trcb.Uint32:
@@ -66,6 +76,7 @@ func (p *modbusPoint) ParseValue(bf *bytes.Buffer) {
 		p.Value = read[int64](bf, p.order) * p.Rate
 	case trcb.Uint64:
 		p.Value = read[uint64](bf, p.order) * p.Rate
+
 	}
 
 }
@@ -76,7 +87,7 @@ func (p *modbusPoint) ParseValue(bf *bytes.Buffer) {
 300001 - 365535 Input Register
 400001 - 465535 Holding Register
 */
-
+//2!300001!B!16
 func newModbusPoint(p trcb.Point) *modbusPoint {
 	meta := strings.Split(p.Address, "!")
 	if len(meta) < 2 {
@@ -93,7 +104,7 @@ func newModbusPoint(p trcb.Point) *modbusPoint {
 	}
 	var err error
 	var wfun int64 = 0
-	if len(meta) >= 4 {
+	if len(meta) == 4 {
 		wfun, err = strconv.ParseInt(meta[3], 10, 64)
 		if err != nil {
 			return nil

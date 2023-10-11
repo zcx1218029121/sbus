@@ -6,6 +6,7 @@ import (
 
 // Config 全局配置文件
 type Config struct {
+	InitMode int
 	// http 相关配置
 	Local Local
 	// 全局配置

@@ -13,4 +13,5 @@ func (s *SysRouter) Init(group *gin.RouterGroup) {
 	sys.GET("/model", api.ApiGroupApp.SysApi.Model)
 	sys.GET("/dev", api.ApiGroupApp.SysApi.Devices)
 	sys.GET("/protocols", api.ApiGroupApp.SysApi.Protocols)
+	sys.POST("/init", api.ApiGroupApp.InitDefaultApi.InitDefault)
 }

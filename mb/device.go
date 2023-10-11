@@ -129,14 +129,10 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	for _, p := range lf.Points {
 		err := d.WriteRequest(p)
 		if err != nil {
-			var respPoint trcb.Point
-			trcb.CopyWithStrValue(respPoint, p, err.Error())
-			resp = append(resp, respPoint)
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: err.Error()})
 			continue
 		} else {
-			var respPoint trcb.Point
-			trcb.CopyWithStrValue(respPoint, p, "ok")
-			resp = append(resp, respPoint)
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "ok"})
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil

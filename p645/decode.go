@@ -47,7 +47,6 @@ func Decode(buffer *bytes.Buffer) (*Protocol, error) {
 	read(&p.CS)
 	read(&p.End)
 	if err != nil {
-
 		return nil, err
 	}
 	return p, err
@@ -112,7 +111,6 @@ func DecoderData(buffer *bytes.Buffer, size int) (*bytes.Buffer, error) {
 	for i, j := 0, len(value)-1; i <= j; i, j = i+1, j-1 {
 		value[i], value[j] = value[j]-0x33, value[i]-0x33
 	}
-
 	return bytes.NewBuffer(value), nil
 }
 func DecodeRead(buffer *bytes.Buffer, size int) InformationElement {
@@ -120,6 +118,7 @@ func DecodeRead(buffer *bytes.Buffer, size int) InformationElement {
 	var err error
 	read := func(data interface{}) {
 		if err != nil {
+			log.Error(err.Error())
 			return
 		}
 		err = binary.Read(df, binary.LittleEndian, data)
@@ -129,9 +128,6 @@ func DecodeRead(buffer *bytes.Buffer, size int) InformationElement {
 	dataValue := make([]byte, size-4)
 	read(&dataValue)
 	read(&dataType)
-	for i, j := 0, len(dataType)-1; i < j; i, j = i+1, j-1 {
-		dataType[j], dataType[i] = dataType[i], dataType[j]
-	}
 	//瞬时功率及当前需量最高位表示方向，0正，1负，三相三线B相为0。取值范围：0.0000～79.9999。
 	//表内温度 最高位0表示零上，1表示零下。取值范围：0.0～799.9
 	//电流最高位表示方向，0正,1负,取值范围：0.000～799.999。功率因数最高位表示方向，0正，1负，取值范围

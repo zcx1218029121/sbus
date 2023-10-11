@@ -39,7 +39,6 @@ func (d *RTUClientProvider) send(slaveID byte, request ProtocolDataUnit) (Protoc
 	var response ProtocolDataUnit
 	frame := d.pool.get()
 	defer d.pool.put(frame)
-
 	aduRequest, err := frame.encodeRTUFrame(slaveID, request)
 	if err != nil {
 		return response, err

@@ -17,7 +17,6 @@ import (
 )
 
 var _ trcb.Device = (*Device)(nil)
-
 var log = logger.WithField("🚀", "645-2007")
 
 func init() {
@@ -43,7 +42,7 @@ type Device struct {
 	ctx trcb.DialerContext
 }
 
-// 645启动器
+// 645启动器 自动跳过不是启动符的报文 避免前导符
 func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
@@ -76,19 +75,19 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
 	for _, p645 := range lf.Points {
 		deviceId, pointId := getDeviceMs(&p645)
-		pre, err := hex.DecodeString(lf.Meta["fe"])
-		if err != nil {
-			return nil, err
-		}
-
+		fe := lf.Meta["fe"]
 		p := ReadRequest(NewAddress(deviceId, LittleEndian), int32(pointId))
 		bf := bytes.NewBuffer(make([]byte, 0))
-		// 写入引导词
-		bf.Write(pre)
+		if fe != "" {
+			pre, err := hex.DecodeString(lf.Meta["fe"])
+			if err != nil {
+				return nil, err
+			}
+			bf.Write(pre)
+		}
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-
 		val, err := d.sendAndRead645(bf.Bytes())
 		if p645.Rate == 0 {
 			p645.Rate = 1
@@ -117,7 +116,18 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		if err != nil {
 			return nil, err
 		}
-		p := WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
+		var p *Protocol
+		switch p645.Type {
+		case trcb.Uint8:
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
+		case trcb.Uint32:
+			content := make([]byte, 4)
+			binary.BigEndian.PutUint32(content, uint32(p645.Value))
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), content, uint32(pwd), uint32(qt))
+		default:
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
+		}
+		
 		bf := bytes.NewBuffer(make([]byte, 0))
 		bf.Write(pre)
 		if err := p.Encode(bf); err != nil {
@@ -129,7 +139,7 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		}
 		if err == nil {
 			var resPoint trcb.Point
-			trcb.CopyWithStrValue(resPoint,p645,"ok")
+			trcb.CopyWithStrValue(resPoint, p645, "ok")
 			result = append(result, resPoint)
 		}
 	}
@@ -180,7 +190,7 @@ func (d *Device) sendAndRead645(data []byte) (float64, error) {
 	return 0, nil
 }
 
-// 解析数据获取设备id
+// get meta from address
 func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
 	str := strings.Split(p.Address, "!")
 	if len(str) < 2 {

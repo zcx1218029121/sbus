@@ -2,6 +2,8 @@ package mb
 
 import (
 	"bytes"
+	"encoding/binary"
+	"encoding/hex"
 	"sort"
 	"trcb"
 )
@@ -39,7 +41,6 @@ func groupsByIdent(ps []trcb.Point) map[Ident][]*modbusPoint {
 			sg = append(sg, mb)
 			result[mb.getIdent()] = sg
 		}
-
 	}
 	// 确保分组之后的数组是有序的
 	for _, v := range result {
@@ -80,7 +81,21 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 
 	// 这里已经确保有序了 所以在这里直接按顺序解析即可
 	for _, mp := range g.Mp {
-		mp.ParseValue(bf)
+
+		if mp.Type == trcb.Hex {
+			content := make([]byte, mp.quantitySize()*2)
+			// 手动处理hex48
+			binary.Read(bf, binary.BigEndian, &content)
+			mp.StrValue = hex.EncodeToString(content)
+		} else if mp.Type == trcb.Str {
+			// 默认采用 utf-8 除非出现意外的中文情况 再考虑
+			content := make([]byte, mp.quantitySize()*2)
+			binary.Read(bf, binary.BigEndian, &content)
+			mp.StrValue = string(content)
+		} else {
+			mp.ParseValue(bf)
+		}
+
 		points = append(points, mp.Point)
 	}
 	return points

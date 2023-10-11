@@ -221,7 +221,6 @@ func (d *defaultDialer) DialAndHandshake(ctx trcb.DialerContext) (net.Conn, erro
 		return nil, err
 	}
 	return rawConn, err
-
 }
 
 // rtu 拨号器

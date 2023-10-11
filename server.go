@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	DefaultReadWait  = time.Second * 3
+	// 避免反应慢导致的bug
+	DefaultReadWait  = time.Second * 10
 	DefaultWriteWait = time.Second * 10
 	DefaultLoginWait = time.Second * 10
 	DefaultHeartbeat = time.Second * 55
@@ -116,6 +117,7 @@ type Client interface {
 	// SetDialer 设置拨号处理器
 	SetDialer(Dialer)
 	Send([]byte) error
+
 	Read() (Frame, error)
 	// Close 关闭
 	Close()
@@ -166,10 +168,11 @@ type Point struct {
 	Max  float64 `json:"max"`
 	Min  float64 `json:"min"`
 	Step float64 `json:"step"`
-	// 是否跳过初始化 因为0 值依然是有效程序 如果点位无需初始化的话 请配置
-	Skip    bool    `json:"sk"`
+	// 是否跳过初始化 因为0 值依然是有效值 如果需要初始化0值的话 请配置 Must = true
+	Must    bool    `json:"ms"`
 	Default float64 `json:"default"`
 	Des     string  `json:"des"`
+	Ca      string  `json:"-"`
 }
 type Model struct {
 	// 驱动id
@@ -224,6 +227,10 @@ const (
 	Uint64
 	Uint8
 	Int8
+	// Hex 数据类型  长度请在 meta 中配置
+	Hex
+	// 特殊处理 string 长度请在 meta 中配置
+	Str
 )
 
 //Agent 发送方 也就是从那个通道来的

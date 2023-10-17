@@ -31,6 +31,8 @@ func (api *WriteApi) WriteApi(ctx *gin.Context) {
 		}
 	}
 }
+
+// 请确保调用是原子性的
 func (api *WriteApi) FunApi(ctx *gin.Context) {
 	req := &request.FunReq{}
 	err := ctx.BindJSON(&req)
@@ -38,12 +40,13 @@ func (api *WriteApi) FunApi(ctx *gin.Context) {
 		response.FailWithMessage(err.Error(), ctx)
 		return
 	}
-	fun := vm.NewFun(req.Payload, req.Path)
-	err = fun.Do()
+	fun := vm.NewFun(req.Payload, req.Path, req.Params)
+	reslut, err := fun.Do()
 	if err != nil {
 		response.FailWithMessage(err.Error(), ctx)
 		return
+	} else {
+		response.OkWithData(reslut, ctx)
 	}
 
-	response.Ok(ctx)
 }

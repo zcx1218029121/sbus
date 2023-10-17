@@ -3,9 +3,22 @@ version = "0.0.1"
 dirs = [
     "cmd"
 ]
-
 [[files]]
 path = "LICENSE"
 destination = "share"
 newname = "LICENSE"
+norename = true
+[[files]]
+path = "json.lua"
+destination = "lua"
+newname = "json.lua"
+norename = true
+[[files]]
+path = "resp.lua"
+destination = "lua"
+newname = "resp.lua"
+norename = true
+[[files]]
+path = "config.toml"
+newname = "config.toml"
 norename = true

@@ -1,0 +1,33 @@
+package model
+
+import "gorm.io/gorm"
+
+type MainBranch struct {
+	ID uint `gorm:"primarykey;autoIncrement"`
+	// Seq 唯一标识 和订单绑定
+	Seq string `gorm:"uniqueIndex"`
+	gorm.Model
+	Stage  uint
+	Branch []*ForkBranch
+	Done   bool
+	Params string
+	Result string
+}
+
+// 分支
+type ForkBranch struct {
+	ID uint `gorm:"primarykey;autoIncrement"`
+	gorm.Model
+
+	Index uint
+	// 主分支id
+	MainBranchID uint
+	// 分支运行脚本
+	Script string
+	// 分支是否结束
+	Status uint
+	// Fork 入参
+	Params string
+	//Fork 执行值
+	Result string
+}

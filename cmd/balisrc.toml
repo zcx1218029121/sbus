@@ -1,6 +1,5 @@
 name = "sbus"
 description = "south bus"
-destination = "bin"
 version = "0.0.1"
 versioninfo = "res/versioninfo.json"
 icon = "res/avatar.ico"

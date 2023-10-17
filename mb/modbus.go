@@ -256,6 +256,10 @@ func read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
 	binary.Read(bf, order, &data)
 	return float64(data)
 }
+func Read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
+
+	return read[T](bf, order)
+}
 
 /**
 Int16 Type = iota

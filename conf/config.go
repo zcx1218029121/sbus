@@ -9,6 +9,7 @@ type Config struct {
 	InitMode int
 	// http 相关配置
 	Local Local
+	Mqtt  Mqtt
 	// 全局配置
 	Devices map[string]Device
 	// 设备模型
@@ -42,4 +43,16 @@ type Rtu struct {
 	Size     byte
 	Parity   string
 	StopBits byte
+}
+type Mqtt struct {
+	Client       string
+	Broker       string
+	Username     string
+	Password     string
+	SendTopic    string
+	TimeOut      uint8
+	SendTime     uint8
+	ReceiveTopic string
+	ReportTopic  string
+	Interval     uint
 }

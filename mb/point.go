@@ -33,7 +33,7 @@ func (p *modbusPoint) quantitySize() int {
 		return 1
 	case trcb.Uint32, trcb.Int32, trcb.Float32:
 		return 2
-	case trcb.Hex, trcb.Str:
+	case trcb.Hex, trcb.Str, trcb.Arry:
 		quantity := 24
 		if strlen, ok := p.Meta[sLen]; ok {
 			rawlen, err := strconv.ParseInt(strlen, 10, 64)

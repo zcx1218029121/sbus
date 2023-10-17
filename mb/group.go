@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"sort"
+	"strings"
 	"trcb"
 )
 
@@ -92,6 +94,13 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 			content := make([]byte, mp.quantitySize()*2)
 			binary.Read(bf, binary.BigEndian, &content)
 			mp.StrValue = string(content)
+		} else if mp.Type == trcb.Arry {
+			var builder strings.Builder
+			for i := 0; i < mp.quantitySize(); i++ {
+				builder.WriteString(fmt.Sprintf("%d", uint16(Read[uint16](bf, mp.order))))
+			}
+			mp.StrValue = builder.String()
+
 		} else {
 			mp.ParseValue(bf)
 		}

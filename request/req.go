@@ -25,6 +25,7 @@ type ManualInitReq struct {
 	Sync bool `json:"sync"`
 }
 type FunReq struct {
-	Payload string `json:"payload"`
-	Path  string  `json:"path"`
+	Payload string            `json:"payload"`
+	Path    string            `json:"path"`
+	Params  map[string]string `json:"params"`
 }

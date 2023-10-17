@@ -180,7 +180,7 @@ func (d *Device) WriteRequest(p trcb.Point) error {
 			if mp.wfun == 16 {
 				return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), 1, writePoint(mp))
 			} else {
-				return d.WriteSingleRegister(mp.Ident.slaveId, uint16(mp.offset), uint16(p.Value))
+				return d.WriteSingleRegister(mp.Ident.slaveId, uint16(mp.offset), uint16(p.Value/p.Rate))
 			}
 		} else {
 			return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), uint16(mp.quantitySize()), writePoint(mp))

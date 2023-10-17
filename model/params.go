@@ -6,6 +6,11 @@ import (
 
 var _ ParamModel = (*defaultParamModel)(nil)
 
+const (
+	PARAMS_REPORT_INTERVAL        = "Interval"
+	PARAMS_REPORT_PARAMS_INTERVAL = "paramsInterval"
+)
+
 type (
 	Param struct {
 		ID uint `gorm:"primarykey;autoIncrement"`
@@ -24,6 +29,7 @@ type (
 		DeleteParam(key string) error
 		DeleteParamByID(id uint) error
 		Insert(param *Param) error
+		GetParams() ([]*Param, error)
 	}
 	defaultParamModel struct {
 		db *gorm.DB
@@ -65,6 +71,14 @@ func (model *defaultParamModel) GetParam(key string) (*Param, error) {
 	}
 
 	return resp, nil
+}
+func (model *defaultParamModel) GetParams() ([]*Param, error) {
+	var params []*Param
+	err := model.db.Find(&params).Error
+	if err != nil {
+		return nil, err
+	}
+	return params, nil
 }
 
 // SetParam implements ParamModel.

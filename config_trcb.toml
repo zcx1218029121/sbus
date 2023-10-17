@@ -1,0 +1,271 @@
+
+[local]
+"port" = ":9999"
+# 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
+#  "accouts"={"web"="gaeaweb","cac"="gaeacac"}
+## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
+"log" = "debug"
+# 默认日志为 ./data/gateway.log
+"logFile" = ""
+[devices]
+"1" = { "address" = "192.168.10.10:5004", "p" = "modbus", "rtu" = { "name" = "com3", "Baud" = 9600, "Parity" = "N" } }
+"2" = { "address" = "192.168.10.11:5004", "p" = "modbus", "rtu" = { "name" = "com3", "Baud" = 9600, "Parity" = "N" } }
+"3" = { "address" = "192.168.10.12:5004", "p" = "modbus", "rtu" = { "name" = "com3", "Baud" = 9600, "Parity" = "N" } }
+"4" = { "address" = "192.168.10.10:5001", "p" = "645" }
+"5" = { "address" = "192.168.10.11:5001", "p" = "645" }
+"6" = { "address" = "192.168.10.12:5001", "p" = "645" }
+[model]
+"1" = { "device" = "1", "name" = "采集终端", "meta" = { "address" = "99004188", "model" = "gs330", "name" = "采集终端", pid="30001188/30001189" }, "points" = [
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400002!B!16", ID = "2", Name = "Ub", Rate = 0.01, des = "B相电压", Symbol = "V" },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400003!B!16", ID = "3", Name = "Uc", Rate = 0.01, des = "C相电压", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400004!B!16", ID = "4", Name = "Ia", Rate = 0.001, des = "A相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400005!B!16", ID = "5", Name = "Ib", Rate = 0.001, des = "B相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400006!B!16", ID = "6", Name = "Ic", Rate = 0.001, des = "C相电流", Symbol = "A" },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400007!B!16", ID = "7", Name = "Fuab", Rate = 0.1, des = "Ua-Ub相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400008!B!16", ID = "8", Name = "Fuac", Rate = 0.1, des = "Ua-Uc相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400009!B!16", ID = "9", Name = "Fuia", Rate = 0.1, des = "Ua-Ia相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400010!B!16", ID = "10", Name = "Fuib", Rate = 0.1, des = "Ua-Ib相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400011!B!16", ID = "11", Name = "Fuic", Rate = 0.1, des = "Ua-Ic相位差", Symbol = "度" },
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400012!B!16", ID = "12", Name = "Uas", Rate = 0.01, des = "A相电压设定值", Symbol = "V", Act = 2, default = 100 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400013!B!16", ID = "13", Name = "Ubs", Rate = 0.01, des = "B相电压设定值", Symbol = "V", Act = 2, Must = true },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400014!B!16", ID = "14", Name = "Ucs", Rate = 0.01, des = "C相电压设定值", Symbol = "V", Act = 2, default = 100 },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400015!B!16", ID = "15", Name = "Ias", Rate = 0.001, des = "A相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400016!B!16", ID = "16", Name = "Ibs", Rate = 0.001, des = "B相电流设定值", Symbol = "A", Act = 2, Must = true },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400017!B!16", ID = "17", Name = "Ics", Rate = 0.001, des = "C相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400018!B!16", ID = "18", Name = "Fuabs", Rate = 0.1, des = "Ua-Ub相位差设定值", Symbol = "度", Act = 2, Must = true },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400019!B!16", ID = "19", Name = "Fuacs", Rate = 0.1, des = "Ua-Uc相位差设定值", Symbol = "度", Act = 2, default = 300 },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400020!B!16", ID = "20", Name = "Fuias", Rate = 0.1, des = "Ua-Ia相位差设定值", Symbol = "度", Act = 2, default = 60 },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400021!B!16", ID = "21", Name = "Fuibs", Rate = 0.1, des = "Ua-Ib相位差设定值", Symbol = "度", Act = 2, Must = true },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400022!B!16", ID = "22", Name = "Fuics", Rate = 0.1, des = "Ua-Ic相位差设定值", Symbol = "度", Act = 2, default = 300 },
+    { "meta" = { "g" = "功率", "r" = "1" }, Ca = 'return dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "23", Name = "Pa", des = "Pa", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "2" }, Ca = 'return dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "24", Name = "Pb", des = "Pb", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "3" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))', ID = "25", Name = "Pc", des = "Pc", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "4" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))+dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))+dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "26", Name = "P总", des = "P总", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "5" }, Ca = 'return dm.Ua*dm.Ia ', ID = "27", Name = "Sa", des = "Sa", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "6" }, Ca = 'return dm.Ub*dm.Ib ', ID = "28", Name = "Sb", des = "Sb", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Uc*dm.Ic ', ID = "29", Name = "Sc", des = "Sc", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "8" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuia) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ua*dm.Ia,2)-math.pow(dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia),2)) ', ID = "30", Name = "Qa", des = "Qa", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "9" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuib-dm.Fuab) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ub*dm.Ib,2)-math.pow(dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab)),2)) ', ID = "31", Name = "Qb", des = "Qb", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "10" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuic-dm.Fuac) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Uc*dm.Ic,2)-math.pow(dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac)),2)) ', ID = "32", Name = "Qc", des = "Qc", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "11" }, Ca = 'a = 1 if math.sin(2 * math.pi / 360 * dm.Fuia) < 0 then a = -1 end qa = a * math.sqrt(math.pow(dm.Ua * dm.Ia, 2) - math.pow( dm.Ua * dm.Ia * math.cos(2 * math.pi / 360 * dm.Fuia),2)) b = 1 if math.sin(2 * math.pi / 360 * dm.Fuib - dm.Fuab) < 0 then b = -1 end qb = b * math.sqrt(math.pow(dm.Ub * dm.Ib, 2) -  math.pow(  dm.Ub * dm.Ib *  math.cos(2 * math.pi / 360 * (dm.Fuib - dm.Fuab)), 2)) c = 1 if math.sin(2 * math.pi / 360 * dm.Fuic - dm.Fuac) < 0 then a = -1 end qc= c * math.sqrt(math.pow(dm.Uc * dm.Ic, 2) - math.pow(  dm.Uc * dm.Ic * math.cos( 2 * math.pi / 360 * (dm.Fuic - dm.Fuac)), 2)) return qa+qb+qc', ID = "33", Name = "Q总", des = "Q总", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Ua*dm.Ia + dm.Ub*dm.Ib+dm.Uc*dm.Ic', ID = "34", Name = "S总", des = "S总", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*dm.Fuia)', ID = "35", Name = "Φa", des = "Φa", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "36", Name = "Φb", des = "Φb", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "37", Name = "Φc", des = "Φc", Symbol = "" },
+
+] }
+
+
+"2" = { "device" = "2", "name" = "I型集中器模组", "meta" = { "address" = "2809011", "model" = "gs330", "name" = "I型集中器模组", pid="11001188" }, "points" = [
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400002!B!16", ID = "2", Name = "Ub", Rate = 0.01, des = "B相电压", Symbol = "V" },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400003!B!16", ID = "3", Name = "Uc", Rate = 0.01, des = "C相电压", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400004!B!16", ID = "4", Name = "Ia", Rate = 0.001, des = "A相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400005!B!16", ID = "5", Name = "Ib", Rate = 0.001, des = "B相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400006!B!16", ID = "6", Name = "Ic", Rate = 0.001, des = "C相电流", Symbol = "A" },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400007!B!16", ID = "7", Name = "Fuab", Rate = 0.1, des = "Ua-Ub相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400008!B!16", ID = "8", Name = "Fuac", Rate = 0.1, des = "Ua-Uc相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400009!B!16", ID = "9", Name = "Fuia", Rate = 0.1, des = "Ua-Ia相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400010!B!16", ID = "10", Name = "Fuib", Rate = 0.1, des = "Ua-Ib相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400011!B!16", ID = "11", Name = "Fuic", Rate = 0.1, des = "Ua-Ic相位差", Symbol = "度" },
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400012!B!16", ID = "12", Name = "Uas", Rate = 0.01, des = "A相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400013!B!16", ID = "13", Name = "Ubs", Rate = 0.01, des = "B相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400014!B!16", ID = "14", Name = "Ucs", Rate = 0.01, des = "C相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400015!B!16", ID = "15", Name = "Ias", Rate = 0.001, des = "A相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400016!B!16", ID = "16", Name = "Ibs", Rate = 0.001, des = "B相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400017!B!16", ID = "17", Name = "Ics", Rate = 0.001, des = "C相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400018!B!16", ID = "18", Name = "Fuabs", Rate = 0.1, des = "Ua-Ub相位差设定值", Symbol = "度", Act = 2, default = 120 },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400019!B!16", ID = "19", Name = "Fuacs", Rate = 0.1, des = "Ua-Uc相位差设定值", Symbol = "度", Act = 2, default = 240 },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400020!B!16", ID = "20", Name = "Fuias", Rate = 0.1, des = "Ua-Ia相位差设定值", Symbol = "度", Act = 2, default = 30 },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400021!B!16", ID = "21", Name = "Fuibs", Rate = 0.1, des = "Ua-Ib相位差设定值", Symbol = "度", Act = 2, default = 150 },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400022!B!16", ID = "22", Name = "Fuics", Rate = 0.1, des = "Ua-Ic相位差设定值", Symbol = "度", Act = 2, default = 270 },
+    { "meta" = { "g" = "功率", "r" = "1" }, Ca = 'return dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "23", Name = "Pa", des = "Pa", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "2" }, Ca = 'return dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "24", Name = "Pb", des = "Pb", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "3" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))', ID = "25", Name = "Pc", des = "Pc", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "4" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))+dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))+dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "26", Name = "P总", des = "P总", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "5" }, Ca = 'return dm.Ua*dm.Ia ', ID = "27", Name = "Sa", des = "Sa", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "6" }, Ca = 'return dm.Ub*dm.Ib ', ID = "28", Name = "Sb", des = "Sb", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Uc*dm.Ic ', ID = "29", Name = "Sc", des = "Sc", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "8" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuia) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ua*dm.Ia,2)-math.pow(dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia),2)) ', ID = "30", Name = "Qa", des = "Qa", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "9" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuib-dm.Fuab) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ub*dm.Ib,2)-math.pow(dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab)),2)) ', ID = "31", Name = "Qb", des = "Qb", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "10" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuic-dm.Fuac) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Uc*dm.Ic,2)-math.pow(dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac)),2)) ', ID = "32", Name = "Qc", des = "Qc", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "11" }, Ca = 'a = 1 if math.sin(2 * math.pi / 360 * dm.Fuia) < 0 then a = -1 end qa = a * math.sqrt(math.pow(dm.Ua * dm.Ia, 2) - math.pow( dm.Ua * dm.Ia * math.cos(2 * math.pi / 360 * dm.Fuia),2)) b = 1 if math.sin(2 * math.pi / 360 * dm.Fuib - dm.Fuab) < 0 then b = -1 end qb = b * math.sqrt(math.pow(dm.Ub * dm.Ib, 2) -  math.pow(  dm.Ub * dm.Ib *  math.cos(2 * math.pi / 360 * (dm.Fuib - dm.Fuab)), 2)) c = 1 if math.sin(2 * math.pi / 360 * dm.Fuic - dm.Fuac) < 0 then a = -1 end qc= c * math.sqrt(math.pow(dm.Uc * dm.Ic, 2) - math.pow(  dm.Uc * dm.Ic * math.cos( 2 * math.pi / 360 * (dm.Fuic - dm.Fuac)), 2)) return qa+qb+qc', ID = "33", Name = "Q总", des = "Q总", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Ua*dm.Ia + dm.Ub*dm.Ib+dm.Uc*dm.Ic', ID = "34", Name = "S总", des = "S总", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*dm.Fuia)', ID = "35", Name = "Φa", des = "Φa", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "36", Name = "Φb", des = "Φb", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "37", Name = "Φc", des = "Φc", Symbol = "" },
+
+] }
+
+
+"3" = { "device" = "3", "name" = "负荷监测仪模组(左)", "meta" = { "address" = "2809012", "model" = "gs330", "name" = "负荷监测仪模组", pid="000120220299" }, "points" = [
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400002!B!16", ID = "2", Name = "Ub", Rate = 0.01, des = "B相电压", Symbol = "V" },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400003!B!16", ID = "3", Name = "Uc", Rate = 0.01, des = "C相电压", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400004!B!16", ID = "4", Name = "Ia", Rate = 0.001, des = "A相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400005!B!16", ID = "5", Name = "Ib", Rate = 0.001, des = "B相电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400006!B!16", ID = "6", Name = "Ic", Rate = 0.001, des = "C相电流", Symbol = "A" },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400007!B!16", ID = "7", Name = "Fuab", Rate = 0.1, des = "Ua-Ub相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400008!B!16", ID = "8", Name = "Fuac", Rate = 0.1, des = "Ua-Uc相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400009!B!16", ID = "9", Name = "Fuia", Rate = 0.1, des = "Ua-Ia相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400010!B!16", ID = "10", Name = "Fuib", Rate = 0.1, des = "Ua-Ib相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400011!B!16", ID = "11", Name = "Fuic", Rate = 0.1, des = "Ua-Ic相位差", Symbol = "度" },
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400012!B!16", ID = "12", Name = "Uas", Rate = 0.01, des = "A相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400013!B!16", ID = "13", Name = "Ubs", Rate = 0.01, des = "B相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电压", "r" = "3" }, Address = "1!400014!B!16", ID = "14", Name = "Ucs", Rate = 0.01, des = "C相电压设定值", Symbol = "V", Act = 2, default = 220 },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "1!400015!B!16", ID = "15", Name = "Ias", Rate = 0.001, des = "A相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "1!400016!B!16", ID = "16", Name = "Ibs", Rate = 0.001, des = "B相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "1!400017!B!16", ID = "17", Name = "Ics", Rate = 0.001, des = "C相电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "1!400018!B!16", ID = "18", Name = "Fuabs", Rate = 0.1, des = "Ua-Ub相位差设定值", Symbol = "度", Act = 2, default = 120 },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "1!400019!B!16", ID = "19", Name = "Fuacs", Rate = 0.1, des = "Ua-Uc相位差设定值", Symbol = "度", Act = 2, default = 240 },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "1!400020!B!16", ID = "20", Name = "Fuias", Rate = 0.1, des = "Ua-Ia相位差设定值", Symbol = "度", Act = 2, default = 30 },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "1!400021!B!16", ID = "21", Name = "Fuibs", Rate = 0.1, des = "Ua-Ib相位差设定值", Symbol = "度", Act = 2, default = 150 },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "1!400022!B!16", ID = "22", Name = "Fuics", Rate = 0.1, des = "Ua-Ic相位差设定值", Symbol = "度", Act = 2, default = 270 },
+    { "meta" = { "g" = "功率", "r" = "1" }, Ca = 'return dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "23", Name = "Pa", des = "Pa", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "2" }, Ca = 'return dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "24", Name = "Pb", des = "Pb", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "3" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))', ID = "25", Name = "Pc", des = "Pc", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "4" }, Ca = 'return dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac))+dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))+dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia)', ID = "26", Name = "P总", des = "P总", Symbol = "W" },
+    { "meta" = { "g" = "功率", "r" = "5" }, Ca = 'return dm.Ua*dm.Ia ', ID = "27", Name = "Sa", des = "Sa", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "6" }, Ca = 'return dm.Ub*dm.Ib ', ID = "28", Name = "Sb", des = "Sb", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Uc*dm.Ic ', ID = "29", Name = "Sc", des = "Sc", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "8" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuia) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ua*dm.Ia,2)-math.pow(dm.Ua*dm.Ia*math.cos(2*math.pi/360*dm.Fuia),2)) ', ID = "30", Name = "Qa", des = "Qa", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "9" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuib-dm.Fuab) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Ub*dm.Ib,2)-math.pow(dm.Ub*dm.Ib*math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab)),2)) ', ID = "31", Name = "Qb", des = "Qb", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "10" }, Ca = '  a=1 if math.sin(2*math.pi/360*dm.Fuic-dm.Fuac) <0 then  a= -1 end    return a* math.sqrt(math.pow(dm.Uc*dm.Ic,2)-math.pow(dm.Uc*dm.Ic*math.cos(2*math.pi/360*(dm.Fuic-dm.Fuac)),2)) ', ID = "32", Name = "Qc", des = "Qc", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "11" }, Ca = 'a = 1 if math.sin(2 * math.pi / 360 * dm.Fuia) < 0 then a = -1 end qa = a * math.sqrt(math.pow(dm.Ua * dm.Ia, 2) - math.pow( dm.Ua * dm.Ia * math.cos(2 * math.pi / 360 * dm.Fuia),2)) b = 1 if math.sin(2 * math.pi / 360 * dm.Fuib - dm.Fuab) < 0 then b = -1 end qb = b * math.sqrt(math.pow(dm.Ub * dm.Ib, 2) -  math.pow(  dm.Ub * dm.Ib *  math.cos(2 * math.pi / 360 * (dm.Fuib - dm.Fuab)), 2)) c = 1 if math.sin(2 * math.pi / 360 * dm.Fuic - dm.Fuac) < 0 then a = -1 end qc= c * math.sqrt(math.pow(dm.Uc * dm.Ic, 2) - math.pow(  dm.Uc * dm.Ic * math.cos( 2 * math.pi / 360 * (dm.Fuic - dm.Fuac)), 2)) return qa+qb+qc', ID = "33", Name = "Q总", des = "Q总", Symbol = "var" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return dm.Ua*dm.Ia + dm.Ub*dm.Ib+dm.Uc*dm.Ic', ID = "34", Name = "S总", des = "S总", Symbol = "VA" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*dm.Fuia)', ID = "35", Name = "Φa", des = "Φa", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "36", Name = "Φb", des = "Φb", Symbol = "" },
+    { "meta" = { "g" = "功率", "r" = "7" }, Ca = 'return math.cos(2*math.pi/360*(dm.Fuib-dm.Fuab))', ID = "37", Name = "Φc", des = "Φc", Symbol = "" },
+
+] }
+"4" = { "device" = "3", "name" = "负荷监测仪模组(右)", "meta" = { "address" = "2809012", "model" = "gs060 ", "name" = "负荷监测仪模组", pid = "202306001562/202306001557" }, "points" = [
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "2!401008!B!16", ID = "1", Name = "I1", Rate = 0.001, des = "第1路电流", Symbol = "V", Max = 200 },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "2!401009!B!16", ID = "2", Name = "I2", Rate = 0.001, des = "第2路电流", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "2!401010!B!16", ID = "3", Name = "I3", Rate = 0.001, des = "第3路电流", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "4" }, Address = "2!401011!B!16", ID = "4", Name = "I4", Rate = 0.001, des = "第4路电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "5" }, Address = "2!401012!B!16", ID = "5", Name = "I5", Rate = 0.001, des = "第5路电流", Symbol = "A" },
+    { "meta" = { "g" = "电流", "r" = "6" }, Address = "2!401013!B!16", ID = "6", Name = "I6", Rate = 0.001, des = "第6路电流", Symbol = "A" },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "2!401014!B!16", ID = "7", Name = "Fuab", Rate = 0.1, des = "Ua-Ub相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "2!401015!B!16", ID = "8", Name = "Fuac", Rate = 0.1, des = "Ua-Uc相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "2!401016!B!16", ID = "9", Name = "Fui1", Rate = 0.1, des = "Ua-I1相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "2!401017!B!16", ID = "10", Name = "Fui2", Rate = 0.1, des = "Ua-I2相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "2!401018!B!16", ID = "11", Name = "Fui3", Rate = 0.1, des = "Ua-I3相位差", Symbol = "度" },
+    { "meta" = { "g" = "相位差", "r" = "6" }, Address = "2!401019!B!16", ID = "12", Name = "Fui4", Rate = 0.1, des = "Ua-I4相位差", Symbol = "V" },
+    { "meta" = { "g" = "相位差", "r" = "7" }, Address = "2!401020!B!16", ID = "13", Name = "Fui5", Rate = 0.1, des = "Ua-I5相位差", Symbol = "V" },
+    { "meta" = { "g" = "相位差", "r" = "8" }, Address = "2!401021!B!16", ID = "14", Name = "Fui6", Rate = 0.1, des = "Ua-I6相位差", Symbol = "V" },
+    { "meta" = { "g" = "电流", "r" = "1" }, Address = "2!402004!B!16", ID = "15", Name = "I1s", Rate = 0.001, des = "第1路电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "2" }, Address = "2!402005!B!16", ID = "16", Name = "I2s", Rate = 0.001, des = "第2路电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "3" }, Address = "2!402006!B!16", ID = "17", Name = "I3s", Rate = 0.001, des = "第3路电流设定值", Symbol = "A", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "4" }, Address = "2!402007!B!16", ID = "18", Name = "I4s", Rate = 0.001, des = "第4路电流设定值", Symbol = "度", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "5" }, Address = "2!402008!B!16", ID = "19", Name = "I5s", Rate = 0.001, des = "第5路电流设定值", Symbol = "度", Act = 2, default = 1 },
+    { "meta" = { "g" = "电流", "r" = "6" }, Address = "2!402009!B!16", ID = "20", Name = "I6s", Rate = 0.001, des = "第6路电流设定值", Symbol = "度", Act = 2, default = 1 },
+    { "meta" = { "g" = "相位差", "r" = "1" }, Address = "2!402010!B!16", ID = "21", Name = "Fuabs", Rate = 0.1, des = "Ua-Ub相位差设定值", Symbol = "度", Act = 2, default = 12 },
+    { "meta" = { "g" = "相位差", "r" = "2" }, Address = "2!402011!B!16", ID = "22", Name = "Fuacs", Rate = 0.1, des = "Ua-Ub相位差设定值", Symbol = "度", Act = 2, default = 24 },
+    { "meta" = { "g" = "相位差", "r" = "3" }, Address = "2!402012!B!16", ID = "23", Name = "Fui1s", Rate = 0.1, des = "Ua-I1相位差设定值", Symbol = "度", Act = 2, default = 3 },
+    { "meta" = { "g" = "相位差", "r" = "4" }, Address = "2!402013!B!16", ID = "24", Name = "Fui2s", Rate = 0.1, des = "Ua-I2相位差设定值", Symbol = "度", Act = 2, default = 15 },
+    { "meta" = { "g" = "相位差", "r" = "5" }, Address = "2!402014!B!16", ID = "25", Name = "Fui3s", Rate = 0.1, des = "Ua-I3相位差设定值", Symbol = "度", Act = 2, default = 27 },
+    { "meta" = { "g" = "相位差", "r" = "6" }, Address = "2!402015!B!16", ID = "26", Name = "Fui4s", Rate = 0.1, des = "Ua-I4相位差设定值", Symbol = "度", Act = 2, default = 30 },
+    { "meta" = { "g" = "相位差", "r" = "7" }, Address = "2!402016!B!17", ID = "27", Name = "Fui5s", Rate = 0.1, des = "Ua-I5相位差设定值", Symbol = "度", Act = 2, default = 15 },
+    { "meta" = { "g" = "相位差", "r" = "8" }, Address = "2!402016!B!18", ID = "28", Name = "Fui6s", Rate = 0.1, des = "Ua-I6相位差设定值", Symbol = "度", Act = 2, default = 27 },
+] }
+"105001100101" = { "device" = "4", "name" = "105001100101", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "30001188" }, "points" = [
+    { Address = "105001100101!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "105001100101!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "105001100101!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "105001100101!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "105001100101!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "105001100101!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "105001100101!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "105001100101!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "105001100101!040F020F", ID = "040F020F", Name = "Tstr", Act = 2, des = "缓启动时间",Type=3 },
+
+] }
+
+"105002100101" = { "device" = "4", "name" = "105002100101", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "30001189" }, "points" = [
+    { Address = "105002100101!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "105002100101!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "105002100101!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "105002100101!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "105002100101!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "105002100101!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "105002100101!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "105002100101!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "105002100101!040F020F", ID = "040F020F", Name = "Tstr", Act = 1, des = "缓启动时间",Type=3 },
+] }
+"106000100101" = { "device" = "5", "name" = "106000100101", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "11001188" }, "points" = [
+    { Address = "106000100101!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "106000100101!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "106000100101!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "106000100101!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "106000100101!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "106000100101!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "106000100101!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "106000100101!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "106000100101!040F020F", ID = "040F020F", Name = "Tstr", Act = 1, des = "缓启动时间",Type=3 },
+] }
+
+"203001100101" = { "device" = "6", "name" = "203001100101", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "000120220299" }, "points" = [
+    { Address = "203001100101!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "203001100101!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "203001100101!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "203001100101!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "203001100101!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "203001100101!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "203001100101!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "203001100101!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "203001100101!040F020F", ID = "040F020F", Name = "Tstr", Act = 1, des = "缓启动时间",Type=3 },
+
+] }
+"203001100102" = { "device" = "6", "name" = "203001100102", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "202306001562" }, "points" = [
+    { Address = "203001100102!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "203001100102!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "203001100102!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "203001100102!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "203001100102!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "203001100102!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "203001100102!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "203001100102!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "203001100102!040F020F", ID = "040F020F", Name = "Tstr", Act = 1, des = "缓启动时间",Type=3 },
+] }
+"203000810103" = { "device" = "6", "name" = "203001100103", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "Mrelay", "pid" = "202306001557" }, "points" = [
+    { Address = "203001100103!040F0101", ID = "040F0101", Name = "U1ap", Act = 2, des = "支路1 输出相序", default = 0 },
+    { Address = "203001100103!040F0102", ID = "040F0102", Name = "U1bp", Act = 2, des = "支路2 输出相序", default = 1 },
+    { Address = "203001100103!040F0103", ID = "040F0103", Name = "U1cp", Act = 2, des = "支路3 输出相序", default = 2 },
+    { Address = "203001100103!040F0104", ID = "040F0104", Name = "U1np", Act = 2, des = "支路4 输出相序", default = 3 },
+    { Address = "203001100103!040F0201", ID = "040F0201", Name = "U1as", Act = 2, des = "支路1 输出通断" },
+    { Address = "203001100103!040F0102", ID = "040F0102", Name = "U1bs", Act = 2, des = "支路2 输出通断" },
+    { Address = "203001100103!040F0203", ID = "040F0203", Name = "U1cs", Act = 2, des = "支路3 输出通断" },
+    { Address = "203001100103!040F0204", ID = "040F0204", Name = "U1ns", Act = 2, des = "支路4 输出通断" },
+    { Address = "203001100103!040F020F", ID = "040F020F", Name = "Tstr", Act = 1, des = "缓启动时间",Type=3 },
+] }
+"105001100201" = { "device" = "4", "name" = "105001100201", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "LCTDC", "pid" = "30001188" }, "points" = [
+    { Address = "105001100201!040F0502", ID = "040F0502", Name = "Ctrl", Symbol = "A", Act = 2, des = "负控回路通道" },
+    { Address = "105001100201!040F0503", ID = "040F0503", Name = "Lctr", Symbol = "A", Act = 2, des = "负控回路控制" },
+ #   { Address = "105000810201!040F0504", ID = "040F0504", Name = "Lctrv", Symbol = "A", Act = 2, des = "负控回路电压(%)", Max = 100, Min = 0, default = 100 },
+    { Address = "105001100201!020E0001", ID = "020E0001", Name = "S1", Symbol = "A", Act = 2, des = "断路器位置" },
+] }
+"105002100201" = { "device" = "4", "name" = "105002100201", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "LCTDC", "pid" = "30001189" }, "points" = [
+    { Address = "105002100201!040F0502", ID = "040F0502", Name = "Ctrl", Symbol = "A", Act = 2, des = "负控回路通道" },
+    { Address = "105002100201!040F0503", ID = "040F0503", Name = "Lctr", Symbol = "A", Act = 2, des = "负控回路控制" },
+   # { Address = "105000820201!040F0504", ID = "040F0504", Name = "Lctrv", Symbol = "A", Act = 2, des = "负控回路电压(%)", Max = 100, Min = 0, default = 100 },
+    { Address = "105002100201!020E0001", ID = "020E0001", Name = "S1", Symbol = "A", Act = 2, des = "断路器位置" },
+] }
+"401001010301" = { "device" = "6", "name" = "401001010301", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "LCTAC", "pid" = "000120220299" }, "points" = [
+    { Address = "401001010301!040F0501", ID = "040F0501", Name = "Kcoil", Symbol = "A", Act = 2, des = "线圈通路" },
+    { Address = "401001010301!040F0503", ID = "040F0503", Name = "Lctr", Symbol = "A", Act = 2, des = "负控回路控制" },
+    #{ Address = "401000810301!040F0504", ID = "040F0504", Name = "Lctrv", Symbol = "A", Act = 2, des = "负控回路电压(%)", Max = 100, Min = 0, default = 100 },
+    { Address = "401001010301!020E0001", ID = "020E0001", Name = "S1", Symbol = "A", Act = 2, des = "断路器位置" },
+] }
+"401001010302" = { "device" = "6", "name" = "401001010302", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "LCTAC", "pid" = "202306001562" }, "points" = [
+    { Address = "401001010302!040F0501", ID = "040F0501", Name = "Kcoil", Symbol = "A", Act = 2, des = "线圈通路" },
+    { Address = "401001010302!040F0503", ID = "040F0503", Name = "Lctr", Symbol = "A", Act = 2, des = "负控回路控制" },
+     #{ Address = "401000810302!040F0504", ID = "040F0504", Name = "Lctrv", Symbol = "A", Act = 2, des = "负控回路电压(%)", Max = 100, Min = 0, default = 100 },
+    { Address = "401001010302!020E0001", ID = "020E0001", Name = "S1", Symbol = "A", Act = 2, des = "断路器位置" },
+] }
+"401000810303" = { "device" = "6", "name" = "401001010303", "meta" = { "pwd" = "0E120E14", "op" = "00000000", "model" = "LCTAC", "pid" = "202306001557" }, "points" = [
+    { Address = "401001010303!040F0501", ID = "040F0501", Name = "Kcoil", Symbol = "A", Act = 2, des = "线圈通路" },
+    { Address = "401001010303!040F0503", ID = "040F0503", Name = "Lctr", Symbol = "A", Act = 2, des = "负控回路控制" },
+    # { Address = "401000810303!040F0504", ID = "040F0504", Name = "Lctrv", Symbol = "A", Act = 2, des = "负控回路电压(%)", Max = 100, Min = 0, default = 100 },
+    { Address = "401001010303!020E0001", ID = "020E0001", Name = "S1", Symbol = "A", Act = 2, des = "断路器位置" },
+] }

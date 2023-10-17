@@ -30,14 +30,12 @@ func NewBranchMannager(db *gorm.DB) *BranchMannager {
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
 	token := global.GVA_CLI.Subscribe(global.GVA_CONFIG.Mqtt.ReceiveTopic, 1, func(c mqtt.Client, m mqtt.Message) {
-		println(string(m.Payload()))
 		mb := &model.MainBranch{}
 		err := json.Unmarshal(m.Payload(), &mb)
 		if err != nil {
 			log.Error(err)
 		}
 		global.GVA_BCH <- mb
-
 	})
 	token.Wait()
 
@@ -49,16 +47,23 @@ func NewBranchMannager(db *gorm.DB) *BranchMannager {
 // 启动分支管理器
 func (m *BranchMannager) Start() {
 	for {
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond)
 		select {
 		case req := <-global.GVA_BCH:
-			err := m.Creat(req)
-			if err != nil {
-				log.Errorf(err.Error())
+			if req.Opt == 0 {
+				err := m.Creat(req)
+				if err != nil {
+					log.Errorf(err.Error())
+					req.Done = true
+					Notice(req)
+				}
+			}
+			// 强制结束挂起的任务
+			if req.Opt == 1 {
+				_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
 				req.Done = true
 				Notice(req)
 			}
-
 		default:
 			var waitRoom []*model.MainBranch
 			m.db.Where("done=?", false).Preload("Branch").First(&waitRoom)
@@ -67,6 +72,10 @@ func (m *BranchMannager) Start() {
 					return branch.Branch[i].Index < branch.Branch[j].Index
 				})
 				preResult := "{}"
+				if branch.MaxRetry > 0 {
+					m.db.Model(branch).Update("retry", branch.Retry+1)
+				}
+
 				for i := branch.Stage; uint(i) < uint(len(branch.Branch)); i++ {
 					//判断主分支状态
 					if branch.Stage == 0 {
@@ -93,7 +102,7 @@ func (m *BranchMannager) Start() {
 						}
 						ok, result, err := Exec(fork, params)
 						if err != nil {
-							m.forkError(fork, branch, result)
+							m.forkError(fork, branch, err.Error())
 							m.NoticeDone(branch)
 							break
 						}
@@ -106,8 +115,9 @@ func (m *BranchMannager) Start() {
 						}
 					}
 				}
-				// 检查 是否所有分支都完成
-				if branch.Stage >= uint(len(branch.Branch)) {
+
+				// 检查 是否所有分支都完成  或者重试被用尽
+				if branch.Stage >= uint(len(branch.Branch)) || (branch.MaxRetry != 0 && branch.MaxRetry < branch.Retry) {
 					//通知服务器 回调 参数已经完成
 					m.db.Model(branch).Update("done", true)
 					m.NoticeDone(branch)
@@ -138,7 +148,13 @@ func (m *BranchMannager) forkDone(fork *model.ForkBranch, branch *model.MainBran
 }
 func (m *BranchMannager) forkError(fork *model.ForkBranch, branch *model.MainBranch, result string) error {
 	// 1.更新分支的返回值
-	err := m.db.Model(fork).Update("status", 1).Error
+
+	err := m.db.Model(fork).Update("result", result).Error
+	if err != nil {
+		return err
+	}
+
+	err = m.db.Model(fork).Update("status", 1).Error
 	if err != nil {
 		return err
 	}

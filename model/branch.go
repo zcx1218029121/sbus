@@ -6,12 +6,17 @@ type MainBranch struct {
 	ID uint `gorm:"primarykey;autoIncrement"`
 	// Seq 唯一标识 和订单绑定
 	Seq string `gorm:"uniqueIndex"`
+
+	Opt uint
 	gorm.Model
 	Stage  uint
 	Branch []*ForkBranch
 	Done   bool
 	Params string
 	Result string
+	Retry  uint
+	// 最大重试次数
+	MaxRetry uint
 }
 
 // 分支

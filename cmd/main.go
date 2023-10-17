@@ -1,16 +1,13 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"time"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
 	"trcb/internal/branch"
 	"trcb/logger"
 	"trcb/model"
-
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
 	// 引入解析645解析驱动
@@ -28,13 +25,14 @@ var (
 	BUILDREFNAME string = "NONE"
 	GOVERSION    string = "NONE"
 )
-var log = logger.WithField("MAIN🤵", "main")
 
 func main() {
+	// 参数持久化 db
 	db, err := gorm.Open(sqlite.Open("persistence.db"), &gorm.Config{})
 	if err != nil {
 		panic(err)
 	}
+	// 分支管理器的 db
 	branchdb, err := gorm.Open(sqlite.Open("branch.db"), &gorm.Config{})
 	if err != nil {
 		panic(err)
@@ -66,26 +64,17 @@ func main() {
 	// 初始化采集器
 	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
 	// 初始化 http 服务路由
-
 	if global.GVA_CONFIG.Mqtt.Broker != "" {
 		if global.GVA_CLI, err = core.Mqtt(global.GVA_CONFIG.Mqtt); err != nil {
 			panic(err)
 		} else {
 			go branch.NewBranchMannager(branchdb).Start()
+			// 如果启动上报
 			if global.GVA_CONFIG.Mqtt.Interval != 0 {
-				go func() {
-					for {
-						time.Sleep(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
-						data, err := json.Marshal(global.GVA_STORE.All())
-						if err != nil {
-							log.Error(err.Error())
-						} else {
-							global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.ReportTopic, 1, false, data)
-						}
-					}
-
-				}()
+				go core.ReportParams()
+				go core.ReportPoint()
 			}
+
 		}
 	}
 	r := core.Routers()

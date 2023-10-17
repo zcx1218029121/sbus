@@ -55,4 +55,5 @@ type Mqtt struct {
 	ReceiveTopic string
 	ReportTopic  string
 	Interval     uint
+	PInterval    uint
 }

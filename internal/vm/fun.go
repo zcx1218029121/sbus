@@ -72,10 +72,13 @@ func Loader(L *lua.LState) int {
 var exports = map[string]lua.LGFunction{
 	"getModel": getModel,
 	// lua 脚本直接写入
-	// 堵塞检查是否不为预期值 不推荐 使用会打破脚本的原子性
+
 	"write": write,
+	
 	// 堵塞检查值是否为预期值
 	"check": check,
+
+
 	// 堵塞检查是否不为预期值 不推荐 使用会打破脚本的原子性
 	"checkNo": checkNot,
 	//wait

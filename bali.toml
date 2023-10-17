@@ -22,3 +22,7 @@ norename = true
 path = "config.toml"
 newname = "config.toml"
 norename = true
+[[files]]
+path = "modd.conf"
+newname = "modd.conf"
+norename = true

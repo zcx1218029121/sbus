@@ -1,46 +1,40 @@
-# Project Title
+# SBUS 南向设备总线
 
 ## Table of Contents
 
-- [About](#about)
-- [Getting Started](#getting_started)
-- [Usage](#usage)
-- [Contributing](../CONTRIBUTING.md)
+- [SBUS 南向设备总线](#sbus-南向设备总线)
+  - [Table of Contents](#table-of-contents)
+  - [About ](#about-)
+  - [Getting Started ](#getting-started-)
+    - [Prerequisites](#prerequisites)
+    - [Installing](#installing)
 
 ## About <a name = "about"></a>
 
-Write about 1-2 paragraphs describing the purpose of your project.
+支持modbusrtu modbustcp modbusascill ect-645-2007 的南向设备总线
+
+支持lua脚本下发线性流程控制
+支持lua脚本的基本控制
 
 ## Getting Started <a name = "getting_started"></a>
 
-These instructions will get you a copy of the project up and running on your local machine for development and testing purposes. See [deployment](#deployment) for notes on how to deploy the project on a live system.
-
-### Prerequisites
-
-What things you need to install the software and how to install them.
-
+windows 环境下构建 liunx arm 的文件
+```shell
+./build.ps1 linux arm
 ```
-Give examples
+ liunx 环境下构建 liunx arm 的文件
+```shell
+bali -a arm -t liunx -z
+```
+### Prerequisites
+安装bali 打包工具
+```
+go install github.com/balibuild/bali/v2/cmd/
 ```
 
 ### Installing
 
-A step by step series of examples that tell you how to get a development env running.
+建议使用 modd 进行部署 modd 的配置文件会一起打包到压缩包中,请自行选择modd版本 
 
-Say what the step will be
+https://github.com/cortesi/modd
 
-```
-Give the example
-```
-
-And repeat
-
-```
-until finished
-```
-
-End with an example of getting some data out of the system or using it for a little demo.
-
-## Usage <a name = "usage"></a>
-
-Add notes about how to use the system.

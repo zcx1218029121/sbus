@@ -1,8 +1,10 @@
 package trcb
 
 import (
+	"strconv"
 	"sync"
 	"time"
+	 lua "github.com/yuin/gopher-lua"
 )
 
 var _ DeviceModel = (*deviceModel)(nil)
@@ -14,7 +16,6 @@ type DeviceModels interface {
 	Get(id string) (dm DeviceModel, ok bool)
 	All() []DeviceModel
 }
-
 func NewDeviceModels() DeviceModels {
 	return &deviceModels{}
 }
@@ -33,7 +34,7 @@ func (d *deviceModels) All() []DeviceModel {
 	return result
 }
 
-// Add implements DeviceModels.
+// Add implements DeviceModels. 
 func (d *deviceModels) Add(dm DeviceModel) {
 	d.Store(dm.ServiceID(), dm)
 }
@@ -51,8 +52,8 @@ func (d *deviceModels) Get(id string) (dm DeviceModel, ok bool) {
 }
 
 // Remove implements DeviceModels.
-func (*deviceModels) Remove(id string) {
-
+func (d *deviceModels) Remove(id string) {
+	d.Delete(id)
 }
 
 // 驱动模型抽象
@@ -63,6 +64,39 @@ type deviceModel struct {
 	Model
 	StatusStorage
 	pointMap map[string]Point
+}
+
+// initDefault implements DeviceModel.
+func (d *deviceModel) InitDefault() {
+	initPoint := make([]Point, 0)
+	for _, p := range d.Model.Points {
+		p.Value = p.Default
+		if p.Default == 0 {
+			if p.Must {
+				initPoint = append(initPoint, p)
+			} else {
+				// 不初始化0值
+				continue
+			}
+		}
+		initPoint = append(initPoint, p)
+	}
+	d.Push(&LogicFrame{Cmd: Write, Points: initPoint})
+}
+
+// ReadAll implements DeviceModel.
+func (d *deviceModel) ReadAll() (*LogicFrame, error) {
+	reqPoints := make([]Point, 0)
+	for _, p := range d.Points {
+		if p.Act != CanWrite {
+			if p.Ca == "" {
+				// 虚拟点位 不传给 驱动
+				reqPoints = append(reqPoints, p)
+			}
+
+		}
+	}
+	return d.Push(&LogicFrame{Cmd: Read, Meta: d.Meta, Points: reqPoints})
 }
 
 // ID implements DeviceModel.
@@ -85,22 +119,84 @@ func (d *deviceModel) ServiceName() string {
 	return d.Model.Name
 }
 
-// 直接写入 LogicFrame
+// 拦截请求 构建一个新的.
 func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
+	nopassPoint := make([]Point, 0)
+	req := &LogicFrame{}
+	if wf.Meta == nil {
+		wf.Meta = Meta{}
+	}
+	for k, v := range d.Meta {
+		// 允许业务侧覆盖这个  Meta
+		if _, ok := wf.Meta[k]; !ok {
+			wf.Meta[k] = v
+		}
+	}
+	reqPoint := make([]Point, 0)
 	// 拦截 LogicFrame 为Id 写入物模型的id 如果id不存在 则不拦截
-	// 目的是给予 业务侧 写入和读取 没有在总线定义的数据
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
+			cmd := wf.Cmd
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
+				if cmd == Read {
+					// 读命令拦截只写的
+					if md.Act == CanWrite {
+						wf.Points[i].StrValue = "no permissions"
+						nopassPoint = append(nopassPoint, wf.Points[i])
+						continue
+					}
+				}
+				if cmd == Write {
+					// 写命令拦截只读的
+					if md.Act == CanRead {
+						wf.Points[i].StrValue = "no permissions"
+						nopassPoint = append(nopassPoint, wf.Points[i])
+						continue
+					}
+					// 不加限制
+					if md.Max == 0 && md.Min == 0 {
+						// noting to do
+					} else {
+						// 边界检查
+						if md.Max < wf.Points[i].Value {
+							wf.Points[i].StrValue = "over max value"
+							nopassPoint = append(nopassPoint, wf.Points[i])
+							continue
+						}
+						if md.Min > wf.Points[i].Value {
+							wf.Points[i].StrValue = "Is less than the minimum "
+							nopassPoint = append(nopassPoint, wf.Points[i])
+							continue
+						}
+					}
+
+				}
 				wf.Points[i].Address = md.Address
 				wf.Points[i].Rate = md.Rate
 				wf.Points[i].Name = md.Name
 				wf.Points[i].Symbol = md.Symbol
+				wf.Points[i].Act = md.Act
+				wf.Points[i].Type = md.Type
+				wf.Points[i].Max = md.Max
+				wf.Points[i].Min = md.Min
+
 			}
+			reqPoint = append(reqPoint, wf.Points...)
+		} else {
+			reqPoint = append(reqPoint, wf.Points...)
 		}
 	}
-
-	return d.Push(wf)
+	req.Cmd = wf.Cmd
+	req.Meta = wf.Meta
+	req.PayLoad = wf.PayLoad
+	req.Points = reqPoint
+	// 拦截返回响应码 对 权限不够大小超限的点位进行拦截
+	resp, err := d.Push(req)
+	if err != nil {
+		return nil, err
+	}
+	resp.Points = append(resp.Points, nopassPoint...)
+	return resp, nil
 }
 
 // 采集循环  向驱动发送所有点的采集请求
@@ -109,19 +205,44 @@ func (d *deviceModel) ReadLoop() error {
 	if len(d.Points) == 0 {
 		return nil
 	}
-
 	for {
-		// 采集等待时间
-		time.Sleep(time.Duration(d.Interval) * time.Millisecond)
-		resp, err := d.Push(&LogicFrame{Cmd: Read, Points: d.Points})
-		if err != nil {
-			continue
-		}
-		var stats int32 = 0
-		if len(resp.Points) > 0 {
-			stats = 1
-		}
-		d.Set(&Model{ID: d.Model.ID, Name: d.Name, Points: resp.Points, Status: stats})
+		func(d *deviceModel) {
+			l := lua.NewState()
+			defer l.Close()
+			// 采集等待时间
+			time.Sleep(time.Duration(d.Interval) * time.Millisecond)
+			resp, err := d.ReadAll()
+			if err != nil {
+				return
+			}
+			var stats int32 = 0
+			if len(resp.Points) > 0 {
+				stats = 1
+			}
+			if len(resp.Points) == 0 {
+				return
+			}
+			d.InitializeLua(l, resp.Points)
+			for _, p := range d.Points {
+				if p.Ca != "" {
+					err = l.DoString(p.Ca)
+					if err != nil {
+						p.StrValue = err.Error()
+						resp.Points = append(resp.Points, p)
+						continue
+					}
+					floatvar, err := strconv.ParseFloat(l.Get(-1).String(), 64)
+					if err != nil {
+						p.StrValue = err.Error()
+						resp.Points = append(resp.Points, p)
+					} else {
+						p.Value = floatvar
+						resp.Points = append(resp.Points, p)
+					}
+				}
+			}
+			d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
+		}(d)
 	}
 
 }
@@ -132,4 +253,13 @@ func NewDeviceModel(dev Device, model Model, store StatusStorage) DeviceModel {
 		pm[p.ID] = p
 	}
 	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm}
+}
+func (d *deviceModel) InitializeLua(l *lua.LState, ps []Point) {
+	modelSnap := l.NewTable()
+	modelSnap.RawSet(lua.LString("id"), lua.LString(d.Model.ID))
+	modelSnap.RawSet(lua.LString("name"), lua.LString(d.Model.Name))
+	for _, p := range ps {
+		modelSnap.RawSet(lua.LString(p.Name), lua.LNumber(p.Value))
+	}
+	l.SetGlobal("dm", modelSnap)
 }

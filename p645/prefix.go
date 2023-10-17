@@ -16,7 +16,6 @@ type DefaultPrefix struct {
 }
 
 func (d DefaultPrefix) EncodePrefix(buffer *bytes.Buffer) error {
-
 	return nil
 }
 

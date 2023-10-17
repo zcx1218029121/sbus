@@ -4,7 +4,7 @@ import "sync"
 
 var _ Devices = (*devicesImpl)(nil)
 
-type DevicesBuilder func(id string, address string) Device
+type DevicesBuilder func(id string, ctx DialerContext) Device
 
 var builders = make(map[string]DevicesBuilder)
 
@@ -17,6 +17,14 @@ func GetBuilder(key string) (DevicesBuilder, bool) {
 	} else {
 		return nil, false
 	}
+}
+func Supportprotocols() []string {
+	result := make([]string, 0)
+	for k := range builders {
+		result = append(result, k)
+	}
+	return result
+
 }
 
 type Devices interface {

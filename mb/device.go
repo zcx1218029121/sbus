@@ -1,14 +1,11 @@
 package mb
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"net"
-	"sort"
-	"strconv"
-	"strings"
 	"sync"
-	"time"
 	"trcb"
 	"trcb/logger"
 	"trcb/tcp"
@@ -16,19 +13,63 @@ import (
 )
 
 var log = logger.WithField("🚀", "modbus")
+
 var _ trcb.Device = (*Device)(nil)
 
 func init() {
-	trcb.Registration("modbus", func(id, address string) trcb.Device {
-		return NewDeviceWithAddress(address, id)
+	// 支持mobus RTU 协议
+	trcb.Registration("modbus", func(id string, ctx trcb.DialerContext) trcb.Device {
+		// tcp cover rtu
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+	})
+	trcb.Registration("modbus-tcp", func(id string, ctx trcb.DialerContext) trcb.Device {
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtxTcp(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			// rtu cover tcp
+			dev := NewDeviceWithCtxTcp(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+	})
+	trcb.Registration("modbus-ASCII", func(id string, ctx trcb.DialerContext) trcb.Device {
+		// tcp cover ASCII
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtxASCII(ctx, id)
+			err := dev.Connect(dev.ctx)
+			if err != nil {
+				println(err.Error())
+			}
+			return dev
+		} else {
+			dev := NewDeviceWithCtxASCII(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			err := dev.Connect(dev.ctx)
+			if err != nil {
+				println(err.Error())
+			}
+			return dev
+		}
 	})
 }
 
 // Modbus 设备封装 负责把原始报文 封装成逻辑协议
 type Device struct {
-	address string
+	ctx trcb.DialerContext
 	sync.Mutex
-	trcb.Client
+	*client
 	id string
 }
 
@@ -36,29 +77,48 @@ type Device struct {
 func (d *Device) ID() string {
 	return d.id
 }
-
-// 创建modbus 启动
-func NewDeviceWithCli(cli trcb.Client, address string) *Device {
-	return &Device{Client: cli, address: address}
+func (d *Device) send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error) {
+	var response ProtocolDataUnit
+	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
+	aduRequest, err := frame.encodeRTUFrame(slaveID, request)
+	if err != nil {
+		return response, err
+	}
+	aduResponse, err := d.SendRawFrame(aduRequest)
+	if err != nil {
+		return response, err
+	}
+	rspSlaveID, pdu, err := decodeRTUFrame(aduResponse)
+	if err != nil {
+		return response, err
+	}
+	response = ProtocolDataUnit{pdu[0], pdu[1:]}
+	err = verify(slaveID, rspSlaveID, request, response)
+	return response, err
 }
-func NewDeviceWithAddress(address string, Id string) *Device {
+
+func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
 		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
 	})
-	_ = cli.Connect(address)
-	return &Device{Client: cli, address: address, id: Id}
+	return &Device{client: &client{ClientProvider: &RTUClientProvider{Client: cli, ctx: ctx, pool: rtuPool}}, ctx: ctx, id: Id}
 }
-
-// 支持批量点位写入设定值
+func NewDeviceWithCtxTcp(ctx trcb.DialerContext, Id string) *Device {
+	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
+	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
+	})
+	return &Device{client: &client{ClientProvider: &TCPClientProvider{Client: cli, ctx: ctx, pool: tcpPool}}, ctx: ctx, id: Id}
+}
+func NewDeviceWithCtxASCII(ctx trcb.DialerContext, Id string) *Device {
+	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
+	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return decoder.NewLengthFieldBasedConn(rawConn, 2, 65535, 1, 2, 0, binary.BigEndian)
+	})
+	return &Device{client: &client{ClientProvider: &ASCIIClientProvider{Client: cli, ctx: ctx, pool: asciiPool}}, ctx: ctx, id: Id}
+}
 func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-
-	// 串口 睡眠时间
-	// 不抱着锁睡
-	time.Sleep(100 * time.Millisecond)
-	d.Lock()
-	defer d.Unlock()
-	_ = d.Connect(d.address)
 	if lf.Cmd == trcb.Read {
 		return d.doRead(lf)
 	}
@@ -67,51 +127,13 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	}
 	resp := []trcb.Point{}
 	for _, p := range lf.Points {
-		data, err := buildWriteRequest(p)
+		err := d.WriteRequest(p)
 		if err != nil {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
-			continue
-		}
-		err = d.Send(data)
-		log.Debugf("send [%x]", data)
-		if err != nil {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
-			continue
-		}
-		f := make([]byte, 4)
-		functionFail := data[1] | 0x80
-		err = d.ReadRaw(f)
-		if err != nil {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
-			continue
-		}
-		var payload []byte
-		if f[1] == functionFail {
-			payload = make([]byte, 1)
-			err = d.ReadRaw(payload)
-			if err != nil {
-				resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
-				continue
-			}
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: "modbus error"})
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: err.Error()})
 			continue
 		} else {
-			payload = make([]byte, 4)
-			err = d.ReadRaw(payload)
-			if err != nil {
-				resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: err.Error()})
-				continue
-			}
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "ok"})
 		}
-		frame := append(f, payload...)
-		log.Debugf("read [%x]", frame)
-		paload := frame[3:]
-		crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
-		if crc != expect {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: "crc error"})
-			continue
-		}
-		resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, StrValue: "ok"})
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
 }
@@ -119,174 +141,51 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 // doRead 读取设备的device
 func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	result := []trcb.Point{}
-	pg := Groups(lf.Points)
+	pg := groups(lf.Points)
 	for _, v := range pg {
 		for _, g := range v {
-			data, err := buildRequest(g)
+			data, err := d.ReadRequest(g)
 			if err != nil {
-				log.Error(err.Error())
+				log.Error(err)
 				continue
 			}
-			uword, err := d.sendAndRead(data)
-			if err != nil {
-				log.Error(err.Error())
-				continue
-			}
-			if len(uword) != len(g.Mp) {
-				log.Errorf("size error")
-				continue
-			}
-			for i, mp := range g.Mp {
-				if mp.Rate == 0 {
-					mp.Rate = 1
-				}
-				result = append(result, trcb.Point{ID: mp.ID, Name: mp.Name, Address: mp.Address, Rate: mp.Rate, Value: float64(uword[i]) * mp.Rate, Symbol: mp.Symbol})
-			}
+			result = append(result, g.ParsePointValue(bytes.NewBuffer(data))...)
+
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Read, Points: result, PayLoad: "ok"}, nil
 }
 
-//发送并读取 报文
-func (d *Device) sendAndRead(data []byte) ([]uint16, error) {
-	log.Debugf("send [%x]", data)
-	err := d.Send(data)
-	if err != nil {
-		d.Close()
-		return nil, err
-	}
-	f, err := d.Read()
-	if err != nil {
-		d.Close()
-		return nil, err
-	}
-	log.Debugf("read [%x]", f.GetPayload())
-	frame := f.GetPayload()
-	paload := frame[3:]
-	crc, expect := CRC16(frame[:len(frame)-2]), binary.LittleEndian.Uint16(paload[len(paload)-2:])
-	if crc != expect {
-		return nil, errors.New("CRC ERR")
-	}
-	uword := bytes2Uint16(paload[:len(paload)-2])
-	return uword, nil
-}
-
-// modbus 点位
-type modbusPoint struct {
-	trcb.Point
-	salveId int64
-	offset  int64
-	fun     int
-}
-
-func newModbusPoint(p trcb.Point) *modbusPoint {
-	meta := strings.Split(p.Address, "!")
-	if len(meta) < 2 {
-		return nil
-	}
-	sid, err := strconv.ParseInt(meta[0], 10, 64)
-	if err != nil {
-		return nil
-	}
-	rawAddress, err := strconv.ParseInt(meta[1], 10, 64)
-	if err != nil {
-		println(err)
-		return nil
-	}
-	return &modbusPoint{
-		Point:   p,
-		salveId: sid,
-		fun:     FuncCodeReadHoldingRegisters,
-		offset:  rawAddress - 400001,
+func (d *Device) ReadRequest(group *Group) ([]byte, error) {
+	switch group.fun {
+	case FuncCodeReadHoldingRegisters:
+		return d.ReadHoldingRegistersBytes(byte(group.salveId), uint16(group.start), uint16(group.size))
+	default:
+		return d.ReadInputRegistersBytes(byte(group.salveId), uint16(group.start), uint16(group.size))
 	}
 }
-
-// modus 分组
-type Group struct {
-	salveId int64
-	fun     int
-	start   int
-	Mp      []*modbusPoint
-}
-
-// 根据slaveId 进行分组
-func GroupsBySid(ps []trcb.Point) map[byte][]*modbusPoint {
-	sgroup := make(map[byte][]*modbusPoint)
-	for _, p := range ps {
-		mb := newModbusPoint(p)
-		if sg, ok := sgroup[byte(mb.salveId)]; ok {
-			sg = append(sg, mb)
-			sgroup[byte(mb.salveId)] = sg
-		} else {
-			sg = make([]*modbusPoint, 0)
-			sg = append(sg, mb)
-			sgroup[byte(mb.salveId)] = sg
-		}
-	}
-	for _, v := range sgroup {
-		sort.SliceStable(v, func(i, j int) bool {
-			return v[i].offset < v[j].offset
-		})
-
-	}
-	return sgroup
-}
-
-// 对modbus point 进行分组  根据分组构建modbus 请求
-func Groups(ps []trcb.Point) map[byte][]*Group {
-	sps := GroupsBySid(ps)
-	result := make(map[byte][]*Group)
-	for sid, v := range sps {
-		group := &Group{salveId: int64(sid), fun: FuncCodeReadHoldingRegisters, Mp: make([]*modbusPoint, 0)}
-		prev := v[0]
-		result[sid] = []*Group{}
-		for _, mp := range v {
-			if mp.offset != prev.offset+1 {
-				if len(group.Mp) != 0 {
-					result[sid] = append(result[sid], group)
-				}
-				// 设置下一个请求组的点位
-				group = &Group{salveId: int64(sid), start: int(mp.offset), fun: FuncCodeReadHoldingRegisters, Mp: make([]*modbusPoint, 0)}
-			}
-			group.Mp = append(group.Mp, mp)
-			prev = mp
-		}
-		// 添加最后一组
-		result[sid] = append(result[sid], group)
-	}
-	return result
-}
-
-// 创建循环读取响应
-func buildRequest(group *Group) ([]byte, error) {
-	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
-	aduRequest, err := frame.encodeRTUFrame(byte(group.salveId), ProtocolDataUnit{
-		FuncCode: FuncCodeReadHoldingRegisters,
-		Data:     uint162Bytes(uint16(group.start), uint16(len(group.Mp))),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return aduRequest, nil
-
-}
-func buildWriteRequest(p trcb.Point) ([]byte, error) {
+func (d *Device) WriteRequest(p trcb.Point) error {
 	mp := newModbusPoint(p)
-
 	if mp == nil {
-		return nil, errors.New("point is error")
+		return errors.New("point is error")
 	}
 	if mp.Rate == 0 {
 		mp.Rate = 1
 	}
-	frame := &protocolFrame{make([]byte, 0, rtuAduMaxSize)}
-	aduRequest, err := frame.encodeRTUFrame(byte(mp.salveId), ProtocolDataUnit{
-		FuncCode: FuncCodeWriteMultipleRegisters,
-		Data:     pduDataBlockSuffix(uint162Bytes(uint16(mp.Value/mp.Rate)), uint16(mp.offset), 1),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return aduRequest, nil
+	switch mp.Ident.fun {
+	case FuncCodeReadCoils:
+		return d.WriteSingleCoil(mp.Ident.slaveId, uint16(mp.offset), p.Value == 1)
+	case FuncCodeReadHoldingRegisters:
+		if mp.quantitySize() == 1 {
+			if mp.wfun == 16 {
+				return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), 1, writePoint(mp))
+			} else {
+				return d.WriteSingleRegister(mp.Ident.slaveId, uint16(mp.offset), uint16(p.Value))
+			}
+		} else {
+			return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), uint16(mp.quantitySize()), writePoint(mp))
+		}
 
+	}
+	return nil
 }

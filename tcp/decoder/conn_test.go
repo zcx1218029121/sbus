@@ -142,3 +142,13 @@ func testDataInit(filename string, tests interface{}) error {
 	}
 	return nil
 }
+func TestLengthFileConninitialBytesToStrip5WithPrifx(t *testing.T) {
+	rawConn := NewLengthFieldBasedConn(&MockConn{data: "fefefefefefefe686868000000000C01020304050607080910121314"}, 3, 65535, 5, 0, 3, binary.BigEndian)
+	c := PrefixConn{Conn: rawConn, Start: 0x68}
+
+	f, err := c.ReadFrame()
+	if err != nil {
+		t.Fatalf(hex.EncodeToString(f.GetPayload()))
+	}
+
+}

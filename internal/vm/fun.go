@@ -1,0 +1,268 @@
+package vm
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+	"trcb"
+	"trcb/global"
+	"trcb/model"
+
+	lua "github.com/yuin/gopher-lua"
+	"gorm.io/gorm"
+)
+
+// lua 方法抽象
+var ErrNoPayLoad = errors.New("no payload and path is nil")
+
+type Fun struct {
+	SignName string
+	Des      string
+	Payload  string
+	Path     string
+	// 入参 会传递给 lua脚本
+	Params map[string]string
+}
+type H map[string]any
+
+// 执行 回调 入参,出参
+func (f *Fun) Do() (H, error) {
+	l := lua.NewState()
+	req := l.NewTable()
+
+	for key, value := range f.Params {
+		req.RawSet(lua.LString(key), lua.LString(value))
+	}
+	// 传递 params 给fun
+	l.SetGlobal("req", req)
+
+	l.PreloadModule("context", Loader)
+	defer l.Close()
+	var err error
+	if f.Payload != "" {
+		err = l.DoString(f.Payload)
+	} else if f.Path != "" {
+		err = l.DoFile(f.Path)
+	}
+
+	if err != nil {
+		return nil, err
+	} else {
+		resp := &H{}
+		err := json.Unmarshal([]byte(l.Get(-1).String()), &resp)
+		if err != nil {
+			return nil, err
+		}
+
+		return *resp, nil
+	}
+}
+func NewFun(Payload string, path string, params map[string]string) *Fun {
+	return &Fun{Payload: Payload, Path: path, Params: params}
+}
+
+func Loader(L *lua.LState) int {
+	// register functions to the table
+	mod := L.SetFuncs(L.NewTable(), exports)
+	// returns the module
+	L.Push(mod)
+	return 1
+}
+
+var exports = map[string]lua.LGFunction{
+	"getModel": getModel,
+	// lua 脚本直接写入
+	// 堵塞检查是否不为预期值 不推荐 使用会打破脚本的原子性
+	"write": write,
+	// 堵塞检查值是否为预期值
+	"check": check,
+	// 堵塞检查是否不为预期值 不推荐 使用会打破脚本的原子性
+	"checkNo": checkNot,
+	//wait
+	// 堵塞等待单位毫秒
+	"wait": wait,
+	"set":  set,
+	"get":  get,
+	"del":  del,
+}
+
+// 1 模型id
+func getModel(L *lua.LState) int {
+	key := L.Get(-1).String()
+	model, ok := global.GVA_STORE.Get(key)
+	if !ok {
+		L.Push(L.NewTable())
+	} else {
+		tab := L.NewTable()
+		tab.RawSet(lua.LString("name"), lua.LString(model.Name))
+		tab.RawSet(lua.LString("id"), lua.LString(model.ID))
+		tab.RawSet(lua.LString("device"), lua.LString(model.Device))
+		arr := L.NewTable()
+		for _, p := range model.Points {
+			point := L.NewTable()
+			point.RawSet(lua.LString("address"), lua.LString(p.Address))
+			point.RawSet(lua.LString("name"), lua.LString(p.Name))
+			point.RawSet(lua.LString("des"), lua.LString(p.Des))
+			point.RawSet(lua.LString("value"), lua.LNumber(p.Value))
+			point.RawSet(lua.LString("strValue"), lua.LString(p.StrValue))
+			point.RawSet(lua.LString("type"), lua.LNumber(p.Type))
+			point.RawSet(lua.LString("act"), lua.LNumber(p.Act))
+			point.RawSet(lua.LString("rate"), lua.LNumber(p.Rate))
+			arr.RawSet(lua.LString(p.ID), point)
+		}
+		tab.RawSet(lua.LString("points"), arr)
+		L.Push(tab)
+	}
+	return 1
+}
+
+// 1 模型id
+// 2 点位id
+// 3 写入值
+func write(L *lua.LState) int {
+	mid := L.Get(1).String()
+	pid := L.Get(2).String()
+	value := lua.LVAsNumber(L.Get(3))
+	if dm, ok := global.GVA_DMS.Get(mid); ok {
+		_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{trcb.Point{ID: pid, Value: float64(value)}}})
+		if err != nil {
+			L.Push(lua.LNumber(2))
+		}
+	} else {
+		L.Push(lua.LNumber(1))
+	}
+	L.Push(lua.LNumber(0))
+	return 1
+}
+
+//  1 模型id
+//  2 点位id
+//  3 预期的值
+//  4 采集间隔
+//  5 超时时间 传入0 表示无限等待
+func check(L *lua.LState) int {
+	mid := L.Get(1).String()
+	pid := L.Get(2).String()
+	exp := lua.LVAsNumber(L.Get(3))
+	intv := lua.LVAsNumber(L.Get(4))
+	out := lua.LVAsNumber(L.Get(5))
+	dead := time.Now().Add(time.Second * time.Duration(out))
+	for {
+		if out > 0 {
+			if time.Now().After(dead) {
+				L.Push(lua.LNumber(2))
+				return 1
+			}
+		}
+
+		time.Sleep(time.Duration(intv) * time.Millisecond)
+		model, ok := global.GVA_STORE.Get(mid)
+		if !ok {
+			L.Push(lua.LNumber(1))
+			return 1
+		}
+		for _, v := range model.Points {
+			if v.ID == pid {
+				if v.Value == float64(exp) {
+					L.Push(lua.LNumber(0))
+					return 1
+				}
+			}
+		}
+	}
+}
+func checkNot(L *lua.LState) int {
+	mid := L.Get(1).String()
+	pid := L.Get(2).String()
+	exp := lua.LVAsNumber(L.Get(3))
+	intv := lua.LVAsNumber(L.Get(4))
+	out := lua.LVAsNumber(L.Get(5))
+	dead := time.Now().Add(time.Second * time.Duration(out))
+	for {
+		if out > 0 {
+			if time.Now().After(dead) {
+				L.Push(lua.LNumber(2))
+				return 1
+			}
+		}
+
+		time.Sleep(time.Duration(intv) * time.Millisecond)
+		model, ok := global.GVA_STORE.Get(mid)
+		if !ok {
+			L.Push(lua.LNumber(1))
+			return 1
+		}
+		for _, v := range model.Points {
+			if v.ID == pid {
+				if v.Value != float64(exp) {
+					L.Push(lua.LNumber(0))
+					return 1
+				}
+			}
+		}
+	}
+}
+
+// lua 脚本睡
+// 入参 time int 单位毫秒
+func wait(L *lua.LState) int {
+	waitTime := lua.LVAsNumber(L.Get(-1))
+	time.Sleep(time.Duration(waitTime) * time.Millisecond)
+	return 0
+}
+
+//ErrRecordNotFound   key value
+func set(L *lua.LState) int {
+	key := L.Get(1).String()
+	value := L.Get(2).String()
+	params := &model.Param{Key: key, Value: value}
+	param, err := global.GVA_PARAMS.GetParam(key)
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			err := global.GVA_PARAMS.Insert(params)
+			if err != nil {
+				L.Push(lua.LNumber(0))
+			}
+			return 1
+		}
+		if err != nil {
+			L.Push(lua.LNumber(1))
+		}
+		return 1
+	}
+	param.Value = value
+	err = global.GVA_PARAMS.UpdateParamById(param)
+
+	if err != nil {
+		L.Push(lua.LNumber(1))
+		return 1
+	}
+	L.Push(lua.LNumber(0))
+	return 1
+}
+func get(L *lua.LState) int {
+	key := L.Get(1).String()
+	tab := L.NewTable()
+	param, err := global.GVA_PARAMS.GetParam(key)
+	if err != nil {
+		tab.RawSet(lua.LString("has"), lua.LFalse)
+		L.Push(tab)
+		return 1
+	} else {
+		tab.RawSet(lua.LString("has"), lua.LTrue)
+		tab.RawSet(lua.LString("value"), lua.LString(param.Value))
+		tab.RawSet(lua.LString("key"), lua.LString(param.Key))
+	}
+	L.Push(tab)
+	return 1
+}
+func del(L *lua.LState) int {
+	key := L.Get(1).String()
+	err := global.GVA_PARAMS.DeleteParam(key)
+	if err != nil {
+		L.Push(lua.LNumber(1))
+		return 1
+	}
+	L.Push(lua.LNumber(0))
+	return 1
+}

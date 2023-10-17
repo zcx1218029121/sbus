@@ -10,6 +10,7 @@ import (
 	"time"
 	"trcb"
 	"trcb/logger"
+	"trcb/rtu"
 )
 
 var log = logger.WithField("🔗", "client")
@@ -57,6 +58,29 @@ type Client struct {
 	trcb.Upgrade
 }
 
+// GetConn implements trcb.Client.
+func (c *Client) GetConn() trcb.Conn {
+	return c.conn
+}
+
+//发送并读取 读没有加锁 需要调用方自己保证
+func (c *Client) SendAndRead(data []byte, Delay int64) (trcb.Frame, error) {
+	log.Debugf("send [%x]", data)
+	err := c.Send(data)
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	time.Sleep(time.Duration(Delay) * time.Millisecond)
+	f, err := c.Read()
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	log.Debugf("read [%x]", f.GetPayload())
+	return f, nil
+}
+
 // GetState implements trcb.Client.
 func (c *Client) GetState() int32 {
 	return atomic.LoadInt32(&c.state)
@@ -76,9 +100,7 @@ func (c *Client) Close() {
 	c.conn.Close()
 	atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 }
-
-// 连接
-func (c *Client) Connect(address string) error {
+func (c *Client) Connect(ctx trcb.DialerContext) error {
 	if !atomic.CompareAndSwapInt32(&c.state, StateIdle, StateConnected) {
 		return fmt.Errorf("client has connected")
 	}
@@ -89,21 +111,18 @@ func (c *Client) Connect(address string) error {
 		c.SetDialer(&defaultDialer{})
 	}
 
-	rawConn, err := c.DialAndHandshake(trcb.DialerContext{
-		Address: address,
-		Timeout: trcb.DefaultLoginWait,
-	})
+	rawConn, err := c.DialAndHandshake(ctx)
 	if err != nil {
 		atomic.CompareAndSwapInt32(&c.state, StateConnected, StateIdle)
 		return err
 	}
-	// 拨号失败耶
+	// 拨号失败
 	if rawConn == nil {
 		return fmt.Errorf("conn is nil")
 	}
 	// 升级连接
 	c.conn = c.Upgrade(rawConn, c.Meta)
-	log.Debugf("✅  %s  连接成功 ", address)
+	log.Infof("✅  %s  连接成功 ", ctx.Address)
 	if c.options.Heartbeat > 0 {
 		go func() {
 			err := c.heartbealoop()
@@ -202,5 +221,17 @@ func (d *defaultDialer) DialAndHandshake(ctx trcb.DialerContext) (net.Conn, erro
 		return nil, err
 	}
 	return rawConn, err
+}
 
+// rtu 拨号器
+type DefaultRtuDialer struct {
+}
+
+// DialAndHandshake implements trcb.Dialer.
+func (d *DefaultRtuDialer) DialAndHandshake(ctx trcb.DialerContext) (net.Conn, error) {
+	rawConn, err := rtu.DialTimeout(&ctx.Rtu, ctx.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	return rawConn, err
 }

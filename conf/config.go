@@ -1,11 +1,15 @@
 package conf
 
-import "trcb"
+import (
+	"trcb"
+)
 
 // Config 全局配置文件
 type Config struct {
+	InitMode int
 	// http 相关配置
 	Local Local
+	Mqtt  Mqtt
 	// 全局配置
 	Devices map[string]Device
 	// 设备模型
@@ -14,16 +18,41 @@ type Config struct {
 
 // Local 本地tcp端口及标识信息
 type Local struct {
+	Accouts map[string]string
+	LogFile string
 	//端口
 	Port string
 	//项目名称
 	Name string
 	//版本信息
 	Version string
+	Log     string
 }
 type Device struct {
 	// tcp 地址
 	Address string
+	Rtu     Rtu
 	// 驱动解析协议
 	P string
+	// 串口延迟
+	Delay uint64
+}
+type Rtu struct {
+	Name     string
+	Baud     int
+	Size     byte
+	Parity   string
+	StopBits byte
+}
+type Mqtt struct {
+	Client       string
+	Broker       string
+	Username     string
+	Password     string
+	SendTopic    string
+	TimeOut      uint8
+	SendTime     uint8
+	ReceiveTopic string
+	ReportTopic  string
+	Interval     uint
 }

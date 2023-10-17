@@ -26,9 +26,8 @@ type (
 	//WriteData 写数据
 	WriteData struct {
 		dataType []byte
-
 		passWord []byte
-		// 4 个字接
+		// 4 个字
 		optCode  []byte
 		rawValue []byte
 	}
@@ -99,6 +98,7 @@ func (d *ReadData) GetIntValue() (int, error) {
 	}
 	return value, nil
 }
+
 func (d *ReadData) GetFloat64Value() float64 {
 	var data float64
 	if d.dataType[3] == 0x00 {
@@ -379,7 +379,7 @@ func (d WriteData) GetLen() byte {
 	return 4 + 4 + 4 + byte(len(d.rawValue))
 }
 
-//ReadRequest 读数据
+// ReadRequest 读数据
 func ReadRequest(address Address, itemCode int32) *Protocol {
 	c := NewControl()
 	c.SetState(Read)
@@ -395,7 +395,7 @@ func WriteRequest(address Address, itemCode int32, value []byte, passWord uint32
 
 }
 
-//ReadRequestWithBlock 读数据
+// ReadRequestWithBlock 读数据
 func ReadRequestWithBlock(address Address, data ReadRequestData) *Protocol {
 	c := NewControl()
 	c.SetState(Read)
@@ -403,7 +403,7 @@ func ReadRequestWithBlock(address Address, data ReadRequestData) *Protocol {
 
 }
 
-//ReadResponse 创建读响应
+// ReadResponse 创建读响应
 func ReadResponse(address Address, itemCode int32, control *Control, rawValue string) *Protocol {
 	return &Protocol{
 		Start:      Start,

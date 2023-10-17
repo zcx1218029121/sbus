@@ -1,14 +1,11 @@
-# trcb
-电网培训柜项目 南向设备的总线
+# Project Title
+
 ## Table of Contents
 
-- [trcb](#trcb)
-  - [Table of Contents](#table-of-contents)
-  - [About ](#about-)
-  - [Getting Started ](#getting-started-)
-    - [Prerequisites](#prerequisites)
-    - [Installing](#installing)
-  - [Usage ](#usage-)
+- [About](#about)
+- [Getting Started](#getting_started)
+- [Usage](#usage)
+- [Contributing](../CONTRIBUTING.md)
 
 ## About <a name = "about"></a>
 

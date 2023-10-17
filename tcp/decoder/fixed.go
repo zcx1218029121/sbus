@@ -32,6 +32,11 @@ type FixedConn struct {
 	FixedLength uint64
 }
 
+// GetRd implements trcb.Conn.
+func (c *FixedConn) GetRd() *bufio.Reader {
+	return c.rd
+}
+
 func NewFixedLengthConn(conn net.Conn, FixedLength uint64) trcb.Conn {
 	return &FixedConn{
 		Conn:        conn,

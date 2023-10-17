@@ -18,6 +18,11 @@ type DelimiterBasedFrameConn struct {
 	delim byte
 }
 
+// GetRd implements trcb.Conn.
+func (c *DelimiterBasedFrameConn) GetRd() *bufio.Reader {
+	return c.rd
+}
+
 func NewDelimiterBasedFrameConn(conn net.Conn, delim byte) trcb.Conn {
 	return NewDelimiterBasedFrameConnWithRW(delim, conn, bufio.NewReaderSize(conn, 4096), bufio.NewWriterSize(conn, 1024))
 
@@ -52,7 +57,6 @@ func (c *DelimiterBasedFrameConn) ReadFrame() (trcb.Frame, error) {
 // WriteFrame implements zim.Conn
 // 为保持一致性 这里也不做任何操作
 func (c *DelimiterBasedFrameConn) WriteFrame(payload []byte) error {
-
 	_, err := c.Write(payload)
 	return err
 }

@@ -3,12 +3,12 @@ package global
 import (
 	"trcb"
 	"trcb/conf"
+	"trcb/model"
 
+	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/spf13/viper"
+	"gorm.io/gorm"
 )
-
-// CONFIG_ADDRESS 配置文件默认地址
-var CONFIG_ADDRESS = "config.toml"
 
 var (
 	// GVA_CONFIG 全局配置文件
@@ -16,7 +16,11 @@ var (
 	//GVA_VP  viper 全局配置文件
 	GVA_VP *viper.Viper
 	// 全局设备状态 缓存
-	GVA_STORE trcb.StatusStorage
-	GVA_DMS   trcb.DeviceModels
-	GVA_DS    trcb.Devices
+	GVA_STORE  trcb.StatusStorage
+	GVA_DMS    trcb.DeviceModels
+	GVA_DS     trcb.Devices
+	GVA_PARAMS model.ParamModel
+	GVA_DB     *gorm.DB
+	GVA_BCH    chan *model.MainBranch
+	GVA_CLI    mqtt.Client
 )

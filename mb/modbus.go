@@ -1,13 +1,74 @@
 package mb
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
+	"trcb"
 )
 
+/*!
+ * Constants which defines the format of a modbus frame. The example is
+ * shown for a Modbus RTU/ASCII frame. Note that the Modbus PDU is not
+ * dependent on the underlying transport.
+ *
+ * <code>
+ * <------------------------ MODBUS SERIAL LINE ADU (1) ------------------->
+ *              <----------- MODBUS PDU (1') ---------------->
+ *  +-----------+---------------+----------------------------+-------------+
+ *  | Address   | Function Code | Data                       | CRC/LRC     |
+ *  +-----------+---------------+----------------------------+-------------+
+ *  |           |               |                                   |
+ * (2)        (3/2')           (3')                                (4)
+ *
+ * (1)  ... SerADUMaxSize    = 256
+ * (2)  ... SerAddressOffset = 0
+ * (3)  ... SerPDUOffset     = 1
+ * (4)  ... SerCrcSize       = 2
+ *      ... SerLrcSize       = 1
+ *
+ * (1') ... SerPDUMaxSize         = 253
+ * (2') ... SerPDUFuncCodeOffset  = 0
+ * (3') ... SerPDUDataOffset       = 1
+ * </code>
+ */
 
+/*!
+ * <------------------------ MODBUS TCP/IP ADU(1) ------------------------->
+ *                              <----------- MODBUS PDU (1') -------------->
+ *  +-----------+---------------+------------------------------------------+
+ *  | TID | PID | Length | UID  | Function Code  | Data                    |
+ *  +-----------+---------------+------------------------------------------+
+ *  |     |     |        |      |
+ * (2)   (3)   (4)      (5)    (6)
+ *
+ * (2)  ... TCPTidOffset    = 0 (Transaction Identifier - 2 Byte)
+ * (3)  ... TCPPidOffset    = 2 (Protocol Identifier - 2 Byte)
+ * (4)  ... TCPLengthOffset = 4 (Number of bytes - 2 Byte)( UID + PDU length )
+ * (5)  ... TCPUidOffset    = 6 (Unit Identifier - 1 Byte)
+ * (6)  ... TCPPDUOffset    = 7 (Modbus PDU )
+ *
+ * (1)  ... TCPADUMaxSize   = 260 Modbus TCP/IP Application Data Unit
+ * (1') ... SerPDUMaxSize   = 253 Modbus Protocol Data Unit
+ */
+
+/*
+Package modbus provides a client for modbus TCP and RTU/ASCII.contain modbus TCP server
+*/
+type Number interface {
+	float64 | float32 | int16 | int32 | uint16 | uint32 | int64 | uint64
+}
 
 const (
+	minCoil            = 1
+	maxCoil            = 65535
+	minInput           = 100001
+	maxInput           = 165535
+	minInputRegister   = 300001
+	maxInputRegister   = 365535
+	minHoldingRegister = 400001
+	maxHoldingRegister = 465535
+
 	pduMinSize = 1   // funcCode(1)
 	pduMaxSize = 253 // funcCode(1) + data(252)
 
@@ -153,4 +214,97 @@ func (e *ExceptionError) Error() string {
 		name = "unknown"
 	}
 	return fmt.Sprintf("modbus: exception '%v' (%s)", e.ExceptionCode, name)
+}
+func verify(reqSlaveID, rspSlaveID uint8, reqPDU, rspPDU ProtocolDataUnit) error {
+	switch {
+	case reqSlaveID != rspSlaveID: // Check slaveID same
+		return fmt.Errorf("modbus: response slave id '%v' does not match request '%v'", rspSlaveID, reqSlaveID)
+
+	case rspPDU.FuncCode != reqPDU.FuncCode: // Check correct function code returned (exception)
+		return responseError(rspPDU)
+
+	case rspPDU.Data == nil || len(rspPDU.Data) == 0: // check Empty response
+		return fmt.Errorf("modbus: response data is empty")
+	}
+	return nil
+}
+
+const (
+	// Bits
+	ReadBitsQuantityMin  = 1    // 0x0001
+	ReadBitsQuantityMax  = 2000 // 0x07d0
+	WriteBitsQuantityMin = 1    // 1
+	WriteBitsQuantityMax = 1968 // 0x07b0
+	// 16 Bits
+	ReadRegQuantityMin             = 1   // 1
+	ReadRegQuantityMax             = 125 // 0x007d
+	WriteRegQuantityMin            = 1   // 1
+	WriteRegQuantityMax            = 123 // 0x007b
+	ReadWriteOnReadRegQuantityMin  = 1   // 1
+	ReadWriteOnReadRegQuantityMax  = 125 // 0x007d
+	ReadWriteOnWriteRegQuantityMin = 1   // 1
+	ReadWriteOnWriteRegQuantityMax = 121 // 0x0079
+)
+
+func write[T Number](data T, order binary.ByteOrder) []byte {
+	bf := bytes.NewBuffer(make([]byte, 0))
+	binary.Write(bf, order, data)
+	return bf.Bytes()
+}
+func read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
+	var data T
+	binary.Read(bf, order, &data)
+	return float64(data)
+}
+func Read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
+
+	return read[T](bf, order)
+}
+
+/**
+Int16 Type = iota
+Uint16
+Int32
+Uint32
+Float32
+Float64
+Int64
+Uint64
+)
+**/
+func writePoint(p *modbusPoint) []byte {
+	value := p.Value / p.Rate
+	switch p.Type {
+	case trcb.Uint16:
+		return write(uint16(value), p.order)
+	case trcb.Int16:
+		return write(int16(value), p.order)
+	case trcb.Int32:
+		return write(int32(value), p.order)
+	case trcb.Uint32:
+		return write(uint32(value), p.order)
+	case trcb.Float32:
+		return write(float32(value), p.order)
+	case trcb.Float64:
+		return write(value, p.order)
+	case trcb.Int64:
+		return write(int64(value), p.order)
+	case trcb.Uint64:
+		return write(uint64(value), p.order)
+	}
+	return nil
+}
+
+// ClientProvider is the interface implements underlying methods.
+type ClientProvider interface {
+	trcb.Client
+	// Connect try to connect the remote server
+	Connect(trcb.DialerContext) error
+
+	// Send request to the remote server,it implements on SendRawFrame
+	send(slaveID byte, request ProtocolDataUnit) (ProtocolDataUnit, error)
+	// SendPdu send pdu request to the remote server
+	SendPdu(slaveID byte, pduRequest []byte) (pduResponse []byte, err error)
+	// SendRawFrame send raw frame to the remote server
+	SendRawFrame(aduRequest []byte) (aduResponse []byte, err error)
 }

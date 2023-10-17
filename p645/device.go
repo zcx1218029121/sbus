@@ -1,34 +1,69 @@
 package p645
 
 import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"net"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"trcb"
 	"trcb/logger"
+	"trcb/tcp"
+	"trcb/tcp/decoder"
 )
 
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
 
+func init() {
+	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
+		if ctx.Address != "" {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.Connect(dev.ctx)
+			return dev
+		} else {
+			dev := NewDeviceWithCtx(ctx, id)
+			dev.SetDialer(&tcp.DefaultRtuDialer{})
+			dev.Connect(dev.ctx)
+			return dev
+		}
+	})
+}
+
 // 645 驱动
 type Device struct {
 	sync.Mutex
 	trcb.Client
-	id      string
-	address string
+	id  string
+	ctx trcb.DialerContext
+}
+
+// 645启动器 自动跳过不是启动符的报文 避免前导符
+func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
+	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
+	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {
+		return &decoder.PrefixConn{Conn: decoder.NewLengthFieldBasedConn(rawConn, 9, 255, 1, 2, 0, binary.BigEndian), Start: 0x68}
+	})
+	return &Device{Client: cli, ctx: ctx, id: Id}
 }
 
 // ID implements trcb.Device.
 func (d *Device) ID() string {
-	return d.ID()
+	return d.id
 }
+
 // Push implements trcb.Device.
 func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	// 串口 睡眠时间
 	// 不抱着锁睡
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
 	d.Lock()
 	defer d.Unlock()
+	_ = d.Connect(d.ctx)
 	switch f.Cmd {
 	case trcb.Write:
 		return d.doWrite(f)
@@ -37,8 +72,135 @@ func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	}
 }
 func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-	panic("unimplemented")
+	result := []trcb.Point{}
+	for _, p645 := range lf.Points {
+		deviceId, pointId := getDeviceMs(&p645)
+		fe := lf.Meta["fe"]
+		p := ReadRequest(NewAddress(deviceId, LittleEndian), int32(pointId))
+		bf := bytes.NewBuffer(make([]byte, 0))
+		if fe != "" {
+			pre, err := hex.DecodeString(lf.Meta["fe"])
+			if err != nil {
+				return nil, err
+			}
+			bf.Write(pre)
+		}
+		if err := p.Encode(bf); err != nil {
+			return nil, err
+		}
+		val, err := d.sendAndRead645(bf.Bytes())
+		if p645.Rate == 0 {
+			p645.Rate = 1
+		}
+		if err == nil {
+			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol, Max: p645.Max, Min: p645.Min, Step: p645.Step})
+		}
+	}
+	return &trcb.LogicFrame{Cmd: trcb.Read, PayLoad: lf.PayLoad, Points: result}, nil
 }
 func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-	panic("unimplemented")
+	result := []trcb.Point{}
+	for _, p645 := range lf.Points {
+		deviceId, pointId := getDeviceMs(&p645)
+		pwd, err := strconv.ParseInt(lf.Meta["pwd"], 16, 64)
+		if err != nil {
+			logger.Debugf("类型转换错误 [%v]", err)
+			return nil, err
+		}
+		qt, err := strconv.ParseInt(lf.Meta["op"], 16, 64)
+		if err != nil {
+			logger.Debugf("类型转换错误 [%v]", err)
+			return nil, err
+		}
+		pre, err := hex.DecodeString(lf.Meta["fe"])
+		if err != nil {
+			return nil, err
+		}
+		var p *Protocol
+		switch p645.Type {
+		case trcb.Uint8:
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
+		case trcb.Uint32:
+			content := make([]byte, 4)
+			binary.BigEndian.PutUint32(content, uint32(p645.Value))
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), content, uint32(pwd), uint32(qt))
+		default:
+			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
+		}
+		
+		bf := bytes.NewBuffer(make([]byte, 0))
+		bf.Write(pre)
+		if err := p.Encode(bf); err != nil {
+			return nil, err
+		}
+		_, err = d.sendAndRead645(bf.Bytes())
+		if p645.Rate == 0 {
+			p645.Rate = 1
+		}
+		if err == nil {
+			var resPoint trcb.Point
+			trcb.CopyWithStrValue(resPoint, p645, "ok")
+			result = append(result, resPoint)
+		}
+	}
+	return &trcb.LogicFrame{Cmd: trcb.Write, PayLoad: lf.PayLoad, Points: result}, nil
+}
+
+// 发送并读取报文
+func (d *Device) sendAndRead645(data []byte) (float64, error) {
+	log.Debugf("645 send [%x]", data)
+	err := d.Send(data)
+	if err != nil {
+		d.Close()
+		log.Errorf(err.Error())
+		return 0, err
+	}
+	// 给串口反应的时间
+	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
+	f, err := d.Read()
+	if err != nil {
+		d.Close()
+		log.Errorf(err.Error())
+		return 0, err
+	}
+	content := f.GetPayload()
+	// 添加cs 校验
+	var cs uint8
+	for _, v := range content[:len(content)-2] {
+		cs += v
+	}
+	if cs != content[len(content)-2] {
+		return 0, errors.New("cs errors")
+	}
+	log.Debugf("645 read [%x]", content)
+	p, err := Decode(bytes.NewBuffer(content))
+	if err != nil {
+		log.Errorf(err.Error())
+		return 0, err
+	}
+	if read, ok := p.Data.(*ReadData); ok {
+		str := read.GetValue()
+		val, err := strconv.ParseInt(str, 10, 64)
+		if err != nil {
+			log.Errorf(err.Error())
+			return 0, err
+		}
+		return float64(val), nil
+	}
+	return 0, nil
+}
+
+// get meta from address
+func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
+	str := strings.Split(p.Address, "!")
+	if len(str) < 2 {
+
+		return "", 0
+	}
+	point, err := strconv.ParseInt(str[1], 16, 64)
+	if err != nil {
+		log.Errorf(err.Error())
+		return "", 0
+	}
+	return str[0], point
 }

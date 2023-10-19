@@ -5,31 +5,29 @@ import "gorm.io/gorm"
 type MainBranch struct {
 	ID uint `gorm:"primarykey;autoIncrement"`
 	// Seq 唯一标识 和订单绑定
-	Seq string `gorm:"uniqueIndex"`
-
-	Opt uint
-	gorm.Model
-	Stage  uint
-	Branch []*ForkBranch
-	Done   bool
-	Params string
-	Result string
-	Retry  uint
+	Seq        string `gorm:"uniqueIndex"`
+	Opt        uint
+	gorm.Model `json:"-"`
+	Stage      uint
+	Branch     []*ForkBranch
+	Done       bool
+	Params     string
+	Result     string
+	Retry      uint
 	// 最大重试次数
 	MaxRetry uint
 }
 
 // 分支
 type ForkBranch struct {
-	ID uint `gorm:"primarykey;autoIncrement"`
-	gorm.Model
-
-	Index uint
+	ID         uint `gorm:"primarykey;autoIncrement"`
+	gorm.Model `json:"-"`
+	Index      uint
 	// 主分支id
-	MainBranchID uint
+	MainBranchID uint `json:"-"`
 	// 分支运行脚本
 	Script string
-	// 分支是否结束
+	// 分支运行 状态 0表示 正常 1表示意外结束
 	Status uint
 	// Fork 入参
 	Params string

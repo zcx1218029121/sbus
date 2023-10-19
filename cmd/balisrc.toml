@@ -1,6 +1,6 @@
 name = "sbus"
-description = "south bus"
-version = "0.0.1"
+description = "南向设备总线"
+version = "0.0.2"
 versioninfo = "res/versioninfo.json"
 icon = "res/avatar.ico"
 goflags = [

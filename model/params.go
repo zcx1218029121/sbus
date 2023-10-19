@@ -52,9 +52,9 @@ func NewModel(db *gorm.DB) ParamModel {
 	}
 }
 
-// DeleteParam implements ParamModel.
+// 硬删除 防止边端数据过多
 func (model *defaultParamModel) DeleteParam(key string) error {
-	return model.db.Where("key=?", key).Delete(&Param{}).Error
+	return model.db.Unscoped().Where("key=?", key).Delete(&Param{}).Error
 }
 
 // DeleteParamByID implements ParamModel.

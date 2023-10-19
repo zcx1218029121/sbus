@@ -42,7 +42,7 @@ type Device struct {
 	ctx trcb.DialerContext
 }
 
-// 645启动器 自动跳过不是启动符的报文 避免前导符
+// 645启动器 自动跳过不是启动符的报文 避免前导符错误
 func NewDeviceWithCtx(ctx trcb.DialerContext, Id string) *Device {
 	cli := tcp.NewClientWithProps(tcp.ClientOptions{})
 	cli.SetUpgrade(func(rawConn net.Conn, meta trcb.Meta) trcb.Conn {

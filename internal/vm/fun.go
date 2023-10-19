@@ -35,7 +35,6 @@ func (f *Fun) Do() (H, error) {
 	}
 	// 传递 params 给fun
 	l.SetGlobal("req", req)
-
 	l.PreloadModule("context", Loader)
 	defer l.Close()
 	var err error
@@ -72,13 +71,9 @@ func Loader(L *lua.LState) int {
 var exports = map[string]lua.LGFunction{
 	"getModel": getModel,
 	// lua 脚本直接写入
-
 	"write": write,
-	
 	// 堵塞检查值是否为预期值
 	"check": check,
-
-
 	// 堵塞检查是否不为预期值 不推荐 使用会打破脚本的原子性
 	"checkNo": checkNot,
 	//wait
@@ -127,7 +122,7 @@ func write(L *lua.LState) int {
 	pid := L.Get(2).String()
 	value := lua.LVAsNumber(L.Get(3))
 	if dm, ok := global.GVA_DMS.Get(mid); ok {
-		_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{trcb.Point{ID: pid, Value: float64(value)}}})
+		_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: pid, Value: float64(value)}}})
 		if err != nil {
 			L.Push(lua.LNumber(2))
 		}

@@ -29,7 +29,6 @@ func (g *Group) Add(p *modbusPoint) {
 	g.Mp = append(g.Mp, p)
 	g.size += p.quantitySize()
 }
-
 // 根据 slaveId  fun 进行分组
 func groupsByIdent(ps []trcb.Point) map[Ident][]*modbusPoint {
 	result := make(map[Ident][]*modbusPoint)
@@ -53,6 +52,7 @@ func groupsByIdent(ps []trcb.Point) map[Ident][]*modbusPoint {
 	}
 	return result
 }
+// 
 func groups(ps []trcb.Point) map[Ident][]*Group {
 	sps := groupsByIdent(ps)
 	result := make(map[Ident][]*Group)
@@ -83,10 +83,8 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 
 	// 这里已经确保有序了 所以在这里直接按顺序解析即可
 	for _, mp := range g.Mp {
-
 		if mp.Type == trcb.Hex {
 			content := make([]byte, mp.quantitySize()*2)
-			// 手动处理hex48
 			binary.Read(bf, binary.BigEndian, &content)
 			mp.StrValue = hex.EncodeToString(content)
 		} else if mp.Type == trcb.Str {

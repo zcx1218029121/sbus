@@ -126,13 +126,46 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		return nil, errors.New("no Supported Cmd")
 	}
 	resp := []trcb.Point{}
+	var waitGroup []trcb.Point
 	for _, p := range lf.Points {
-		err := d.WriteRequest(p)
-		if err != nil {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: err.Error()})
+		mp := newModbusPoint(p)
+		if mp == nil {
+			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "illegal address"})
 			continue
+		}
+		if mp.Rate == 0 {
+			mp.Rate = 1
+		}
+		//先发送单个设置的点位
+		if mp.wfun != 16 && mp.fun != 15 {
+			err := d.WriteRequest(mp)
+			if err != nil {
+				resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: err.Error()})
+				continue
+			} else {
+				resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "ok"})
+			}
 		} else {
-			resp = append(resp, trcb.Point{ID: p.ID, Name: p.Name, Rate: p.Rate, Address: p.Address, Symbol: p.Symbol, Type: p.Type, StrValue: "ok"})
+			waitGroup = append(waitGroup, p)
+		}
+
+	}
+	// 分组批量的点位
+	for _, v := range groups(waitGroup) {
+		for _, g := range v {
+			println("wr group")
+			err := d.writeRequestGroup(g)
+			if err != nil {
+				for _, mp := range g.Mp {
+					mp.Point.StrValue = err.Error()
+					resp = append(resp, mp.Point)
+				}
+			} else {
+				for _, mp := range g.Mp {
+					mp.Point.StrValue = "ok"
+					resp = append(resp, mp.Point)
+				}
+			}
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: resp}, nil
@@ -150,7 +183,6 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 				continue
 			}
 			result = append(result, g.ParsePointValue(bytes.NewBuffer(data))...)
-
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Read, Points: result, PayLoad: "ok"}, nil
@@ -164,28 +196,39 @@ func (d *Device) ReadRequest(group *Group) ([]byte, error) {
 		return d.ReadInputRegistersBytes(byte(group.salveId), uint16(group.start), uint16(group.size))
 	}
 }
-func (d *Device) WriteRequest(p trcb.Point) error {
-	mp := newModbusPoint(p)
-	if mp == nil {
-		return errors.New("point is error")
-	}
-	if mp.Rate == 0 {
-		mp.Rate = 1
-	}
+
+// 写入单个点
+func (d *Device) WriteRequest(mp *modbusPoint) error {
 	switch mp.Ident.fun {
 	case FuncCodeReadCoils:
-		return d.WriteSingleCoil(mp.Ident.slaveId, uint16(mp.offset), p.Value == 1)
+		return d.WriteSingleCoil(mp.Ident.slaveId, uint16(mp.offset), mp.Value == 1)
 	case FuncCodeReadHoldingRegisters:
 		if mp.quantitySize() == 1 {
+			// 这里依然支持 对 写入为 16的点位进行处理 是为覆盖默认行为
 			if mp.wfun == 16 {
 				return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), 1, writePoint(mp))
 			} else {
-				return d.WriteSingleRegister(mp.Ident.slaveId, uint16(mp.offset), uint16(p.Value/p.Rate))
+				return d.WriteSingleRegister(mp.Ident.slaveId, uint16(mp.offset), uint16(mp.Value/mp.Rate))
 			}
 		} else {
 			return d.WriteMultipleRegistersBytes(mp.Ident.slaveId, uint16(mp.offset), uint16(mp.quantitySize()), writePoint(mp))
 		}
-
 	}
 	return nil
+}
+func (d *Device) writeRequestGroup(group *Group) error {
+	// 先不考虑批量写入离散寄存器
+	// switch group.fun {
+	// case FuncCodeReadCoils:
+	// 	return d.WriteMultipleCoils(byte(group.salveId), uint16(group.start), mp.Value == 1)
+	// case FuncCodeReadHoldingRegisters:
+	bf := bytes.NewBuffer(make([]byte, 0))
+	for _, mp := range group.Mp {
+		_, err := bf.Write(writePoint(mp))
+		if err != nil {
+			return err
+		}
+	}
+	return d.WriteMultipleRegistersBytes(byte(group.salveId), uint16(group.start), uint16(group.size), bf.Bytes())
+
 }

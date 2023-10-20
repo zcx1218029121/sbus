@@ -4,7 +4,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
-	 lua "github.com/yuin/gopher-lua"
+
+	lua "github.com/yuin/gopher-lua"
 )
 
 var _ DeviceModel = (*deviceModel)(nil)
@@ -16,6 +17,7 @@ type DeviceModels interface {
 	Get(id string) (dm DeviceModel, ok bool)
 	All() []DeviceModel
 }
+
 func NewDeviceModels() DeviceModels {
 	return &deviceModels{}
 }
@@ -34,7 +36,7 @@ func (d *deviceModels) All() []DeviceModel {
 	return result
 }
 
-// Add implements DeviceModels. 
+// Add implements DeviceModels.
 func (d *deviceModels) Add(dm DeviceModel) {
 	d.Store(dm.ServiceID(), dm)
 }
@@ -179,11 +181,12 @@ func (d *deviceModel) Write(wf *LogicFrame) (*LogicFrame, error) {
 				wf.Points[i].Type = md.Type
 				wf.Points[i].Max = md.Max
 				wf.Points[i].Min = md.Min
-
 			}
-			reqPoint = append(reqPoint, wf.Points...)
-		} else {
-			reqPoint = append(reqPoint, wf.Points...)
+		}
+	}
+	for _, p := range wf.Points {
+		if p.Address != "" {
+			reqPoint = append(reqPoint, p)
 		}
 	}
 	req.Cmd = wf.Cmd
@@ -233,7 +236,7 @@ func (d *deviceModel) ReadLoop() error {
 					}
 					floatvar, err := strconv.ParseFloat(l.Get(-1).String(), 64)
 					if err != nil {
-						p.StrValue = err.Error()
+						p.StrValue = err.Error() 
 						resp.Points = append(resp.Points, p)
 					} else {
 						p.Value = floatvar

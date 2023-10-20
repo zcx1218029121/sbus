@@ -1,0 +1,19 @@
+[local]
+"Port" = ":9999"
+# 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
+#   "accouts"={"web"="gaeaweb","cac"="gaeacac"}
+## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
+"log" = "debug"
+# 默认日志为 ./data/gateway.log
+"logFile" = ""
+[Mqtt]
+
+[Devices]
+"1" = { "p" = "modbus", "rtu" = { "name" = "com3", "Baud" = 9600, "Parity" = "N" } }
+[Model]
+"0" = { "device" = "1", "name" = "电池仓偶串口", "meta" = { "address" = "3", "model" = "gs330", "name" = "电池3,电池4,电池4,电池4,电池4,电池8,电池9,电池10" }, "points" = [
+    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400001!B!16", ID = "1", Name = "status", Rate = 1, Act = 1, des = "系统状态", Symbol = "int" },
+    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400002!B!16", ID = "2", Name = "electricCurrent", Rate = 1, Act = 1, des = "电流", Symbol = "mA" },
+    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400003!B!16", ID = "3", Name = "SOC", Rate = 1, des = "SOC", Act = 1, Symbol = "SOC" },
+    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400004!B!16", ID = "4", Name = "voltage", Rate = 1, des = "电池包电压", Act = 1, Symbol = "mV" },
+] }

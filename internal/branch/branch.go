@@ -41,7 +41,6 @@ func NewBranchMannager(db *gorm.DB) *BranchMannager {
 	token.Wait()
 	return &BranchMannager{
 		db: db,
-		//每 42 小时删除一次完成的记录
 		ticker: time.NewTicker(48 * time.Hour),
 	}
 }

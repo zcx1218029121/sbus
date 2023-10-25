@@ -40,7 +40,7 @@ func NewBranchMannager(db *gorm.DB) *BranchMannager {
 	})
 	token.Wait()
 	return &BranchMannager{
-		db: db,
+		db:     db,
 		ticker: time.NewTicker(48 * time.Hour),
 	}
 }
@@ -52,30 +52,46 @@ func (m *BranchMannager) Start() {
 		time.Sleep(500 * time.Millisecond)
 		select {
 		case req := <-global.GVA_BCH:
-			if req.Opt == 0 {
-				err := m.Creat(req)
-				if err != nil {
-					log.Errorf(err.Error())
+			func() {
+				defer func() {
+					if err := recover(); err != nil {
+						req.Done = true
+						Notice(req)
+					}
+				}()
+
+				if req.Opt == 0 {
+					err := m.Creat(req)
+					if err != nil {
+						log.Errorf(err.Error())
+						req.Done = true
+						Notice(req)
+					}
+				}
+				// 强制结束挂起的任务
+				if req.Opt == 1 {
+					_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
 					req.Done = true
 					Notice(req)
 				}
-			}
-			// 强制结束挂起的任务
-			if req.Opt == 1 {
-				_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
-				req.Done = true
-				Notice(req)
-			}
+			}()
 		case <-m.ticker.C:
-			// 硬删除全部完成的记录
-			var outRoom []*model.MainBranch
-			m.db.Where("done=?", true).Preload("Branch").First(&outRoom)
-			for _, v := range outRoom {
-				for _, fork := range v.Branch {
-					m.db.Unscoped().Delete(fork)
+			func() {
+				defer func() {
+					if err := recover(); err != nil {
+						log.Error(err)
+					}
+				}()
+				var outRoom []*model.MainBranch
+				m.db.Where("done=?", true).Preload("Branch").First(&outRoom)
+				for _, v := range outRoom {
+					for _, fork := range v.Branch {
+						m.db.Unscoped().Delete(fork)
+					}
+					m.db.Unscoped().Delete(v)
 				}
-				m.db.Unscoped().Delete(v)
-			}
+
+			}()
 
 		default:
 			m.ExecBranchs()

@@ -265,8 +265,8 @@ func (p Protocol) GetLen() byte {
 	}
 	return HeadLen + 4 + p.Data.GetLen()
 }
-
 func Bcd2Number(bcd []byte) string {
+
 	var number string
 	for _, i := range bcd {
 		number += fmt.Sprintf("%02X", i)

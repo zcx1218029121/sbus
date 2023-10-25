@@ -153,7 +153,6 @@ func (d *Device) Push(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	// 分组批量的点位
 	for _, v := range groups(waitGroup) {
 		for _, g := range v {
-			println("wr group")
 			err := d.writeRequestGroup(g)
 			if err != nil {
 				for _, mp := range g.Mp {

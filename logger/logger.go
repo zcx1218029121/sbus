@@ -58,7 +58,6 @@ func InitDailyRolling(fileDir, fileName string, opts ...Option) error {
 	for _, opt := range opts {
 		opt(options)
 	}
-
 	writer, err := rotatelogs.New(
 		logfile+".%Y%m%d",
 		// WithLinkName为最新的日志建立软连接，以方便随着找到当前日志文件

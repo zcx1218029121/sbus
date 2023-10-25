@@ -8,6 +8,7 @@ import (
 	"trcb/internal/branch"
 	"trcb/logger"
 	"trcb/model"
+
 	// 引入解析modbus解析驱动
 	_ "trcb/mb"
 	// 引入解析645解析驱动
@@ -27,6 +28,7 @@ var (
 )
 
 func main() {
+
 	// 参数持久化 db
 	db, err := gorm.Open(sqlite.Open("persistence.db"), &gorm.Config{})
 	if err != nil {
@@ -37,6 +39,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+
 	global.GVA_BCH = make(chan *model.MainBranch, 5)
 
 	// banner
@@ -50,8 +53,9 @@ func main() {
 
 	// 初始化日志
 	_ = logger.Init(logger.Settings{
-		Level:    global.GVA_CONFIG.Local.Log,
-		Filename: logPath,
+		Level:       global.GVA_CONFIG.Local.Log,
+		Filename:    logPath,
+		RollingDays: 10,
 	})
 	// 初始化全局状态存储
 	global.GVA_STORE = trcb.NewStatsStorage()

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -56,14 +57,9 @@ func (d *Device) ID() string {
 	return d.id
 }
 
-// Push implements trcb.Device.
+// 采用更加激进的锁
 func (d *Device) Push(f *trcb.LogicFrame) (*trcb.LogicFrame, error) {
-	// 串口 睡眠时间
-	// 不抱着锁睡
-	time.Sleep(time.Duration(d.ctx.Delay) * time.Millisecond)
-	d.Lock()
-	defer d.Unlock()
-	_ = d.Connect(d.ctx)
+
 	switch f.Cmd {
 	case trcb.Write:
 		return d.doWrite(f)
@@ -77,6 +73,7 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		deviceId, pointId := getDeviceMs(&p645)
 		fe := lf.Meta["fe"]
 		p := ReadRequest(NewAddress(deviceId, LittleEndian), int32(pointId))
+
 		bf := bytes.NewBuffer(make([]byte, 0))
 		if fe != "" {
 			pre, err := hex.DecodeString(lf.Meta["fe"])
@@ -88,12 +85,16 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-		val, err := d.sendAndRead645(bf.Bytes())
+
+		val, err := d.sendAndRead645(bf.Bytes(), hex.EncodeToString(Int2bytes(int32(pointId))))
 		if p645.Rate == 0 {
 			p645.Rate = 1
 		}
 		if err == nil {
 			result = append(result, trcb.Point{ID: p645.ID, Name: p645.Name, Address: p645.Address, Rate: p645.Rate, Value: val * p645.Rate, Symbol: p645.Symbol, Max: p645.Max, Min: p645.Min, Step: p645.Step})
+		}
+		if err != nil {
+			log.Errorf(err.Error())
 		}
 	}
 	return &trcb.LogicFrame{Cmd: trcb.Read, PayLoad: lf.PayLoad, Points: result}, nil
@@ -127,13 +128,13 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		default:
 			p = WriteRequest(NewAddress(deviceId, LittleEndian), int32(pointId), []byte{byte(p645.Value)}, uint32(pwd), uint32(qt))
 		}
-		
+
 		bf := bytes.NewBuffer(make([]byte, 0))
 		bf.Write(pre)
 		if err := p.Encode(bf); err != nil {
 			return nil, err
 		}
-		_, err = d.sendAndRead645(bf.Bytes())
+		_, err = d.sendAndRead645(bf.Bytes(), "")
 		if p645.Rate == 0 {
 			p645.Rate = 1
 		}
@@ -146,8 +147,11 @@ func (d *Device) doWrite(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	return &trcb.LogicFrame{Cmd: trcb.Write, PayLoad: lf.PayLoad, Points: result}, nil
 }
 
-// 发送并读取报文
-func (d *Device) sendAndRead645(data []byte) (float64, error) {
+func (d *Device) sendAndRead645(data []byte, expDataType string) (float64, error) {
+	d.Lock()
+	defer d.Unlock()
+	_ = d.Connect(d.ctx)
+	d.GetConn().Flush()
 	log.Debugf("645 send [%x]", data)
 	err := d.Send(data)
 	if err != nil {
@@ -172,6 +176,7 @@ func (d *Device) sendAndRead645(data []byte) (float64, error) {
 	if cs != content[len(content)-2] {
 		return 0, errors.New("cs errors")
 	}
+
 	log.Debugf("645 read [%x]", content)
 	p, err := Decode(bytes.NewBuffer(content))
 	if err != nil {
@@ -179,6 +184,14 @@ func (d *Device) sendAndRead645(data []byte) (float64, error) {
 		return 0, err
 	}
 	if read, ok := p.Data.(*ReadData); ok {
+		if expDataType != "" {
+			for i, j := 0, len(read.dataType)-1; i < j; i, j = i+1, j-1 {
+				read.dataType[j], read.dataType[i] = read.dataType[i], read.dataType[j]
+			}
+			if hex.EncodeToString(read.dataType) != expDataType {
+				return 0, errors.New(fmt.Sprintf("exp %s but got %s", expDataType, read.GetDataTypeStr()))
+			}
+		}
 		str := read.GetValue()
 		val, err := strconv.ParseInt(str, 10, 64)
 		if err != nil {
@@ -186,15 +199,15 @@ func (d *Device) sendAndRead645(data []byte) (float64, error) {
 			return 0, err
 		}
 		return float64(val), nil
+	} else {
+		return 0, errors.New("no exp value")
 	}
-	return 0, nil
 }
 
 // get meta from address
 func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
 	str := strings.Split(p.Address, "!")
 	if len(str) < 2 {
-
 		return "", 0
 	}
 	point, err := strconv.ParseInt(str[1], 16, 64)

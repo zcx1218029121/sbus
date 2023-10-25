@@ -14,7 +14,7 @@ const (
 	// 避免反应慢导致的bug
 	DefaultReadWait  = time.Second * 10
 	DefaultWriteWait = time.Second * 10
-	DefaultLoginWait = time.Second * 10
+	DefaultLoginWait = time.Second * 3
 	DefaultHeartbeat = time.Second * 55
 	// 毫秒
 	DefaultDelay = 100

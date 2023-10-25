@@ -24,9 +24,12 @@ func Mqtt(config conf.Mqtt) (mqtt.Client, error) {
 	clinetOptions.OnConnectionLost = func(c mqtt.Client, err error) {
 		log.Error("连接失败", err.Error())
 	}
+	clinetOptions.OnConnect = func(c mqtt.Client) {
+		log.Error("连接成功 ")
+	}
 	client := mqtt.NewClient(clinetOptions)
+	
 	if token := client.Connect(); token.Wait() && token.Error() != nil {
-		log.Debugf("打开mqtt连接失败 %s", token.Error())
 		return nil, token.Error()
 	}
 	return client, nil

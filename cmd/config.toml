@@ -7,13 +7,139 @@
 # 默认日志为 ./data/gateway.log
 "logFile" = ""
 [Mqtt]
+"Broker" = "tcp://127.0.0.1:1883"
+"Client"="your_client_id"
+"SendTopic"="zcx/ack"
+"ReceiveTopic"="zcx/cmd"
+"ReportTopic"="zcx/report"
+"Interval"=60
+# [Devices]
+# "1" = { "p" = "modbus", "rtu" = { "name" = "/dev/ttyS7", "Baud" = 9600, "Parity" = "N" } }
+# "2" = { "p" = "modbus", "rtu" = { "name" = "/dev/ttyS8", "Baud" = 9600, "Parity" = "N" } }
+# [Model]
+# "b1" = { "device" = "1", "name" = "batteries", "meta" = { "address" = "3", "model" = "gs330", "name" = "电池3,电池4,电池4,电池4,电池4,电池8,电池9,电池10" }, "points" = [
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400150!B!16", ID = "4#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400151!B!16", ID = "4#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400152!B!16", ID = "4#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400156!B!16", ID = "4#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400401!B!16", ID = "4#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400402!B!16", ID = "4#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400403!B!16", ID = "4#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400404!B!16", ID = "4#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400405!B!16", ID = "4#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400406!B!16", ID = "4#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400407!B!16", ID = "4#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400408!B!16", ID = "4#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400409!B!16", ID = "4#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
 
-[Devices]
-"1" = { "p" = "modbus", "rtu" = { "name" = "com3", "Baud" = 9600, "Parity" = "N" } }
-[Model]
-"0" = { "device" = "1", "name" = "电池仓偶串口", "meta" = { "address" = "3", "model" = "gs330", "name" = "电池3,电池4,电池4,电池4,电池4,电池8,电池9,电池10" }, "points" = [
-    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400001!B!16", ID = "1", Name = "status", Rate = 1, Act = 1, des = "系统状态", Symbol = "int" },
-    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400002!B!16", ID = "2", Name = "electricCurrent", Rate = 1, Act = 1, des = "电流", Symbol = "mA" },
-    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400003!B!16", ID = "3", Name = "SOC", Rate = 1, des = "SOC", Act = 1, Symbol = "SOC" },
-    { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400004!B!16", ID = "4", Name = "voltage", Rate = 1, des = "电池包电压", Act = 1, Symbol = "mV" },
-] }
+
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400150!B!16", ID = "6#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400151!B!16", ID = "6#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400152!B!16", ID = "6#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400156!B!16", ID = "6#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400401!B!16", ID = "6#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400402!B!16", ID = "6#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400403!B!16", ID = "6#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400404!B!16", ID = "6#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400405!B!16", ID = "6#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400406!B!16", ID = "6#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400407!B!16", ID = "6#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400408!B!16", ID = "6#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400409!B!16", ID = "6#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400150!B!16", ID = "8#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400151!B!16", ID = "8#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400152!B!16", ID = "8#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400156!B!16", ID = "8#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400401!B!16", ID = "8#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400402!B!16", ID = "8#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400403!B!16", ID = "8#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400404!B!16", ID = "8#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400405!B!16", ID = "8#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400406!B!16", ID = "8#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400407!B!16", ID = "8#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400408!B!16", ID = "8#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "8", "g" = "单仓数据8" }, Address = "8!400409!B!16", ID = "8#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400150!B!16", ID = "10#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400151!B!16", ID = "10#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400152!B!16", ID = "10#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400156!B!16", ID = "106#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400401!B!16", ID = "10#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400402!B!16", ID = "10#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400403!B!16", ID = "10#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400404!B!16", ID = "10#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400405!B!16", ID = "10#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400406!B!16", ID = "10#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400407!B!16", ID = "10#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400408!B!16", ID = "10#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "10", "g" = "单仓数据10" }, Address = "10!400409!B!16", ID = "10#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+# ] }
+
+# "9" = { "device" = "2", "name" = "主控板数据", "meta" = { "address" = "51", "model" = "gs330", "name" = "主控板数据" }, "points" = [
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400501!B!16", ID = "11#status", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" },
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400502!B!16", ID = "11#tiltSensing", Name = "tiltSensing", Rate = 1, des = "倾斜传感", Symbol = "int" },
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400503!B!16", ID = "11#WaterInvasionSensing", Name = "WaterInvasionSensing", Rate = 1, des = "水侵传感", Symbol = "int" },
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400504!B!16", ID = "11#temperature", Name = "temperature", Rate = 1, des = "温度", Symbol = "int" },
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400505!B!16", ID = "11#RiskControl", Name = "RiskControl", Rate = 1, des = "风控温度阈值", Symbol = "int" },
+#     { "meta" = { "device" = "11", "g" = "主控板数据" }, Address = "51!400506!B!16", ID = "11#InverterSwitch", Name = "InverterSwitch", Rate = 1, Act = 2, des = "逆变开关", Symbol = "int" },
+
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400150!B!16", ID = "3#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400151!B!16", ID = "3#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400152!B!16", ID = "3#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400156!B!16", ID = "3#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400401!B!16", ID = "3#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400402!B!16", ID = "3#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400403!B!16", ID = "3#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400404!B!16", ID = "3#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400405!B!16", ID = "3#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400406!B!16", ID = "3#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400407!B!16", ID = "3#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400408!B!16", ID = "3#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "3", "g" = "单仓数据3" }, Address = "3!400409!B!16", ID = "3#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400150!B!16", ID = "5#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400151!B!16", ID = "5#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400152!B!16", ID = "5#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400156!B!16", ID = "5#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400401!B!16", ID = "5#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400402!B!16", ID = "5#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400403!B!16", ID = "5#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400404!B!16", ID = "5#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400405!B!16", ID = "5#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400406!B!16", ID = "5#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400407!B!16", ID = "5#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400408!B!16", ID = "5#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "5", "g" = "单仓数据5" }, Address = "5!400409!B!16", ID = "5#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400150!B!16", ID = "7#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400151!B!16", ID = "7#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400152!B!16", ID = "7#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400156!B!16", ID = "7#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400401!B!16", ID = "7#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400402!B!16", ID = "7#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400403!B!16", ID = "7#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400404!B!16", ID = "7#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400405!B!16", ID = "7#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400406!B!16", ID = "7#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400407!B!16", ID = "7#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400408!B!16", ID = "7#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "7", "g" = "单仓数据7" }, Address = "7!400409!B!16", ID = "7#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400150!B!16", ID = "9#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400151!B!16", ID = "9#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400152!B!16", ID = "9#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400156!B!16", ID = "9#voltage", Name = "voltage", Rate = 1, des = "电池包电压", Symbol = "mV" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400401!B!16", ID = "9#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400402!B!16", ID = "9#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(0在位 1离线)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400403!B!16", ID = "9#temperature", Name = "temperature", Rate = 1, des = "温度(预留)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400404!B!16", ID = "9#smokeStart", Name = "smokeStart", Rate = 1, des = "烟感状态(0正常 1报警)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400405!B!16", ID = "9#cabinLight", Name = "cabinLight", Rate = 1, des = "仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400406!B!16", ID = "9#chargingStart", Name = "chargingStart", Rate = 1, Act = 2, des = "锂电池充电开关(0停止充电 1启动充电)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400407!B!16", ID = "9#SeriesConnection", Name = "SeriesConnection", Rate = 1, Act = 2, des = "锂电池串联开关(0断开组串逆变 1启动组串逆变)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400408!B!16", ID = "9#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
+#     { "meta" = { "device" = "9", "g" = "单仓数据9" }, Address = "9!400409!B!16", ID = "9#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
+
+# ] }

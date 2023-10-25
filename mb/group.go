@@ -95,7 +95,7 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 		} else if mp.Type == trcb.Arry {
 			var builder strings.Builder
 			for i := 0; i < mp.quantitySize(); i++ {
-				builder.WriteString(fmt.Sprintf("%X", uint16(Read[uint16](bf, mp.order))))
+				builder.WriteString(fmt.Sprintf("%04X", uint16(Read[uint16](bf, mp.order))))
 			}
 			mp.StrValue = builder.String()
 

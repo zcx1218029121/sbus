@@ -54,6 +54,7 @@ func (d ReadData) GetDataType() []byte {
 	return d.dataType
 }
 func (d ReadData) GetDataTypeStr() string {
+	
 	return hex.EncodeToString(d.dataType)
 }
 func (d WriteData) Encode(buffer *bytes.Buffer) error {

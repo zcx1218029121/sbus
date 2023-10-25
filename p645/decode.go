@@ -128,23 +128,6 @@ func DecodeRead(buffer *bytes.Buffer, size int) InformationElement {
 	dataValue := make([]byte, size-4)
 	read(&dataValue)
 	read(&dataType)
-	//瞬时功率及当前需量最高位表示方向，0正，1负，三相三线B相为0。取值范围：0.0000～79.9999。
-	//表内温度 最高位0表示零上，1表示零下。取值范围：0.0～799.9
-	//电流最高位表示方向，0正,1负,取值范围：0.000～799.999。功率因数最高位表示方向，0正，1负，取值范围
-	//判断最高位是否为0
-	if dataType[3] == 0x02 && dataType[2] >= 0x3 && dataType[2] <= 0x6 {
-		if IsStateUin8(dataValue[0], 7) {
-			data.Negative = true
-			dataValue[0] = dataValue[0] << 1 >> 1
-		}
-	}
-	if dataType[3] == 02 && dataType[2] == 0x80 && dataType[0] >= 0x4 && dataType[0] <= 0x7 {
-		if IsStateUin8(dataValue[0], 7) {
-			data.Negative = true
-			dataValue[0] = dataValue[0] << 1 >> 1
-		}
-	}
-
 	data.bcdValue = Bcd2Number(dataValue)
 	data.dataType = dataType
 	return data

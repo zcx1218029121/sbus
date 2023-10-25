@@ -47,6 +47,7 @@ func Init(settings Settings) error {
 		// WithMaxAge设置文件清理前的最长保存时间，
 		// WithRotationCount设置文件清理前最多保存的个数。
 		//rotatelogs.WithMaxAge(time.Hour*24),
+		rotatelogs.WithMaxAge(7*24*time.Hour),
 		rotatelogs.WithRotationCount(settings.RollingDays),
 	)
 	if err != nil {

@@ -26,7 +26,6 @@ func Init(settings Settings) error {
 	} else {
 		std.Error("Invalid log level")
 	}
-
 	if settings.Filename == "" {
 		return nil
 	}
@@ -39,15 +38,12 @@ func Init(settings Settings) error {
 		settings.Filename+".%Y%m%d",
 		// WithLinkName为最新的日志建立软连接，以方便随着找到当前日志文件
 		rotatelogs.WithLinkName(settings.Filename),
-
 		// WithRotationTime设置日志分割的时间
 		rotatelogs.WithRotationTime(time.Hour*24),
-
 		// WithMaxAge和WithRotationCount二者只能设置一个，
 		// WithMaxAge设置文件清理前的最长保存时间，
 		// WithRotationCount设置文件清理前最多保存的个数。
 		//rotatelogs.WithMaxAge(time.Hour*24),
-		rotatelogs.WithMaxAge(7*24*time.Hour),
 		rotatelogs.WithRotationCount(settings.RollingDays),
 	)
 	if err != nil {

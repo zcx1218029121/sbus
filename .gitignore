@@ -56,3 +56,4 @@ $RECYCLE.BIN/
 /build
 *.gz
 *.zip
+*.db

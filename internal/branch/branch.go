@@ -32,6 +32,7 @@ func NewBranchMannager(db *gorm.DB) *BranchMannager {
 	db.AutoMigrate(&model.ForkBranch{})
 	token := global.GVA_CLI.Subscribe(global.GVA_CONFIG.Mqtt.ReceiveTopic, 1, func(c mqtt.Client, m mqtt.Message) {
 		mb := &model.MainBranch{}
+		println(string(m.Payload()))
 		err := json.Unmarshal(m.Payload(), &mb)
 		if err != nil {
 			log.Error(err)

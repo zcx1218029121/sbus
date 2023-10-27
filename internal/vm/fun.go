@@ -29,14 +29,14 @@ type H map[string]any
 func (f *Fun) Do() (H, error) {
 	l := lua.NewState()
 	req := l.NewTable()
-
+	defer l.Close()
 	for key, value := range f.Params {
 		req.RawSet(lua.LString(key), lua.LString(value))
 	}
 	// 传递 params 给fun
 	l.SetGlobal("req", req)
 	l.PreloadModule("context", Loader)
-	defer l.Close()
+
 	var err error
 	if f.Payload != "" {
 		err = l.DoString(f.Payload)

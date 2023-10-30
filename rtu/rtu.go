@@ -20,6 +20,7 @@ func DialTimeout(c *serial.Config, time time.Duration) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	
 	return &Conn{Port: conn}, nil
 }
 

@@ -133,9 +133,9 @@ func (c *Client) Connect(ctx trcb.DialerContext) error {
 
 	}
 	// 实验性功能 重连后读取全部数据直到超时
-	_ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
-	rubbish, _ := io.ReadAll(c.conn)
-	log.Debugf("读取缓冲数据直到eof %x", rubbish)
+	// _ = c.conn.SetReadDeadline(time.Now().Add(c.options.ReadWait))
+	// rubbish, _ := io.ReadAll(c.conn)
+	// log.Debugf("读取缓冲数据直到eof %x", rubbish)
 	return nil
 }
 func (c *Client) heartbealoop() error {
@@ -224,6 +224,10 @@ func (d *defaultDialer) DialAndHandshake(ctx trcb.DialerContext) (net.Conn, erro
 	if err != nil {
 		return nil, err
 	}
+	rawConn.SetDeadline(time.Now().Add(time.Second * 5))
+	rubbish, _ := io.ReadAll(rawConn)
+	log.Debugf("清除代理缓冲区 %x", rubbish)
+
 	return rawConn, err
 }
 

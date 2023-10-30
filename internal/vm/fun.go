@@ -169,6 +169,7 @@ func check(L *lua.LState) int {
 		}
 	}
 }
+// Not recommended 
 func checkNot(L *lua.LState) int {
 	mid := L.Get(1).String()
 	pid := L.Get(2).String()

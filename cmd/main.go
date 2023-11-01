@@ -39,9 +39,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-
 	global.GVA_BCH = make(chan *model.MainBranch, 5)
-
 	// banner
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件
@@ -50,7 +48,6 @@ func main() {
 	if global.GVA_CONFIG.Local.LogFile != "" {
 		logPath = global.GVA_CONFIG.Local.LogFile
 	}
-
 	// 初始化日志
 	_ = logger.Init(logger.Settings{
 		Level:       global.GVA_CONFIG.Local.Log,

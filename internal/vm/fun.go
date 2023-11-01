@@ -82,6 +82,17 @@ var exports = map[string]lua.LGFunction{
 	"set":  set,
 	"get":  get,
 	"del":  del,
+	// 不推荐使用 可能导致脚本的复杂度过高
+	"publish": publish,
+}
+
+func publish(L *lua.LState) int {
+	topic := L.Get(1).String()
+	qos := lua.LVAsNumber(L.Get(2))
+	re := lua.LVAsBool(L.Get(3))
+	content := L.Get(4)
+	global.GVA_CLI.Publish(topic, byte(qos), re, content)
+	return 0
 }
 
 // 1 模型id
@@ -117,15 +128,26 @@ func getModel(L *lua.LState) int {
 // 1 模型id
 // 2 点位id
 // 3 写入值
+// 提高写入的级别
 func write(L *lua.LState) int {
 	mid := L.Get(1).String()
 	pid := L.Get(2).String()
 	value := lua.LVAsNumber(L.Get(3))
 	if dm, ok := global.GVA_DMS.Get(mid); ok {
-		_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: pid, Value: float64(value)}}})
+		resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: pid, Value: float64(value)}}})
 		if err != nil {
 			L.Push(lua.LNumber(2))
 		}
+		if len(resp.Points) == 0 {
+			L.Push(lua.LNumber(2))
+		}
+		// 校验返回的值是否全部为成功 否则返回失败
+		for _, p := range resp.Points {
+			if p.StrValue != "ok" {
+				L.Push(lua.LNumber(2))
+			}
+		}
+
 	} else {
 		L.Push(lua.LNumber(1))
 	}
@@ -169,7 +191,8 @@ func check(L *lua.LState) int {
 		}
 	}
 }
-// Not recommended 
+
+// Not recommended
 func checkNot(L *lua.LState) int {
 	mid := L.Get(1).String()
 	pid := L.Get(2).String()

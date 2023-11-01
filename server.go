@@ -231,7 +231,10 @@ const (
 	Hex
 	// 特殊处理 string 长度请在 meta 中配置
 	Str
+	// 16 hex Arry
 	Arry
+	// json Arry 
+	JsonArry
 )
 
 //Agent 发送方 也就是从那个通道来的

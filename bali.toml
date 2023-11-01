@@ -19,6 +19,11 @@ destination = "lua"
 newname = "resp.lua"
 norename = true
 [[files]]
+path = "socket.lua"
+destination = "lua"
+newname = "socket.lua"
+norename = true
+[[files]]
 path = "config.toml"
 newname = "config.toml"
 norename = true

@@ -35,15 +35,15 @@ func (sf *ASCIIClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []by
 	sf.Lock()
 	defer sf.Unlock()
 	_ = sf.Connect(sf.ctx)
-	// if err != nil {
-	// 	log.Errorf(err.Error())
-	// 	sf.Close()
-	// 	return
-	// }
+	conn := sf.GetConn()
+	if conn == nil {
+		return nil, ErrNoConn
+	}
+
 	// Send the request
 	log.Debugf("sending [% x]", aduRequest)
 
-	_, err = sf.GetConn().Write(aduRequest)
+	_, err = conn.Write(aduRequest)
 	if err != nil {
 		log.Errorf(err.Error())
 		sf.Close()
@@ -56,8 +56,8 @@ func (sf *ASCIIClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []by
 	length := 0
 	for {
 
-		sf.GetConn().SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
-		if n, err = sf.GetConn().Read(data[length:]); err != nil {
+		conn.SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
+		if n, err = conn.Read(data[length:]); err != nil {
 			return
 		}
 		length += n

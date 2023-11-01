@@ -236,7 +236,7 @@ func (d *deviceModel) ReadLoop() error {
 					}
 					floatvar, err := strconv.ParseFloat(l.Get(-1).String(), 64)
 					if err != nil {
-						p.StrValue = err.Error() 
+						p.StrValue = err.Error()
 						resp.Points = append(resp.Points, p)
 					} else {
 						p.Value = floatvar

@@ -46,9 +46,14 @@ func (ds *devicesImpl) Add(d Device) {
 	ds.Store(d.ID(), d)
 }
 
-// All implements Devices.
+// 获取全部的device
 func (ds *devicesImpl) All() []Device {
-	panic("unimplemented")
+	arr := make([]Device, 0)
+	ds.Map.Range(func(key, val interface{}) bool {
+		arr = append(arr, val.(Device))
+		return true
+	})
+	return arr
 }
 
 // Get implements Devices.
@@ -60,7 +65,10 @@ func (ds *devicesImpl) Get(id string) (d Device, ok bool) {
 	}
 }
 
-// Remove implements Devices.
+// 移除device 并关闭
 func (ds *devicesImpl) Remove(id string) {
-	panic("unimplemented")
+	if d, ok := ds.Get(id); ok {
+		d.Close()
+		ds.Delete(id)
+	}
 }

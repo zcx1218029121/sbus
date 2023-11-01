@@ -34,13 +34,19 @@ func (sf *TCPClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte
 	sf.Lock()
 	defer sf.Unlock()
 	_ = sf.Connect(sf.ctx)
+
 	log.Debugf("sending [% x]", aduRequest)
 	var timeout time.Time
-	if err = sf.GetConn().SetDeadline(timeout); err != nil {
+	conn := sf.GetConn()
+	if conn == nil {
+		return nil, ErrNoConn
+	}
+
+	if err = conn.SetDeadline(timeout); err != nil {
 		return nil, err
 	}
 
-	if _, err = sf.GetConn().Write(aduRequest); err != nil {
+	if _, err = conn.Write(aduRequest); err != nil {
 		return
 	}
 
@@ -53,11 +59,11 @@ func (sf *TCPClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte
 	} else {
 		timeout = time.Now().Add(trcb.DefaultReadWait)
 	}
-	if err = sf.GetConn().SetDeadline(timeout); err != nil {
+	if err = conn.SetDeadline(timeout); err != nil {
 		return nil, err
 	}
 
-	if cnt, err = io.ReadFull(sf.GetConn(), data[:tcpHeaderMbapSize]); err != nil {
+	if cnt, err = io.ReadFull(conn, data[:tcpHeaderMbapSize]); err != nil {
 		if e, ok := err.(net.Error); (ok && !e.Temporary() && !e.Timeout()) ||
 			(err != io.EOF && err == io.ErrClosedPipe) ||
 			strings.Contains(err.Error(), "use of closed network connection") ||
@@ -71,11 +77,11 @@ func (sf *TCPClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte
 	length := int(binary.BigEndian.Uint16(data[4:]))
 	switch {
 	case length <= 0:
-		_ = sf.GetConn().Flush()
+		_ = conn.Flush()
 		err = fmt.Errorf("modbus: length in response header '%v' must not be zero", length)
 		return
 	case length > (tcpAduMaxSize - (tcpHeaderMbapSize - 1)):
-		_ = sf.GetConn().Flush()
+		_ = conn.Flush()
 		err = fmt.Errorf("modbus: length in response header '%v' must not greater than '%v'",
 			length, tcpAduMaxSize-tcpHeaderMbapSize+1)
 		return
@@ -84,13 +90,13 @@ func (sf *TCPClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte
 	if sf.ctx.Timeout > 0 {
 		timeout = time.Now().Add(sf.ctx.Timeout)
 	}
-	if err = sf.GetConn().SetDeadline(timeout); err != nil {
+	if err = conn.SetDeadline(timeout); err != nil {
 		return nil, err
 	}
 
 	// Skip unit id
 	length += tcpHeaderMbapSize - 1
-	if _, err = io.ReadFull(sf.GetConn(), data[tcpHeaderMbapSize:length]); err != nil {
+	if _, err = io.ReadFull(conn, data[tcpHeaderMbapSize:length]); err != nil {
 		return
 	}
 	aduResponse = data[:length]

@@ -2,6 +2,7 @@ package mb
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -13,6 +14,8 @@ const (
 	rtuExceptionSize = 5
 )
 
+// 只有在拨号失败后才会有这个错误
+var ErrNoConn = errors.New("NoConn err")
 var rtuPool = newPool(rtuAduMaxSize)
 var _ ClientProvider = (*RTUClientProvider)(nil)
 
@@ -73,7 +76,11 @@ func (d *RTUClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte,
 	d.Lock()
 	defer d.Unlock()
 	_ = d.Connect(d.ctx)
-	err = d.GetConn().SetWriteDeadline(time.Now().Add(trcb.DefaultReadWait))
+	conn := d.GetConn()
+	if conn == nil {
+		return nil, ErrNoConn
+	}
+	err = conn.SetWriteDeadline(time.Now().Add(trcb.DefaultReadWait))
 	if err != nil {
 		return nil, err
 	}
@@ -94,8 +101,8 @@ func (d *RTUClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte,
 	// We first read the minimum length and then read either the full package
 	// or the error package, depending on the error status (byte 2 of the response)
 
-	d.GetConn().SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
-	n, err = io.ReadAtLeast(d.GetConn(), data[:], rtuAduMinSize)
+	conn.SetReadDeadline(time.Now().Add(trcb.DefaultReadWait))
+	n, err = io.ReadAtLeast(conn, data[:], rtuAduMinSize)
 	if err != nil {
 		return
 	}
@@ -107,7 +114,7 @@ func (d *RTUClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte,
 		if n < bytesToRead {
 			if bytesToRead > rtuAduMinSize && bytesToRead <= rtuAduMaxSize {
 				if bytesToRead > n {
-					n1, err = io.ReadFull(d.GetConn(), data[n:bytesToRead])
+					n1, err = io.ReadFull(conn, data[n:bytesToRead])
 					n += n1
 				}
 			}
@@ -115,7 +122,7 @@ func (d *RTUClientProvider) SendRawFrame(aduRequest []byte) (aduResponse []byte,
 	case data[1] == functionFail:
 		// for error we need to read 5 bytes
 		if n < rtuExceptionSize {
-			n1, err = io.ReadFull(d.GetConn(), data[n:rtuExceptionSize])
+			n1, err = io.ReadFull(conn, data[n:rtuExceptionSize])
 		}
 		n += n1
 	default:

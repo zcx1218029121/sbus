@@ -5,24 +5,26 @@
 --
 local resp = {_version = "0.1.2"}
 
-json = require("json")
+local json = require("json")
 
 function resp.ok()
-    result = {status = 0, msg = "ok"}
-    return json.encode(result)
+    return json.encode({status = 0, msg = "ok"})
 end
 
 --- 返回成功
 function resp.okWithData(args)
-    result = {status = 0, msg = "ok"}
+    local result = {status = 0, msg = "ok"}
     for k, v in pairs(args) do result[k] = v end
     return json.encode(result)
 end
 
 --- 返回成功
 function resp.fail(msg)
-    result = {status = 7, msg = msg}
-    return json.encode(result)
+    return json.encode({status = 7, msg = msg})
+end
+-- 强制结束
+function resp.abort(msg)
+    return json.encode({status = -100, msg = msg})
 end
 
 return resp

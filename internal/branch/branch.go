@@ -2,6 +2,7 @@ package branch
 
 import (
 	"encoding/json"
+	"errors"
 	"sort"
 	"time"
 	"trcb/global"
@@ -136,13 +137,19 @@ func (m *BranchMannager) Creat(req *model.MainBranch) error {
 func Exec(bf *model.ForkBranch, params map[string]string) (bool, string, error) {
 	fun := vm.NewFun(bf.Script, "", params)
 	r, err := fun.Do()
+
 	if err != nil {
 		return false, "", err
 	} else {
+
 		if v, ok := r["status"]; ok {
 			result, err := json.Marshal(r)
 			if err != nil {
 				return false, "", err
+			}
+			// 手动抛出异常 强制结束
+			if v.(float64) == -100 {
+				return false, "", errors.New("abort")
 			}
 			return v.(float64) == 0, string(result), nil
 		} else {

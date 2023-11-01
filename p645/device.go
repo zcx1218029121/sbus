@@ -151,6 +151,11 @@ func (d *Device) sendAndRead645(data []byte, expDataType string) (float64, error
 	d.Lock()
 	defer d.Unlock()
 	_ = d.Connect(d.ctx)
+	conn := d.GetConn()
+	if conn == nil {
+		return 0, errors.New("no conn")
+	}
+
 	d.GetConn().Flush()
 	log.Debugf("645 send [%x]", data)
 	err := d.Send(data)

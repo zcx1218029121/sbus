@@ -27,3 +27,7 @@ norename = true
 path = "config.toml"
 newname = "config.toml"
 norename = true
+[[files]]
+path = "install.sh"
+newname = "install.sh"
+norename = true

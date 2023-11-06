@@ -20,3 +20,11 @@ func (s *SysApi) Devices(ctx *gin.Context) {
 func (s *SysApi) Protocols(ctx *gin.Context) {
 	response.OkWithData(trcb.Supportprotocols(), ctx)
 }
+func (s *SysApi) Params(ctx *gin.Context) {
+	if params, err := global.GVA_PARAMS.GetParams(); err != nil {
+		response.Fail(ctx)
+	} else {
+		response.OkWithData(params, ctx)
+	}
+
+}

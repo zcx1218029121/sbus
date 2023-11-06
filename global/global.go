@@ -21,6 +21,5 @@ var (
 	GVA_DS     trcb.Devices
 	GVA_PARAMS model.ParamModel
 	GVA_DB     *gorm.DB
-	GVA_BCH    chan *model.MainBranch
 	GVA_CLI    mqtt.Client
 )

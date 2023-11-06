@@ -5,7 +5,9 @@ import (
 	"context"
 	"net"
 	"time"
+	"trcb/model"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jinzhu/copier"
 	"github.com/tarm/serial"
 )
@@ -203,6 +205,16 @@ type Frame interface {
 	SetPayload([]byte)
 	GetPayload() []byte
 }
+type BranchChannel interface {
+	// 下发
+	Exec(mb *model.MainBranch)
+	// 通知执行步骤
+	Notice(payload []byte) error
+	//  通道
+	ReciveChan() chan *model.MainBranch
+	// 挂载到http
+	Mount(ctx *gin.Context)
+}
 
 // 设备模型的抽象
 type DeviceModel interface {
@@ -233,7 +245,7 @@ const (
 	Str
 	// 16 hex Arry
 	Arry
-	// json Arry 
+	// json Arry
 	JsonArry
 )
 

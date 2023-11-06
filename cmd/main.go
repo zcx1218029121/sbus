@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"log"
+	"os"
+	"time"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
@@ -16,6 +19,7 @@ import (
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
+	glogger "gorm.io/gorm/logger"
 )
 
 var (
@@ -28,18 +32,23 @@ var (
 )
 
 func main() {
-
+	newLogger := glogger.New(
+		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
+		glogger.Config{
+			IgnoreRecordNotFoundError: true,
+		},
+	)
 	// 参数持久化 db
-	db, err := gorm.Open(sqlite.Open("persistence.db"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("persistence.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		panic(err)
 	}
 	// 分支管理器的 db
-	branchdb, err := gorm.Open(sqlite.Open("branch.db"), &gorm.Config{})
+	branchdb, err := gorm.Open(sqlite.Open("branch.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		panic(err)
 	}
-	global.GVA_BCH = make(chan *model.MainBranch, 5)
+
 	// banner
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件
@@ -59,26 +68,40 @@ func main() {
 	//创建Dms 管理器
 	global.GVA_DMS = trcb.NewDeviceModels()
 	global.GVA_PARAMS = model.NewModel(db)
+	// 自动创建表 同时构建缓存
 	global.GVA_PARAMS.AutoMigrate()
+
+	// 参数刷新线程
+	go func() {
+		for {
+			time.Sleep(500 * time.Millisecond)
+			global.GVA_PARAMS.Refresh()
+		}
+	}()
+
 	// 建立连接
 	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)
 	// 初始化采集器
 	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
 	// 初始化 http 服务路由
-	if global.GVA_CONFIG.Mqtt.Broker != "" {
-		if global.GVA_CLI, err = core.Mqtt(global.GVA_CONFIG.Mqtt); err != nil {
-			panic(err)
-		} else {
-			go branch.NewBranchMannager(branchdb).Start()
-			// 如果启动上报
-			if global.GVA_CONFIG.Mqtt.Interval != 0 {
-				go core.ReportParams()
-				go core.ReportPoint()
-			}
 
+	branchChannel := core.BuildBranchChannel(global.GVA_CONFIG)
+	r := core.Routers()
+	if branchChannel != nil {
+		// 挂载
+		if global.GVA_CONFIG.BranchMannager.Mount == "" {
+			r.POST("/branch", branchChannel.Mount)
+		} else {
+			r.POST(global.GVA_CONFIG.BranchMannager.Mount, branchChannel.Mount)
 		}
 	}
-	r := core.Routers()
+	go branch.NewBranchMannager(branchdb, branchChannel).Start()
+
+	if global.GVA_CLI != nil {
+		go core.ReportParams()
+		go core.ReportPoint()
+	}
+
 	if global.GVA_CONFIG.Local.Port == "" {
 		r.Run(":9998")
 	} else {
@@ -87,11 +110,20 @@ func main() {
 
 }
 func banner() string {
-	return `        
+	return `
+-------------------------------------------
+ _____ ____  _    _  _____ 
+/  ___|  _ \| |  | |/ ____|
+| (___| |_) | |  | | (___  
+\___ \|  _ <| |  | |\___ \ 
+____) | |_) | |__| |____) |
+|_____|____/ \____/|_____/ 	  
+
 Version:     %s
 Branch:      %s
 Commit:      %s
 Build Time:  %s
 Go Version:  %s
+-------------------------------------------
 		`
 }

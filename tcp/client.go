@@ -149,6 +149,7 @@ func (c *Client) heartbealoop() error {
 	return nil
 }
 func (c *Client) ping() error {
+	
 	return c.conn.Flush()
 }
 

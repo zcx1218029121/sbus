@@ -16,7 +16,6 @@ type Settings struct {
 }
 
 func Init(settings Settings) error {
-
 	if settings.Level == "" {
 		settings.Level = "debug"
 	}
@@ -66,8 +65,6 @@ func Init(settings Settings) error {
 		logrus.InfoLevel:  writer,
 		logrus.WarnLevel:  writer,
 		logrus.ErrorLevel: writer,
-		// logrus.FatalLevel: writer,
-		// logrus.PanicLevel: writer,
 	}, logfr)
 
 	std.AddHook(lfsHook)

@@ -14,6 +14,16 @@ type Config struct {
 	Devices map[string]Device
 	// 设备模型
 	Model map[string]trcb.Model
+	// 分支管理器 默认采用mqtt 分支管理器
+	BranchMannager BranchMannager
+	CallBack       string
+}
+type BranchMannager struct {
+	Type uint
+	// 挂载地址
+	Mount string
+	// call Back地址
+
 }
 
 // Local 本地tcp端口及标识信息

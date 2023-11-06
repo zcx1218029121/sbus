@@ -6,7 +6,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
-
 func Routers() *gin.Engine {
 	Router := gin.Default()
 	// 对设备密码进行校验
@@ -20,5 +19,6 @@ func Routers() *gin.Engine {
 		router.RouterGroupApp.WriteRouter.Init(api)
 		router.RouterGroupApp.SysRouter.Init(api)
 	}
+
 	return Router
 }

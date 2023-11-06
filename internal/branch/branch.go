@@ -5,12 +5,11 @@ import (
 	"errors"
 	"sort"
 	"time"
-	"trcb/global"
+	"trcb"
 	"trcb/internal/vm"
 	"trcb/logger"
 	"trcb/model"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"gorm.io/gorm"
 )
 
@@ -18,32 +17,20 @@ var log = logger.WithField("Branch🤵", "Branch mannager")
 
 // 单独启动一个 sqllite db
 type BranchMannager struct {
-	db     *gorm.DB
+	db *gorm.DB
+	// 完成任务定时清理
 	ticker *time.Ticker
-}
-
-// 发送分支给  mb *model.MainBranch
-func (m *BranchMannager) Exec(mb *model.MainBranch) {
-	global.GVA_BCH <- mb
+	ch     trcb.BranchChannel
 }
 
 // 创建分支管理器
-func NewBranchMannager(db *gorm.DB) *BranchMannager {
+func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel) *BranchMannager {
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
-	token := global.GVA_CLI.Subscribe(global.GVA_CONFIG.Mqtt.ReceiveTopic, 1, func(c mqtt.Client, m mqtt.Message) {
-		mb := &model.MainBranch{}
-		println(string(m.Payload()))
-		err := json.Unmarshal(m.Payload(), &mb)
-		if err != nil {
-			log.Error(err)
-		}
-		global.GVA_BCH <- mb
-	})
-	token.Wait()
 	return &BranchMannager{
 		db:     db,
 		ticker: time.NewTicker(48 * time.Hour),
+		ch:     ch,
 	}
 }
 
@@ -52,13 +39,14 @@ func (m *BranchMannager) Start() {
 	defer m.ticker.Stop()
 	for {
 		time.Sleep(500 * time.Millisecond)
+		
 		select {
-		case req := <-global.GVA_BCH:
+		case req := <-m.ch.ReciveChan():
 			func() {
 				defer func() {
 					if err := recover(); err != nil {
 						req.Done = true
-						Notice(req)
+						m.Notice(req)
 					}
 				}()
 
@@ -67,14 +55,14 @@ func (m *BranchMannager) Start() {
 					if err != nil {
 						log.Errorf(err.Error())
 						req.Done = true
-						Notice(req)
+						m.Notice(req)
 					}
 				}
 				// 强制结束挂起的任务
 				if req.Opt == 1 {
 					_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
 					req.Done = true
-					Notice(req)
+					m.Notice(req)
 				}
 			}()
 		case <-m.ticker.C:
@@ -106,7 +94,7 @@ func (m *BranchMannager) NoticeDone(branch *model.MainBranch) error {
 	if err != nil {
 		return err
 	}
-	return Notice(resp)
+	return m.Notice(resp)
 }
 
 // 分支完成
@@ -137,7 +125,6 @@ func (m *BranchMannager) Creat(req *model.MainBranch) error {
 func Exec(bf *model.ForkBranch, params map[string]string) (bool, string, error) {
 	fun := vm.NewFun(bf.Script, "", params)
 	r, err := fun.Do()
-
 	if err != nil {
 		return false, "", err
 	} else {
@@ -157,16 +144,12 @@ func Exec(bf *model.ForkBranch, params map[string]string) (bool, string, error) 
 		}
 	}
 }
-func Notice(branch *model.MainBranch) error {
+func (m *BranchMannager) Notice(branch *model.MainBranch) error {
 	req, err := json.Marshal(branch)
 	if err != nil {
 		return err
 	}
-	token := global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.SendTopic, 1, false, req)
-	if token.Error() != nil {
-		return token.Error()
-	}
-	return nil
+	return m.ch.Notice(req)
 }
 func (m *BranchMannager) ExecBranchs() {
 	// 出现不可预期的错误 强制结束所有 运行中的 branch 并通知mqtt

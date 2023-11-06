@@ -13,6 +13,10 @@
 "ReceiveTopic"="zcx/cmd"
 "ReportTopic"="zcx/report"
 "Interval"=60
+[Dcu]
+"address"="127.0.0.1:7788"
+
+
 [Devices]
 "1" = { "p" = "modbus", "rtu" = { "name" = "/dev/ttyS7", "Baud" = 9600, "Parity" = "N" } }
 "2" = { "p" = "modbus", "rtu" = { "name" = "/dev/ttyS8", "Baud" = 9600, "Parity" = "N" } }

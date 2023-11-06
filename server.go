@@ -45,7 +45,7 @@ type Service interface {
 	GetMeta() map[string]string
 }
 
-//用于设置一个状态监听器，将连接断开的事件上报给业务层，让业务层可以实现一些逻辑处理。
+// 用于设置一个状态监听器，将连接断开的事件上报给业务层，让业务层可以实现一些逻辑处理。
 type StateListener interface {
 	Disconnect(channId string) error
 }
@@ -215,6 +215,13 @@ type BranchChannel interface {
 	// 挂载到http
 	Mount(ctx *gin.Context)
 }
+type App interface {
+	// 定时上报
+	Report(*LogicFrame) error
+	// 下发数据 到Logic
+	ReciveChan() chan *LogicFrame
+	
+}
 
 // 设备模型的抽象
 type DeviceModel interface {
@@ -249,7 +256,7 @@ const (
 	JsonArry
 )
 
-//Agent 发送方 也就是从那个通道来的
+// Agent 发送方 也就是从那个通道来的
 type Agent interface {
 	//通道id
 	ID() string

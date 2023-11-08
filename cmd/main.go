@@ -84,8 +84,8 @@ func main() {
 	// 初始化采集器
 	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
 	// 初始化 http 服务路由
-
-	branchChannel := core.BuildBranchChannel(global.GVA_CONFIG)
+	branchChannel, cli := core.BuildBranchChannel(global.GVA_CONFIG)
+	global.GVA_CLI = cli
 	r := core.Routers()
 	if branchChannel != nil {
 		// 挂载

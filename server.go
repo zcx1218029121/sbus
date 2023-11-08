@@ -175,6 +175,8 @@ type Point struct {
 	Default float64 `json:"default"`
 	Des     string  `json:"des"`
 	Ca      string  `json:"-"`
+
+	Er bool `json:"er"`
 }
 type Model struct {
 	// 驱动id
@@ -220,7 +222,6 @@ type App interface {
 	Report(*LogicFrame) error
 	// 下发数据 到Logic
 	ReciveChan() chan *LogicFrame
-	
 }
 
 // 设备模型的抽象

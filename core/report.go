@@ -21,7 +21,7 @@ func ReportPoint() {
 		} else {
 			time.Sleep(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
 		}
-		err = report(global.GVA_STORE.All())
+		err = report(filter(global.GVA_STORE.All()))
 		if err != nil {
 			log.Error(err.Error())
 		}
@@ -66,5 +66,16 @@ func report(res any) error {
 		return token.Error()
 	}
 	return nil
-
+}
+func filter(md []*trcb.Model) []*trcb.Model {
+	for _, m := range md {
+		var needPoint []trcb.Point
+		for _, p := range m.Points {
+			if p.Er {
+				needPoint = append(needPoint, p)
+			}
+		}
+		m.Points = needPoint
+	}
+	return md
 }

@@ -14,3 +14,8 @@ type DevResp struct {
 	Name  string `json:"name"`
 	State int32  `json:"state"`
 }
+type FunResponse struct {
+	Code int            `json:"code"`
+	Data map[string]any `json:"data"`
+	Msg  string         `json:"msg"`
+}

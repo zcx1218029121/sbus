@@ -33,4 +33,5 @@ type ForkBranch struct {
 	Params string
 	//Fork 执行值
 	Result string
+	Des    string
 }

@@ -19,18 +19,20 @@ var log = logger.WithField("Branch🤵", "Branch mannager")
 type BranchMannager struct {
 	db *gorm.DB
 	// 完成任务定时清理
-	ticker *time.Ticker
-	ch     trcb.BranchChannel
+	ticker    *time.Ticker
+	ch        trcb.BranchChannel
+	execution Execution
 }
 
 // 创建分支管理器
-func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel) *BranchMannager {
+func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel, execution Execution) *BranchMannager {
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
 	return &BranchMannager{
-		db:     db,
-		ticker: time.NewTicker(48 * time.Hour),
-		ch:     ch,
+		db:        db,
+		ticker:    time.NewTicker(48 * time.Hour),
+		ch:        ch,
+		execution: execution,
 	}
 }
 
@@ -39,7 +41,7 @@ func (m *BranchMannager) Start() {
 	defer m.ticker.Stop()
 	for {
 		time.Sleep(500 * time.Millisecond)
-		
+
 		select {
 		case req := <-m.ch.ReciveChan():
 			func() {
@@ -198,7 +200,7 @@ func (m *BranchMannager) ExecBranchs() {
 				} else {
 					params["curParms"] = "{}"
 				}
-				ok, result, err := Exec(fork, params)
+				ok, result, err := m.execution.Exec(fork.Des, fork.Script, params)
 				if err != nil {
 					m.forkError(fork, branch, err.Error())
 					m.NoticeDone(branch)

@@ -95,7 +95,7 @@ func main() {
 			r.POST(global.GVA_CONFIG.BranchMannager.Mount, branchChannel.Mount)
 		}
 	}
-	go branch.NewBranchMannager(branchdb, branchChannel).Start()
+	go branch.NewBranchMannager(branchdb, branchChannel, branch.NewExecution(0)).Start()
 
 	if global.GVA_CLI != nil {
 		go core.ReportParams()

@@ -14,3 +14,5 @@
 "ReceiveTopic"="zcx/cmd"
 "ReportTopic"="zcx/report"
 "Interval"=60
+["BranchMannager"]
+"type"=1

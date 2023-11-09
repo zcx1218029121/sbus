@@ -1,7 +1,7 @@
 "Master"="http://127.0.0.1:9999"
 "callback"="http://127.0.0.1:9997/api/callback"
 [local]
-"Port" = ":9990"
+"Port" = ":9991"
 # 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
 #   "accouts"={"web"="gaeaweb","cac"="gaeacac"}
 ## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
@@ -10,9 +10,9 @@
 "logFile" = ""
 
 [Devices]
-"1" = { "p" = "modbus-tcp", address="127.0.0.1:502"}
+"1" = { "p" = "modbus", "rtu" = { "name" = "com2", "Baud" = 9600, "Parity" = "N" } }
 [Model]
-"d1" = { "device" = "1", "name" = "batteries", "meta" = { "address" = "3", "model" = "gs330", "name" = "电池3,电池4,电池4,电池4,电池4,电池8,电池9,电池10" }, "points" = [
+"1" = { "device" = "1", "name" = "device2", "meta" = { "address" = "3", "model" = "gs330", "name" = "电池3,电池4,电池4,电池4,电池4,电池8,电池9,电池10" }, "points" = [
     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400150!B!16", ID = "4#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400151!B!16", ID = "4#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "1!400152!B!16", ID = "4#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },

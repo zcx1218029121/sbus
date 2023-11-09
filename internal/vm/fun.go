@@ -69,7 +69,8 @@ func Loader(L *lua.LState) int {
 }
 
 var exports = map[string]lua.LGFunction{
-	"getModel": getModel,
+	"getGModel": getModeldev,
+	"getModel":  getModel,
 	// lua 脚本直接写入
 	"write": write,
 	// 堵塞检查值是否为预期值
@@ -99,6 +100,35 @@ func publish(L *lua.LState) int {
 func getModel(L *lua.LState) int {
 	key := L.Get(-1).String()
 	model, ok := global.GVA_STORE.Get(key)
+	if !ok {
+		L.Push(L.NewTable())
+	} else {
+		tab := L.NewTable()
+		tab.RawSet(lua.LString("name"), lua.LString(model.Name))
+		tab.RawSet(lua.LString("id"), lua.LString(model.ID))
+		tab.RawSet(lua.LString("device"), lua.LString(model.Device))
+		arr := L.NewTable()
+		for _, p := range model.Points {
+			point := L.NewTable()
+			point.RawSet(lua.LString("address"), lua.LString(p.Address))
+			point.RawSet(lua.LString("name"), lua.LString(p.Name))
+			point.RawSet(lua.LString("des"), lua.LString(p.Des))
+			point.RawSet(lua.LString("value"), lua.LNumber(p.Value))
+			point.RawSet(lua.LString("strValue"), lua.LString(p.StrValue))
+			point.RawSet(lua.LString("type"), lua.LNumber(p.Type))
+			point.RawSet(lua.LString("act"), lua.LNumber(p.Act))
+			point.RawSet(lua.LString("rate"), lua.LNumber(p.Rate))
+			arr.RawSet(lua.LString(p.ID), point)
+		}
+		tab.RawSet(lua.LString("points"), arr)
+		L.Push(tab)
+	}
+	return 1
+}
+
+func getModeldev(L *lua.LState) int {
+	key := L.Get(-1).String()
+	model, ok := global.GVA_API.GetModel(key)
 	if !ok {
 		L.Push(L.NewTable())
 	} else {
@@ -155,11 +185,11 @@ func write(L *lua.LState) int {
 	return 1
 }
 
-//  1 模型id
-//  2 点位id
-//  3 预期的值
-//  4 采集间隔
-//  5 超时时间 传入0 表示无限等待
+// 1 模型id
+// 2 点位id
+// 3 预期的值
+// 4 采集间隔
+// 5 超时时间 传入0 表示无限等待
 func check(L *lua.LState) int {
 	mid := L.Get(1).String()
 	pid := L.Get(2).String()
@@ -233,7 +263,7 @@ func wait(L *lua.LState) int {
 	return 0
 }
 
-//ErrRecordNotFound   key value
+// ErrRecordNotFound   key value
 func set(L *lua.LState) int {
 	key := L.Get(1).String()
 	value := L.Get(2).String()

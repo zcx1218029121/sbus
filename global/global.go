@@ -22,4 +22,5 @@ var (
 	GVA_PARAMS model.ParamModel
 	GVA_DB     *gorm.DB
 	GVA_CLI    mqtt.Client
+	GVA_API    trcb.Api
 )

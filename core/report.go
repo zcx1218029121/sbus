@@ -79,3 +79,23 @@ func filter(md []*trcb.Model) []*trcb.Model {
 	}
 	return md
 }
+
+// http 上报分支
+type HttpReport struct {
+	ticker *time.Ticker
+}
+
+func NewHttpReport(des string) *HttpReport {
+	return &HttpReport{ticker: time.NewTicker(time.Second)}
+}
+
+// 启动http 上报 实时状态给 sbus core
+func (r *HttpReport) Report() {
+	for _ = range r.ticker.C {
+		err := global.GVA_API.Report(global.GVA_STORE.All())
+		if err != nil {
+			log.Error(err.Error())
+		}
+	}
+
+}

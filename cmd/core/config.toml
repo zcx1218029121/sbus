@@ -1,0 +1,16 @@
+"callback"="http://127.0.0.1:9997/api/callback"
+[local]
+"Port" = ":9999"
+# 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
+#   "accouts"={"web"="gaeaweb","cac"="gaeacac"}
+## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
+"log" = "debug"
+# 默认日志为 ./data/gateway.log
+"logFile" = ""
+[Mqtt]
+"Broker" = "tcp://127.0.0.1:1883"
+"Client"="your_client_id"
+"SendTopic"="zcx/ack"
+"ReceiveTopic"="zcx/cmd"
+"ReportTopic"="zcx/report"
+"Interval"=60

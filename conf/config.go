@@ -6,6 +6,8 @@ import (
 
 // Config 全局配置文件
 type Config struct {
+	// master
+	Master   string
 	InitMode int
 	// http 相关配置
 	Local Local
@@ -17,6 +19,7 @@ type Config struct {
 	// 分支管理器 默认采用mqtt 分支管理器
 	BranchMannager BranchMannager
 	CallBack       string
+	PostPath       string
 }
 type BranchMannager struct {
 	Type uint

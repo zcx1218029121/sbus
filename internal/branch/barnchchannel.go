@@ -28,8 +28,18 @@ func (c *MqttBranchChannel) Mount(ctx *gin.Context) {
 	var mb *model.MainBranch
 	ctx.BindJSON(&mb)
 	c.Exec(mb)
+	response.Ok(ctx)
+}
 
-	token := c.cli.Subscribe(c.receiveTopic, 1, func(mqttcli mqtt.Client, m mqtt.Message) {
+func NewMqttBranchChannel(cli mqtt.Client, topic string, receiveTopic string) trcb.BranchChannel {
+
+	c := &MqttBranchChannel{
+		cli:          cli,
+		topic:        topic,
+		receiveTopic: receiveTopic,
+		ch:           make(chan *model.MainBranch, 5),
+	}
+	token := cli.Subscribe(c.receiveTopic, 1, func(mqttcli mqtt.Client, m mqtt.Message) {
 		mb := &model.MainBranch{}
 		err := json.Unmarshal(m.Payload(), &mb)
 		if err != nil {
@@ -38,16 +48,7 @@ func (c *MqttBranchChannel) Mount(ctx *gin.Context) {
 		c.Exec(mb)
 	})
 	token.Wait()
-	response.Ok(ctx)
-}
-
-func NewMqttBranchChannel(cli mqtt.Client, topic string, receiveTopic string) trcb.BranchChannel {
-	return &MqttBranchChannel{
-		cli:          cli,
-		topic:        topic,
-		receiveTopic: receiveTopic,
-		ch:           make(chan *model.MainBranch, 5),
-	}
+	return c
 }
 
 // Recive implements BranchChannel.
@@ -81,7 +82,7 @@ func NewHttpBranchChannel(callBack string) trcb.BranchChannel {
 	return &HttpBranchChannel{
 		callBack: callBack,
 		// 设置重试次数 如果回调服务处理出现问题 这里调用 重试来保证幂等
-		// 需要注意这里可能导致连接数过多导致 连接生效 给一个liunx 默认句柄数 
+		// 需要注意这里可能导致连接数过多导致 连接生效 给一个liunx 默认句柄数
 		cli: resty.New().SetRetryCount(1024),
 		ch:  make(chan *model.MainBranch, 5),
 	}

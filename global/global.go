@@ -23,4 +23,6 @@ var (
 	GVA_DB     *gorm.DB
 	GVA_CLI    mqtt.Client
 	GVA_API    trcb.Api
+    //缓存正在执行中的任务
+	GVA_BACH []*model.MainBranch
 )

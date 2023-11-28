@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 	"trcb"
+	"trcb/global"
 	"trcb/internal/vm"
 	"trcb/logger"
 	"trcb/model"
@@ -167,6 +168,8 @@ func (m *BranchMannager) ExecBranchs() {
 	}()
 	var waitRoom []*model.MainBranch
 	m.db.Where("done=?", false).Preload("Branch").First(&waitRoom)
+	//将正在执行中的任务存入本地缓存
+	global.GVA_BACH = waitRoom
 	for _, branch := range waitRoom {
 		sort.SliceStable(branch.Branch, func(i, j int) bool {
 			return branch.Branch[i].Index < branch.Branch[j].Index

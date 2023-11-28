@@ -16,6 +16,8 @@ type MainBranch struct {
 	Retry      uint
 	// 最大重试次数
 	MaxRetry uint
+	//时间量状态下 是否在执行该任务  0 默认 1执行
+	Mod int
 }
 
 // 分支

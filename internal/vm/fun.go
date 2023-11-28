@@ -85,6 +85,9 @@ var exports = map[string]lua.LGFunction{
 	"del":  del,
 	// 不推荐使用 可能导致脚本的复杂度过高
 	"publish": publish,
+	//执行时间量任务时修改状态时使用
+	"getBachAll":   getBachAll,
+	"setBachBySeq": setBachBySeq,
 }
 
 func publish(L *lua.LState) int {
@@ -316,5 +319,29 @@ func del(L *lua.LState) int {
 		return 1
 	}
 	L.Push(lua.LNumber(0))
+	return 1
+}
+
+// 查询当前所有主分支
+func getBachAll(L *lua.LState) int {
+	tabAll := L.NewTable()
+	arr := L.NewTable()
+	for _, model := range global.GVA_BACH {
+		tab := L.NewTable()
+		tab.RawSet(lua.LString("id"), lua.LString(rune(model.ID)))
+		tab.RawSet(lua.LString("seq"), lua.LString(model.Seq))
+		tab.RawSet(lua.LString("mod"), lua.LString(rune(model.Mod)))
+		arr.RawSet(lua.LString(model.ID), tab)
+	}
+	tabAll.RawSet(lua.LString("mainBach"), tabAll)
+	L.Push(tabAll)
+	return 1
+}
+
+// 根据seq设置指定主任务是否开始执行
+func setBachBySeq(L *lua.LState) int {
+	seq := L.Get(1).String()
+	value := lua.LVAsNumber(L.Get(2))
+	global.GVA_DB.Model(&model.MainBranch{}).Where("seq=?", seq).Update("mod", value)
 	return 1
 }

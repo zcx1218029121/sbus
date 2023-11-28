@@ -330,6 +330,7 @@ func getBachAll(L *lua.LState) int {
 		tab := L.NewTable()
 		tab.RawSet(lua.LString("id"), lua.LString(rune(model.ID)))
 		tab.RawSet(lua.LString("seq"), lua.LString(model.Seq))
+		tab.RawSet(lua.LString("parms"),lua.LString(model.Params))
 		tab.RawSet(lua.LString("mod"), lua.LString(rune(model.Mod)))
 		arr.RawSet(lua.LString(model.ID), tab)
 	}

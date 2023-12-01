@@ -263,6 +263,16 @@ func (d *deviceModel) InitializeLua(l *lua.LState, ps []Point) {
 	modelSnap.RawSet(lua.LString("name"), lua.LString(d.Model.Name))
 	for _, p := range ps {
 		modelSnap.RawSet(lua.LString(p.Name), lua.LNumber(p.Value))
+		modelSnap.RawSet(lua.LString(p.Name), lua.LString(p.ID))
 	}
+	//按位与函数
+	andFun := l.NewFunction(func(l *lua.LState) int {
+		resuVal := l.CheckNumber(1)
+		fixd := l.CheckNumber(2)
+		result := (int64(resuVal) & int64(fixd))
+		l.Push(lua.LNumber(result))
+		return 1
+	})
+	l.SetGlobal("AndFun", andFun)
 	l.SetGlobal("dm", modelSnap)
 }

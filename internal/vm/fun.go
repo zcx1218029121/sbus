@@ -1,14 +1,17 @@
 package vm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
 	"trcb"
 	"trcb/global"
+	"trcb/logger"
 	"trcb/model"
 
 	lua "github.com/yuin/gopher-lua"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -56,6 +59,38 @@ func (f *Fun) Do() (H, error) {
 		return *resp, nil
 	}
 }
+func (f *Fun) DoWithContext(ctx context.Context) (H, error) {
+	l := lua.NewState()
+	req := l.NewTable()
+	defer l.Close()
+	for key, value := range f.Params {
+		req.RawSet(lua.LString(key), lua.LString(value))
+	}
+	l.SetContext(ctx)
+	// 传递 params 给fun
+	l.SetGlobal("req", req)
+	l.PreloadModule("context", Loader)
+
+	var err error
+	if f.Payload != "" {
+		err = l.DoString(f.Payload)
+	} else if f.Path != "" {
+		err = l.DoFile(f.Path)
+	}
+
+	if err != nil {
+		return nil, err
+	} else {
+		resp := &H{}
+		err := json.Unmarshal([]byte(l.Get(-1).String()), &resp)
+		if err != nil {
+			return nil, err
+		}
+		
+		return *resp, nil
+	}
+}
+
 func NewFun(Payload string, path string, params map[string]string) *Fun {
 	return &Fun{Payload: Payload, Path: path, Params: params}
 }
@@ -88,6 +123,8 @@ var exports = map[string]lua.LGFunction{
 	//执行时间量任务时修改状态时使用
 	"getBachAll":   getBachAll,
 	"setBachBySeq": setBachBySeq,
+	//新增修改边端用户名密码
+	"userDB": UandIUserDb,
 }
 
 func publish(L *lua.LState) int {
@@ -97,6 +134,84 @@ func publish(L *lua.LState) int {
 	content := L.Get(4)
 	global.GVA_CLI.Publish(topic, byte(qos), re, content)
 	return 0
+}
+
+// 修改登录用户名密码
+func UandIUserDb(L *lua.LState) int {
+	var user model.User
+	name := L.Get(1).String()
+	pwd := L.Get(2).String()
+	tab := L.NewTable()
+	error := global.GVA_USER_DB.Where("user_name = ? AND is_delete=0", name, 0).First(&user).Error
+	if error != nil {
+		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
+		if err != nil {
+			logger.Error("Failed to hash password: ", err)
+			tab.RawSet(lua.LString("name"), lua.LString(name))
+			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			L.Push(tab)
+		}
+		//检查错误是否为GORM“未找到记录”错误
+		if errors.Is(error, gorm.ErrRecordNotFound) {
+			//新增一条
+			newUser := model.User{
+				Username:  name,
+				Password:  string(hashedPassword),
+				IsDeleted: 0,
+			}
+			//将新用户保存到数据库
+			if err := global.GVA_USER_DB.Create(&newUser).Error; err != nil {
+				logger.Error("Failed to create a new user: ", err)
+				//处理创建新用户时的错误
+				tab.RawSet(lua.LString("name"), lua.LString(name))
+				tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+				return 1
+			} else {
+				logger.Info("New user created successfully")
+				// 处理成功创建新用户的情况
+				tab.RawSet(lua.LString("name"), lua.LString(name))
+				tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
+				L.Push(tab)
+				return 1
+			}
+		} else {
+			logger.Error("Query failed: ", error)
+			//处理其他类型的错误
+			tab.RawSet(lua.LString("name"), lua.LString(name))
+			tab.RawSet(lua.LString("password"), lua.LString(error.Error()))
+			L.Push(tab)
+			return 0
+		}
+	} else {
+		logger.Info("找到用户，正在更新密码")
+		//在更新新密码之前对其进行哈希处理
+		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
+		if err != nil {
+			logger.Error("Failed to hash password: ", err)
+			//处理散列密码时的错误
+			tab.RawSet(lua.LString("name"), lua.LString(name))
+			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			L.Push(tab)
+			return 0
+		}
+		//在数据库中更新用户的密码
+		user.Password = string(hashedPassword)
+		if err := global.GVA_USER_DB.Save(&user).Error; err != nil {
+			logger.Error("Failed to update user's password: ", err)
+			// 处理更新密码时的错误
+			tab.RawSet(lua.LString("name"), lua.LString(name))
+			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			L.Push(tab)
+			return 0
+		} else {
+			logger.Info("User's password updated successfully")
+			// 处理用户密码更新成功
+			tab.RawSet(lua.LString("name"), lua.LString(name))
+			tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
+			L.Push(tab)
+			return 0
+		}
+	}
 }
 
 // 1 模型id
@@ -330,7 +445,7 @@ func getBachAll(L *lua.LState) int {
 		tab := L.NewTable()
 		tab.RawSet(lua.LString("id"), lua.LString(rune(model.ID)))
 		tab.RawSet(lua.LString("seq"), lua.LString(model.Seq))
-		tab.RawSet(lua.LString("parms"),lua.LString(model.Params))
+		tab.RawSet(lua.LString("parms"), lua.LString(model.Params))
 		tab.RawSet(lua.LString("mod"), lua.LString(rune(model.Mod)))
 		arr.RawSet(lua.LString(model.ID), tab)
 	}

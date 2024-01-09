@@ -263,18 +263,55 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 
 // 仓检测
 func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
+	//从缓存中获取数据
+	modelsPtrs := global.GVA_STORE.All()
+	groupData := groupData(modelsPtrs)
+	//获取电池数据
+	batteryData, ok := groupData["battery"]
+	if !ok {
+		logger.Info("NO battery data available")
+		return
+	}
 	tables := []response.WarehouseInspection{}
-	for i := 1; i < 10; i++ {
-		table := response.WarehouseInspection{
-			Voltage:         2.0,
-			ElectricCurrent: 1.2,
-			Power:           2.1,
-			GateState:       0,
-			SoSmk:           0,
-			TePt:            28,
-			SOC:             100,
-			ChargingStart:   0,
-			CabinLight:      1,
+	for _, v := range batteryData {
+		table := response.WarehouseInspection{}
+		for _, point := range v {
+			switch point.Name {
+			case "dy":
+				//电压
+				table.Voltage = point.Value
+			case "electricCurrent":
+				//电流
+				table.ElectricCurrent = point.Value
+			case "power":
+				//功率
+				table.Power = point.Value
+			case "gateState":
+				//门锁状态(0闭合 1打开)
+				table.GateState = point.Value
+			case "smokeStart":
+				// 烟感状态 0：正常  1：报警
+				table.SoSmk = point.Value
+			case "temperature":
+				//温度
+				table.TePt = point.Value
+			case "SOC":
+				//电池soc
+				table.SOC = point.Value
+			case "chargingStart":
+				//电池充放电状态
+				if point.Value == 1 {
+					table.ChargingStart = 1
+				}
+			case "SeriesConnection":
+				//电池放电
+				if point.Value == 1 {
+					table.ChargingStart = 2
+				}
+			case "cabinLight":
+				//仓状态 仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )
+				table.CabinLight = int(point.Value)
+			}
 		}
 		tables = append(tables, table)
 	}
@@ -283,7 +320,96 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 
 // VTG 检测
 func (a *ReadApi) VTGDetection(ctx *gin.Context) {
+	tables := response.VTGDetection{}
+	modelsPtrs := global.GVA_STORE.All()
+	groupData := groupData(modelsPtrs)
+	//获取表计数据
+	meterData, ok := groupData["meterData"]
+	if !ok {
+		logger.Info("NO meterData data available")
+		return
+	}
+	//表计检测
+	for _, v := range meterData {
+		for _, point := range v {
+			switch point.Name {
+			case "UA":
+				//电压
+				tables.DischargeVoltage = point.Value
+				tables.ItVoltage = point.Value
+			case "IA":
+				//电流
+				tables.DischargeEC = point.Value
+				tables.ItElectricCurrent = point.Value
+			case "chargingPower":
+				//功率
+				tables.DischargePower = point.Value
+			}
+		}
+	}
+	//逆变器检测
+	inverter, ok := groupData["inverter"]
+	if !ok {
+		logger.Info("NO inverter data available")
+		return
+	}
+	for _, v := range inverter {
+		for _, point := range v {
+			if point.Name == "dischargePower" {
+				//放电功率
+				tables.ItPower = point.Value
+			}
+			if point.Name == "PV_Generation_Today" {
+				//当日放电电量
+				tables.DischargeCapacity = point.Value
+			}
+		}
+	}
+	var num = make(map[string]string, 10)
+	//逆变器检测
+	battery, ok := groupData["battery"]
+	if !ok {
+		logger.Info("NO inverter data available")
+		return
+	}
+	for key, v := range battery {
+		for _, point := range v {
+			if point.Name == "SeriesConnection" {
+				if point.Value == 1 {
+					num[key] = key
+				}
+			}
+		}
+	}
+	wareh := []response.WarehouseInspection{}
+	for key, v := range battery {
+		for knum, _ := range num {
+			if key == knum {
+				tab := response.WarehouseInspection{}
+				for _, point := range v {
+					switch point.Name {
+					case "SeriesConnection":
+						tab.ChargingStart = point.Value
+					case "SOC":
+						tab.SOC = point.Value
+					case "electricCurrent":
+						//电流
+						tab.ElectricCurrent = point.Value
+					case "power":
+						//功率
+						tab.Power = point.Value
+					case "voltage":
+						//电压
+						tab.Voltage = point.Value
+					}
+				}
+				wareh = append(wareh, tab)
+			}
+		}
+	}
+	tables.WarehouseInspection = wareh
 	response.OkWithData("VTG检测", ctx)
+
 }
 
 // 获取token

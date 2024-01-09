@@ -106,7 +106,7 @@ type WarehouseInspection struct {
 	TePt float64 `json:"tePt"`
 	//电池soc
 	SOC float64 `json:"soc"`
-	//电池充放电状态
+	//电池充放电状态 1从电 2放电
 	ChargingStart float64 `json:"chargingStart"`
 	//仓状态 仓门指示灯(0空仓不亮 1绿灯电量%80以上 2红灯第一80 3黄灯电池故障 )
 	CabinLight int `json:"cabinLight"`

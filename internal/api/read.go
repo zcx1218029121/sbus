@@ -1,12 +1,19 @@
 package api
 
 import (
+	"sort"
+	"strconv"
+	"time"
 	"trcb"
 	"trcb/global"
+	"trcb/logger"
+	"trcb/model"
 	"trcb/request"
 	"trcb/response"
 
+	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type ReadApi struct{}
@@ -53,4 +60,279 @@ func (a *ReadApi) Manual(ctx *gin.Context) {
 		}
 
 	}
+}
+
+// 边端获取仓室数据(针对换电柜使用)
+func (r *ReadApi) GetAll(ctx *gin.Context) {
+	//从缓存中获取数据
+	modelsPtrs := global.GVA_STORE.All()
+	// models := make([]*trcb.Model, len(modelsPtrs))
+	groupData := groupData(modelsPtrs)
+	//获取分组中电池数据
+	batteryPoints, ok := groupData["battery"]
+	if !ok {
+		logger.Info("NO battery data available")
+		return
+	}
+	entities := make([]response.Entity, len(batteryPoints))
+	idx := 0
+	for deviceKey, points := range batteryPoints {
+		id, err := strconv.Atoi(deviceKey)
+		if err != nil {
+			logger.Error("Conversion exception")
+		}
+		var entity response.Entity
+		for _, point := range points {
+			//设置id
+			entity.ID = id
+			//设置soc
+			if point.Name == "SOC" {
+				entity.SOC = int(point.Value)
+			}
+			//仓门指示灯
+			if point.Name == "cabinLight" {
+				entity.CabinLight = int(point.Value)
+			}
+			//电池是否锁定
+			param, err := global.GVA_PARAMS.GetParam(deviceKey)
+			if err != nil {
+				logger.Error("Database query failure")
+			}
+			if param != nil {
+				entity.Lock = true
+			} else {
+				entity.Lock = false
+			}
+			//电池是否在线 0离线 1在线
+			if point.Name == "batteryInPlace" {
+				entity.Online = int(point.Value)
+			}
+			//电池电压 48 V 60V
+			// if point.Name == "Capacity_V" {
+			// entity.Voltage = int(point.Value)
+			// }
+		}
+		entities[idx] = entity
+		idx++
+	}
+	// 根据 ID 字段排序
+	sort.Slice(entities, func(i, j int) bool {
+		return entities[i].ID < entities[j].ID
+	})
+	response.OkWithData(entities, ctx)
+}
+
+// 获取编号以及数量信息
+func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
+	//从缓存中获取数据
+	modelsPtrs := global.GVA_STORE.All()
+	groupData := groupData(modelsPtrs)
+	//获取分组中电池数据
+	batteryPoints, ok := groupData["battery"]
+	if !ok {
+		logger.Info("NO battery data available")
+		return
+	}
+	Number := &response.Number{}
+	//编号
+	Number.SerialNumber = global.GVA_CONFIG.Local.Number
+	Number.FortyEight = 0
+	Number.SixtyFour = 0
+	Number.Address = "中恒科技大厦9楼"
+	Number.Phone = ""
+	//统计48V 数量  判断是否在线  在判断>60
+	for _, v := range batteryPoints {
+		for _, point := range v {
+			//电池在位情况
+			if point.Name == "batteryInPlace" {
+				if point.Value != float64(1) {
+					//空仓状态
+					Number.NilNumber++
+				}
+			}
+			//电池容量
+			if point.Name == "Capacity_V" {
+				if point.Value < float64(50) && point.Value > float64(0) {
+					Number.FortyEight++
+				} else if point.Value > float64(50) {
+					Number.SixtyFour++
+				}
+			}
+		}
+	}
+	response.OkWithData(Number, ctx)
+}
+
+// 登录
+func (a *ReadApi) LogIn(ctx *gin.Context) {
+	reqLog := &request.LogIn{}
+	err := ctx.BindJSON(&reqLog)
+	if err != nil {
+		response.FailWithMessage(err.Error(), ctx)
+		return
+	}
+	Token := &response.Token{}
+	//判断是否成功或者失败
+	isbol := isValidUser("root", reqLog.Password)
+	if isbol {
+		response.OkWithData("登录成功", ctx)
+		tk, err := generateToken(reqLog.Name)
+		if err != nil {
+			logger.Error("获取token失败")
+			Token.Code = 500
+			response.OkWithData(Token, ctx)
+		}
+		Token.Code = 200
+		Token.UserNme = "root"
+		Token.Token = tk
+		response.OkWithData(Token, ctx)
+	} else {
+		Token.Code = 500
+		response.OkWithData(Token, ctx)
+	}
+}
+
+// 换电柜检测
+func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
+	//从缓存中获取数据
+	modelsPtrs := global.GVA_STORE.All()
+	groupData := groupData(modelsPtrs)
+	cabinetDetection := response.CabinetDetection{}
+	//获取主控板数据
+	mainData, ok := groupData["mainData"]
+	if !ok {
+		logger.Info("NO battery data available")
+		return
+	}
+	for _, v := range mainData {
+		for _, point := range v {
+			switch point.Name {
+			case "temperature":
+				//温度
+				cabinetDetection.TePt = point.Value
+			case "status":
+				//烟感状态 0：正常  1：报警
+				cabinetDetection.SoSmk = point.Value
+			case "tiltSensing":
+				//倾斜传感 0：正常  1：报警
+				cabinetDetection.Tsg = point.Value
+			case "WaterInvasionSensing":
+				//水侵传感  0：正常  1：报警
+				cabinetDetection.Wis = point.Value
+			default:
+			}
+		}
+	}
+	//获取表计数据
+	meterData, ok := groupData["meterData"]
+	if !ok {
+		logger.Info("NO battery data available")
+		return
+	}
+	for _, v := range meterData {
+		for _, point := range v {
+			switch point.Name {
+			//相电压
+			case "UA":
+				cabinetDetection.AVg = point.Value
+				//电流
+			case "IA":
+				cabinetDetection.AEc = point.Value
+				//功率
+			case "PA":
+				cabinetDetection.APw = point.Value
+				//A相无功功率
+			case "QA":
+				cabinetDetection.ARPw = point.Value
+				//总无功功率
+			case "Q":
+				cabinetDetection.TalPw = point.Value
+				//正向有功总
+			case "ONEEQP":
+				cabinetDetection.PaPg = point.Value
+				//反向有功总
+			case "ONEEQN":
+				cabinetDetection.PaPt = point.Value
+			default:
+				return
+			}
+		}
+	}
+	response.OkWithData(cabinetDetection, ctx)
+}
+
+// 仓检测
+func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
+	tables := []response.WarehouseInspection{}
+	for i := 1; i < 10; i++ {
+		table := response.WarehouseInspection{
+			Voltage:         2.0,
+			ElectricCurrent: 1.2,
+			Power:           2.1,
+			GateState:       0,
+			SoSmk:           0,
+			TePt:            28,
+			SOC:             100,
+			ChargingStart:   0,
+			CabinLight:      1,
+		}
+		tables = append(tables, table)
+	}
+	response.OkWithData(tables, ctx)
+}
+
+// VTG 检测
+func (a *ReadApi) VTGDetection(ctx *gin.Context) {
+	response.OkWithData("VTG检测", ctx)
+}
+
+// 获取token
+func generateToken(username string) (string, error) {
+	// 设置令牌过期时间
+	expirationTime := time.Now().Add(15 * time.Minute)
+	// 创建 JWT 载荷
+	claims := &model.CustomClaims{
+		Username: username,
+		StandardClaims: jwt.StandardClaims{
+			ExpiresAt: expirationTime.Unix(),
+		},
+	}
+	// 使用 HMAC SHA-256 签名方法和密钥创建 JWT 签名字符串
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	tokenString, err := token.SignedString(global.GVA_TOKEN)
+	if err != nil {
+		return "", err
+	}
+	return tokenString, nil
+}
+
+// 登录校验
+func isValidUser(username, password string) bool {
+	var user model.User
+	// 使用GORM的WHERE方法按用户名查找用户
+	error := global.GVA_USER_DB.Where("user_name = ? AND is_delete=0", username, 0).First(&user).Error
+	if error != nil {
+		return false
+	}
+	// 使用bcrypt.CompareHashAndPassword验证密码
+	err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password))
+	return err == nil
+}
+
+// 将数据进行分组
+func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
+	grouped := make(map[string]map[string][]trcb.Point)
+	for _, model := range models {
+		if model.Points != nil {
+			for _, point := range model.Points {
+				typeKey := point.Meta["type"]     // 从map 中获取type 值
+				deviceKey := point.Meta["device"] //从map 中获取device值
+				if _, ok := grouped[typeKey]; !ok {
+					grouped[typeKey] = make(map[string][]trcb.Point)
+				}
+				grouped[typeKey][deviceKey] = append(grouped[typeKey][deviceKey], point)
+			}
+		}
+	}
+	return grouped
 }

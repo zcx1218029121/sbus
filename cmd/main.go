@@ -39,16 +39,21 @@ func main() {
 		},
 	)
 	// 参数持久化 db
-	db, err := gorm.Open(sqlite.Open("persistence.db"), &gorm.Config{Logger: newLogger})
+	db, err := gorm.Open(sqlite.Open("sqldb/persistence.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		panic(err)
 	}
 	// 分支管理器的 db
-	branchdb, err := gorm.Open(sqlite.Open("branch.db"), &gorm.Config{Logger: newLogger})
+	branchdb, err := gorm.Open(sqlite.Open("sqldb/branch.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		panic(err)
 	}
 
+	//换电柜用户名密码保存
+	pwdDB, err := gorm.Open(sqlite.Open("sqldb/user.db"), &gorm.Config{Logger: newLogger})
+	//初始化表
+	pwdDB.AutoMigrate(&model.User{})
+	global.GVA_USER_DB = pwdDB
 	// banner
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件

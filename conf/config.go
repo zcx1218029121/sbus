@@ -40,6 +40,8 @@ type Local struct {
 	//版本信息
 	Version string
 	Log     string
+	//柜编号
+	Number string
 }
 type Device struct {
 	// tcp 地址

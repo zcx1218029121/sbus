@@ -25,4 +25,10 @@ var (
 	GVA_API    trcb.Api
     //缓存正在执行中的任务
 	GVA_BACH []*model.MainBranch
+
+	//边端登录token
+	GVA_TOKEN []byte
+
+//边端登录DB
+	GVA_USER_DB *gorm.DB
 )

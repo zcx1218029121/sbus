@@ -1,6 +1,9 @@
 package model
 
-import "gorm.io/gorm"
+import (
+	"github.com/dgrijalva/jwt-go"
+	"gorm.io/gorm"
+)
 
 type MainBranch struct {
 	ID uint `gorm:"primarykey;autoIncrement"`
@@ -36,4 +39,22 @@ type ForkBranch struct {
 	//Fork 执行值
 	Result string
 	Des    string
+}
+
+// 换电柜登录
+type User struct {
+	ID         uint `gorm:"primarykey;autoIncrement"`
+	gorm.Model `json:"_"`
+	//用户名
+	Username string `json:"userName"`
+	//登录密码
+	Password string `json:"password"`
+	//逻辑删除 0 正常  1 删除
+	IsDeleted int
+}
+
+// token声明
+type CustomClaims struct {
+	Username string `json:"username"`
+	jwt.StandardClaims
 }

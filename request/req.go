@@ -29,3 +29,11 @@ type FunReq struct {
 	Path    string            `json:"path"`
 	Params  map[string]string `json:"params"`
 }
+
+//登录
+type LogIn struct {
+	//用户名
+	Name string `json:"name"`
+	//密码
+	Password string `json:"password"`
+}

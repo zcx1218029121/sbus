@@ -7,6 +7,10 @@
 "log" = "info"
 # 默认日志为 ./data/gateway.log
 "logFile" = "debug"
+#柜编号
+Number ="10000001"
+#电池充放电检查
+CheckType=0
 [Mqtt]
 "Broker" = "tcp://127.0.0.1:1883"
 "Client"="your_client_id"

@@ -42,6 +42,8 @@ type Local struct {
 	Log     string
 	//柜编号
 	Number string
+	//电池检查 0 不开启  1 开启
+	CheckType int
 }
 type Device struct {
 	// tcp 地址

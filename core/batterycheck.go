@@ -13,6 +13,7 @@ func ChargeCheck() {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
+		//读取数据库开始检查
 		groupData := groupData(global.GVA_STORE.All())
 		handleBatteryData(groupData)
 	}

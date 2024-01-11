@@ -20,7 +20,6 @@ type FunResponse struct {
 	Msg  string         `json:"msg"`
 }
 
-
 //换电柜响应状态(针对换电柜使用)
 type Entity struct {
 	//仓id
@@ -98,6 +97,8 @@ type WarehouseInspection struct {
 	ElectricCurrent float64 `json:"electricCurrent"`
 	//功率
 	Power float64 `json:"power"`
+	//电池在位情况(1在位 0离线)
+	BatteryInPlace float64 `json:"batteryInPlace"`
 	//门锁状态(0闭合 1打开)
 	GateState float64 `json:"gateState"`
 	// 烟感状态 0：正常  1：报警

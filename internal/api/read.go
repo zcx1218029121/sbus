@@ -298,6 +298,10 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 			case "SOC":
 				//电池soc
 				table.SOC = point.Value
+			case "batteryInPlace":
+				//电池在位情况
+				table.BatteryInPlace = point.Value
+
 			case "chargingStart":
 				//电池充放电状态
 				if point.Value == 1 {
@@ -436,13 +440,18 @@ func generateToken(username string) (string, error) {
 func isValidUser(username, password string) bool {
 	var user model.User
 	// 使用GORM的WHERE方法按用户名查找用户
-	error := global.GVA_USER_DB.Where("user_name = ?", username).First(&user).Error
+	error := global.GVA_USER_DB.Where("username = ?", username).First(&user).Error
 	if error != nil {
+		logger.Info("查找用户失败")
 		return false
 	}
 	// 使用bcrypt.CompareHashAndPassword验证密码
 	err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password))
-	return err == nil
+	if err != nil {
+		logger.Info("验证密码失败", err.Error())
+		return false
+	}
+	return true
 }
 
 // 将数据进行分组

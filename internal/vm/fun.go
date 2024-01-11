@@ -143,22 +143,22 @@ func UandIUserDb(L *lua.LState) int {
 	pwd := L.Get(2).String()
 	tab := L.NewTable()
 	error := global.GVA_USER_DB.Where("username = ?", name).First(&user).Error
-	logger.Info("查询数据库是否存在该用户", error.Error())
+	logger.Info("查询数据库是否存在该用户")
 	if error != nil {
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
 		if err != nil {
 			logger.Error("Failed to hash password: ", err)
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 			L.Push(tab)
 		}
 		//检查错误是否为GORM“未找到记录”错误
 		if errors.Is(error, gorm.ErrRecordNotFound) {
 			//新增一条
 			newUser := model.User{
-				Username:  name,
-				Password:  string(hashedPassword),
-				IsDeleted: 0,
+				Username: name,
+				Password: string(hashedPassword),
 			}
 			//将新用户保存到数据库
 			if err := global.GVA_USER_DB.Create(&newUser).Error; err != nil {
@@ -166,12 +166,14 @@ func UandIUserDb(L *lua.LState) int {
 				//处理创建新用户时的错误
 				tab.RawSet(lua.LString("name"), lua.LString(name))
 				tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+				tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 				return 1
 			} else {
 				logger.Info("New user created successfully")
 				// 处理成功创建新用户的情况
 				tab.RawSet(lua.LString("name"), lua.LString(name))
 				tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
+				tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 				L.Push(tab)
 				return 1
 			}
@@ -180,8 +182,9 @@ func UandIUserDb(L *lua.LState) int {
 			//处理其他类型的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(error.Error()))
+			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 			L.Push(tab)
-			return 0
+			return 1
 		}
 	} else {
 		logger.Info("找到用户，正在更新密码")
@@ -192,8 +195,9 @@ func UandIUserDb(L *lua.LState) int {
 			//处理散列密码时的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 			L.Push(tab)
-			return 0
+			return 1
 		}
 		//在数据库中更新用户的密码
 		user.Password = string(hashedPassword)
@@ -202,15 +206,17 @@ func UandIUserDb(L *lua.LState) int {
 			// 处理更新密码时的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
+			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 			L.Push(tab)
-			return 0
+			return 1
 		} else {
 			logger.Info("User's password updated successfully")
 			// 处理用户密码更新成功
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
+			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 			L.Push(tab)
-			return 0
+			return 1
 		}
 	}
 }

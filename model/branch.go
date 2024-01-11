@@ -49,8 +49,12 @@ type User struct {
 	Username string `json:"userName"`
 	//登录密码
 	Password string `json:"password"`
-	//逻辑删除 0 正常  1 删除
-	IsDeleted int
+	//安装地址
+	Address string `json:"address"`
+	//电话
+	Phone string `json:"phone"`
+	//柜编号
+	Gid string `json:"gid"`
 }
 
 // token声明

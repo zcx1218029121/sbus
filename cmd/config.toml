@@ -10,9 +10,9 @@
 [Mqtt]
 "Broker" = "tcp://127.0.0.1:1883"
 "Client"="your_client_id"
-"SendTopic"="zcx/ack"
-"ReceiveTopic"="zcx/cmd"
-"ReportTopic"="zcx/report"
+"SendTopic"="/trcb/ack/10000002"
+"ReceiveTopic"="/trcb/cmd/10000002"
+"ReportTopic"="/trcb/get/10000002"
 "Interval"=60
 [Devices]
 "1" = { "p" = "modbus", "rtu" = { "name" = "com2", "Baud" = 9600, "Parity" = "N" } }

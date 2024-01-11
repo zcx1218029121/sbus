@@ -86,7 +86,7 @@ func (f *Fun) DoWithContext(ctx context.Context) (H, error) {
 		if err != nil {
 			return nil, err
 		}
-		
+
 		return *resp, nil
 	}
 }
@@ -142,7 +142,8 @@ func UandIUserDb(L *lua.LState) int {
 	name := L.Get(1).String()
 	pwd := L.Get(2).String()
 	tab := L.NewTable()
-	error := global.GVA_USER_DB.Where("user_name = ? AND is_delete=0", name, 0).First(&user).Error
+	error := global.GVA_USER_DB.Where("username = ?", name).First(&user).Error
+	logger.Info("查询数据库是否存在该用户", error.Error())
 	if error != nil {
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
 		if err != nil {
@@ -161,7 +162,7 @@ func UandIUserDb(L *lua.LState) int {
 			}
 			//将新用户保存到数据库
 			if err := global.GVA_USER_DB.Create(&newUser).Error; err != nil {
-				logger.Error("Failed to create a new user: ", err)
+				logger.Info("Failed to create a new user: ", err)
 				//处理创建新用户时的错误
 				tab.RawSet(lua.LString("name"), lua.LString(name))
 				tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
@@ -175,7 +176,7 @@ func UandIUserDb(L *lua.LState) int {
 				return 1
 			}
 		} else {
-			logger.Error("Query failed: ", error)
+			logger.Info("Query failed: ", error)
 			//处理其他类型的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(error.Error()))
@@ -187,7 +188,7 @@ func UandIUserDb(L *lua.LState) int {
 		//在更新新密码之前对其进行哈希处理
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
 		if err != nil {
-			logger.Error("Failed to hash password: ", err)
+			logger.Info("Failed to hash password: ", err.Error())
 			//处理散列密码时的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
@@ -197,7 +198,7 @@ func UandIUserDb(L *lua.LState) int {
 		//在数据库中更新用户的密码
 		user.Password = string(hashedPassword)
 		if err := global.GVA_USER_DB.Save(&user).Error; err != nil {
-			logger.Error("Failed to update user's password: ", err)
+			logger.Info("Failed to update user's password: ", err)
 			// 处理更新密码时的错误
 			tab.RawSet(lua.LString("name"), lua.LString(name))
 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))

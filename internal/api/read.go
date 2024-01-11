@@ -163,7 +163,7 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	response.OkWithData(Number, ctx)
 }
 
-// 登录
+// 登录  curl -X POST -H "Content-Type: application/json" -d '{"password":"123456","name":"root"}' http://127.0.0.1:9999/api/read/login
 func (a *ReadApi) LogIn(ctx *gin.Context) {
 	reqLog := &request.LogIn{}
 	err := ctx.BindJSON(&reqLog)
@@ -175,11 +175,11 @@ func (a *ReadApi) LogIn(ctx *gin.Context) {
 	//判断是否成功或者失败
 	isbol := isValidUser("root", reqLog.Password)
 	if isbol {
-		response.OkWithData("登录成功", ctx)
 		tk, err := generateToken(reqLog.Name)
 		if err != nil {
-			logger.Error("获取token失败")
+			logger.Info("获取token失败")
 			Token.Code = 500
+			Token.Token = "获取token失败"
 			response.OkWithData(Token, ctx)
 		}
 		Token.Code = 200
@@ -187,8 +187,8 @@ func (a *ReadApi) LogIn(ctx *gin.Context) {
 		Token.Token = tk
 		response.OkWithData(Token, ctx)
 	} else {
-		Token.Code = 500
-		response.OkWithData(Token, ctx)
+		logger.Info("登录失败")
+		response.Fail(ctx)
 	}
 }
 
@@ -436,7 +436,7 @@ func generateToken(username string) (string, error) {
 func isValidUser(username, password string) bool {
 	var user model.User
 	// 使用GORM的WHERE方法按用户名查找用户
-	error := global.GVA_USER_DB.Where("user_name = ? AND is_delete=0", username, 0).First(&user).Error
+	error := global.GVA_USER_DB.Where("user_name = ?", username).First(&user).Error
 	if error != nil {
 		return false
 	}

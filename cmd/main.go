@@ -43,6 +43,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	
 	// 分支管理器的 db
 	branchdb, err := gorm.Open(sqlite.Open("sqldb/branch.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
@@ -51,8 +52,13 @@ func main() {
 
 	//换电柜用户名密码保存
 	pwdDB, err := gorm.Open(sqlite.Open("sqldb/user.db"), &gorm.Config{Logger: newLogger})
+	if err != nil {
+		panic(err)
+	}
+
 	//初始化表
 	pwdDB.AutoMigrate(&model.User{})
+	//将连接放入缓存中
 	global.GVA_USER_DB = pwdDB
 	// banner
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)

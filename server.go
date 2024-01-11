@@ -94,6 +94,13 @@ type MessageListener interface {
 	Receive(Conn, []byte)
 }
 
+type SocCheck struct {
+	Sid uint16
+	Soc uint16
+	//充电状态 0 1
+	ChargingState uint16
+}
+
 // 连接器处理
 type Conn interface {
 	net.Conn

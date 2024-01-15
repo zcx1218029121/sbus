@@ -36,6 +36,7 @@ type Entity struct {
 	Voltage int `json:"voltage"`
 }
 
+
 //换电柜数量
 type Number struct {
 	//地址
@@ -91,6 +92,7 @@ type CabinetDetection struct {
 
 //仓室检测
 type WarehouseInspection struct {
+	ID int16 `json:"id"`
 	//电压
 	Voltage float64 `json:"voltage"`
 	//电流
@@ -133,4 +135,10 @@ type VTGDetection struct {
 	DischargeCapacity float64 `json:"dischargeCapacity"`
 	//仓室检测
 	WarehouseInspection []WarehouseInspection `json:"warehouseInspection"`
+}
+
+//开启VTG 
+type VTGstr struct{
+	//启停VTG 0 开启  1关闭
+    Start int `json:"start"`
 }

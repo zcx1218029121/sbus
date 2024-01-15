@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -108,9 +109,9 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 				entity.Online = int(point.Value)
 			}
 			//电池电压 48 V 60V
-			// if point.Name == "Capacity_V" {
-			// entity.Voltage = int(point.Value)
-			// }
+			if point.Name == "Capacity_V" {
+				entity.Voltage = int(point.Value)
+			}
 		}
 		entities[idx] = entity
 		idx++
@@ -202,7 +203,6 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	mainData, ok := groupData["mainData"]
 	if !ok {
 		logger.Info("NO battery data available")
-		return
 	}
 	for _, v := range mainData {
 		for _, point := range v {
@@ -219,7 +219,6 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 			case "WaterInvasionSensing":
 				//水侵传感  0：正常  1：报警
 				cabinetDetection.Wis = point.Value
-			default:
 			}
 		}
 	}
@@ -227,34 +226,31 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	meterData, ok := groupData["meterData"]
 	if !ok {
 		logger.Info("NO battery data available")
-		return
 	}
 	for _, v := range meterData {
 		for _, point := range v {
 			switch point.Name {
 			//相电压
 			case "UA":
-				cabinetDetection.AVg = point.Value
+				cabinetDetection.AVg = roundTo2DecimalPlaces(point.Value)
 				//电流
 			case "IA":
-				cabinetDetection.AEc = point.Value
+				cabinetDetection.AEc = roundTo2DecimalPlaces(point.Value)
 				//功率
 			case "PA":
-				cabinetDetection.APw = point.Value
+				cabinetDetection.APw = roundTo2DecimalPlaces(point.Value)
 				//A相无功功率
 			case "QA":
-				cabinetDetection.ARPw = point.Value
+				cabinetDetection.ARPw = roundTo2DecimalPlaces(point.Value)
 				//总无功功率
 			case "Q":
-				cabinetDetection.TalPw = point.Value
+				cabinetDetection.TalPw = roundTo2DecimalPlaces(point.Value)
 				//正向有功总
 			case "ONEEQP":
-				cabinetDetection.PaPg = point.Value
+				cabinetDetection.PaPg = roundTo2DecimalPlaces(point.Value)
 				//反向有功总
 			case "ONEEQN":
-				cabinetDetection.PaPt = point.Value
-			default:
-				return
+				cabinetDetection.PaPt = roundTo2DecimalPlaces(point.Value)
 			}
 		}
 	}
@@ -273,19 +269,24 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 		return
 	}
 	tables := []response.WarehouseInspection{}
-	for _, v := range batteryData {
+	for key, v := range batteryData {
 		table := response.WarehouseInspection{}
+		id, err := strconv.Atoi(key)
+		if err != nil {
+			logger.Debug("转换id失败")
+		}
+		table.ID = int16(id)
 		for _, point := range v {
 			switch point.Name {
 			case "dy":
 				//电压
-				table.Voltage = point.Value
+				table.Voltage = roundTo2DecimalPlaces(point.Value)
 			case "electricCurrent":
 				//电流
-				table.ElectricCurrent = point.Value
+				table.ElectricCurrent = roundTo2DecimalPlaces(point.Value)
 			case "power":
 				//功率
-				table.Power = point.Value
+				table.Power = roundTo2DecimalPlaces(point.Value)
 			case "gateState":
 				//门锁状态(0闭合 1打开)
 				table.GateState = point.Value
@@ -339,15 +340,15 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 			switch point.Name {
 			case "UA":
 				//电压
-				tables.DischargeVoltage = point.Value
-				tables.ItVoltage = point.Value
+				tables.DischargeVoltage = roundTo2DecimalPlaces(point.Value)
+				tables.ItVoltage = roundTo2DecimalPlaces(point.Value)
 			case "IA":
 				//电流
-				tables.DischargeEC = point.Value
-				tables.ItElectricCurrent = point.Value
+				tables.DischargeEC = roundTo2DecimalPlaces(point.Value)
+				tables.ItElectricCurrent = roundTo2DecimalPlaces(point.Value)
 			case "chargingPower":
 				//功率
-				tables.DischargePower = point.Value
+				tables.DischargePower = roundTo2DecimalPlaces(point.Value)
 			}
 		}
 	}
@@ -361,11 +362,11 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 		for _, point := range v {
 			if point.Name == "dischargePower" {
 				//放电功率
-				tables.ItPower = point.Value
+				tables.ItPower = roundTo2DecimalPlaces(point.Value)
 			}
 			if point.Name == "PV_Generation_Today" {
 				//当日放电电量
-				tables.DischargeCapacity = point.Value
+				tables.DischargeCapacity = roundTo2DecimalPlaces(point.Value)
 			}
 		}
 	}
@@ -390,6 +391,11 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 		for knum, _ := range num {
 			if key == knum {
 				tab := response.WarehouseInspection{}
+				id, err := strconv.Atoi(key)
+				if err != nil {
+					logger.Debug("转换id失败")
+				}
+				tab.ID = int16(id)
 				for _, point := range v {
 					switch point.Name {
 					case "SeriesConnection":
@@ -398,13 +404,13 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 						tab.SOC = point.Value
 					case "electricCurrent":
 						//电流
-						tab.ElectricCurrent = point.Value
+						tab.ElectricCurrent = roundTo2DecimalPlaces(point.Value)
 					case "power":
 						//功率
-						tab.Power = point.Value
+						tab.Power = roundTo2DecimalPlaces(point.Value)
 					case "voltage":
 						//电压
-						tab.Voltage = point.Value
+						tab.Voltage = roundTo2DecimalPlaces(point.Value)
 					}
 				}
 				wareh = append(wareh, tab)
@@ -413,7 +419,134 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	}
 	tables.WarehouseInspection = wareh
 	response.OkWithData("VTG检测", ctx)
+}
 
+// 开启关闭VTG
+func (r *ReadApi) StartVTG(ctx *gin.Context) {
+	start := response.VTGstr{}
+	ctx.BindJSON(&start)
+	modelsPtrs := global.GVA_STORE.All()
+	groupData := groupData(modelsPtrs)
+	//逆变器检测
+	battery, ok := groupData["battery"]
+	if !ok {
+		logger.Info("NO inverter data available")
+		return
+	}
+	//判断是否有开启逆变
+	var num = make(map[string]string, 10)
+	for key, v := range battery {
+		for _, point := range v {
+			if point.Name == "SeriesConnection" {
+				if point.Value == 1 {
+					num[key] = key
+				}
+			}
+		}
+	}
+	//开启逆变
+	if start.Start == 0 {
+		//判断开启逆变的电池是否大于2
+		if len(num) >= 2 {
+			//开启主控逆变
+			if dm, ok := global.GVA_DMS.Get("0"); ok {
+				resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "11#InverterSwitch", Value: float64(1)}}})
+				if err != nil {
+					response.OkWithData("写入失败", ctx)
+				}
+				if len(resp.Points) == 0 {
+					response.OkWithData("缓存中没有该采集数据", ctx)
+				}
+				// 校验返回的值是否全部为成功 否则返回失败
+				for _, p := range resp.Points {
+					if p.StrValue != "ok" {
+						response.OkWithData("写入失败", ctx)
+					}
+				}
+			}
+			//逆变器检测
+			inverter, ok := groupData["inverter"]
+			if !ok {
+				logger.Info("NO inverter data available")
+				return
+			}
+			//使用异步开启
+			go func() {
+				//判断逆变器状态
+				for {
+					for _, v := range inverter {
+						for _, point := range v {
+							if point.Name == "SysState" {
+								if point.Value == 0 || point.Value == 1 {
+									//设置最大使能拉
+									if dm, ok := global.GVA_DMS.Get("3"); ok {
+										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#powerControlEnablePull", Value: float64(1)}}})
+										if err != nil {
+											response.OkWithData("写入失败", ctx)
+										}
+									}
+									//设置最大放电功率
+									if dm, ok := global.GVA_DMS.Get("3"); ok {
+										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#ActivePowerExportLimit", Value: float64(100)}}})
+										if err != nil {
+											response.OkWithData("写入失败", ctx)
+										}
+									}
+									//开启远程
+									if dm, ok := global.GVA_DMS.Get("3"); ok {
+										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#RemoteOnOffControl", Value: float64(1)}}})
+										if err != nil {
+											response.OkWithData("写入失败", ctx)
+										}
+									}
+									break
+								}
+							}
+						}
+					}
+				}
+			}()
+		} else {
+			response.OkWithData("放电电池小于2个不能放电", ctx)
+		}
+
+	} else {
+		//结束逆变
+		//关闭远程
+		if dm, ok := global.GVA_DMS.Get("3"); ok {
+			_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#RemoteOnOffControl", Value: float64(0)}}})
+			if err != nil {
+				response.OkWithData("写入失败", ctx)
+			}
+		}
+		//关闭主控
+		if dm, ok := global.GVA_DMS.Get("0"); ok {
+			_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "11#InverterSwitch", Value: float64(0)}}})
+			if err != nil {
+				response.OkWithData("写入失败", ctx)
+			}
+		}
+		for _, v := range num {
+			pid, err := strconv.Atoi(v)
+			if err != nil {
+				logger.Info("转换失败在read.go 531行")
+			}
+			var mid string
+			if pid > 5 {
+				mid = "1"
+			} else {
+				mid = "0"
+			}
+			if dm, ok := global.GVA_DMS.Get(mid); ok {
+				_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "#InverterSwitch", Value: float64(0)}}})
+				if err != nil {
+					response.OkWithData("写入失败", ctx)
+				}
+			}
+		}
+
+	}
+	response.OkWithData(start, ctx)
 }
 
 // 获取token
@@ -470,4 +603,9 @@ func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
 		}
 	}
 	return grouped
+}
+
+// 保留两位小数
+func roundTo2DecimalPlaces(num float64) float64 {
+	return math.Round(num*100) / 100
 }

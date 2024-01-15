@@ -43,7 +43,7 @@ func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck, []*trcb.SocCheck) {
 	var checkNum []*trcb.SocCheck
 	var SOCNum []*trcb.SocCheck
-
+	
 	for deviceId, points := range batteryPoints {
 		sid, err := strconv.Atoi(deviceId)
 		if err != nil {
@@ -95,7 +95,7 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		}
 	}
 }
-
+ 
 // 关闭所有逆变器
 func shutDownInverters() {
 	Write("3", "12#RemoteOnOffControl", 0)

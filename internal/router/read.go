@@ -25,4 +25,6 @@ func (s *ReadRouter) Init(group *gin.RouterGroup) {
 	read.GET("/warehouseInspection", api.ApiGroupApp.ReadApi.WarehouseInspection)
 	//VTG检测
 	read.GET("/vTGDetection", api.ApiGroupApp.ReadApi.VTGDetection)
+	//开启VTG 
+	read.POST("/startVTG",api.ApiGroupApp.ReadApi.StartVTG)
 }

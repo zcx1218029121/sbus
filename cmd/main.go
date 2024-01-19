@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"time"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
@@ -42,8 +41,10 @@ func main() {
 	db, err := gorm.Open(sqlite.Open("sqldb/persistence.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
 		panic(err)
+	} else {
+		_ = db.Exec("PRAGMA journal_mode=WAL;")
 	}
-	
+
 	// 分支管理器的 db
 	branchdb, err := gorm.Open(sqlite.Open("sqldb/branch.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
@@ -81,14 +82,6 @@ func main() {
 	global.GVA_PARAMS = model.NewModel(db)
 	// 自动创建表 同时构建缓存
 	global.GVA_PARAMS.AutoMigrate()
-
-	// 参数刷新线程
-	go func() {
-		for {
-			time.Sleep(500 * time.Millisecond)
-			global.GVA_PARAMS.Refresh()
-		}
-	}()
 
 	if global.GVA_CONFIG.Local.CheckType == 1 {
 		//开启充放电检查默认10秒检查1次

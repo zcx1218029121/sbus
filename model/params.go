@@ -88,16 +88,14 @@ func (model *defaultParamModel) DeleteParamByID(id uint) error {
 
 // GetParam from cache
 func (model *defaultParamModel) GetParam(key string) (*Param, error) {
-	if resp, ok := model.cache.getParam(key); ok {
-		return resp, nil
-	} else {
-		err := model.db.Where("key=?", key).First(&resp).Error
-		if err != nil {
-			return nil, err
-		}
-
-		return resp, nil
+	var resp = &Param{}
+	err := model.db.Where("key=?", key).First(&resp).Error
+	if err != nil {
+		return nil, err
 	}
+
+	return resp, nil
+
 }
 
 // 对params的修改必须有分支管理器线程进行管理否则可能出现 并发问题

@@ -41,7 +41,7 @@ func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel, execution Execution) 
 func (m *BranchMannager) Start() {
 	defer m.ticker.Stop()
 	for {
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 
 		select {
 		case req := <-m.ch.ReciveChan():
@@ -111,11 +111,17 @@ func (m *BranchMannager) forkDone(fork *model.ForkBranch, branch *model.MainBran
 	err = m.db.Model(branch).Update("stage", fork.Index).Error
 	return err
 }
+
 func (m *BranchMannager) forkError(fork *model.ForkBranch, branch *model.MainBranch, result string) error {
-	err := m.db.Model(fork).Updates(&model.ForkBranch{Result: result, Status: 1}).Error
+	err := m.db.Model(branch).Update("stage", fork.Index).Error
 	if err != nil {
 		return err
 	}
+	err = m.db.Model(fork).Updates(&model.ForkBranch{Result: result, Status: 1}).Error
+	if err != nil {
+		return err
+	}
+	// 2.更新主干的 完成步骤数
 	err = m.db.Model(branch).Update("done", true).Error
 	return err
 }
@@ -148,6 +154,11 @@ func Exec(bf *model.ForkBranch, params map[string]string) (bool, string, error) 
 	}
 }
 func (m *BranchMannager) Notice(branch *model.MainBranch) error {
+	if global.GVA_CONFIG.Local.Log != "debug" {
+		for _, v := range branch.Branch {
+			v.Script = ""
+		}
+	}
 	req, err := json.Marshal(branch)
 	if err != nil {
 		return err
@@ -159,7 +170,7 @@ func (m *BranchMannager) ExecBranchs() {
 	defer func() {
 		if err := recover(); err != nil {
 			var waitRoom []*model.MainBranch
-			m.db.Where("done=?", false).Preload("Branch").First(&waitRoom)
+			m.db.Where("done=?", false).Preload("Branch").Find(&waitRoom)
 			for _, v := range waitRoom {
 				m.db.Model(v).Update("done", true)
 				m.NoticeDone(v)
@@ -167,7 +178,7 @@ func (m *BranchMannager) ExecBranchs() {
 		}
 	}()
 	var waitRoom []*model.MainBranch
-	m.db.Where("done=?", false).Preload("Branch").First(&waitRoom)
+	m.db.Where("done=?", false).Preload("Branch").Find(&waitRoom)
 	//将正在执行中的任务存入本地缓存
 	global.GVA_BACH = waitRoom
 	for _, branch := range waitRoom {

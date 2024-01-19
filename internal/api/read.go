@@ -77,6 +77,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 	}
 	entities := make([]response.Entity, len(batteryPoints))
 	idx := 0
+
 	for deviceKey, points := range batteryPoints {
 		id, err := strconv.Atoi(deviceKey)
 		if err != nil {
@@ -109,8 +110,12 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 				entity.Online = int(point.Value)
 			}
 			//电池电压 48 V 60V
-			if point.Name == "Capacity_V" {
-				entity.Voltage = int(point.Value)
+			if point.Name == "Capacit   y_V" {
+				if point.Value < 54 {
+					entity.Voltage = 48
+				} else {
+					entity.Voltage = 60
+				}
 			}
 		}
 		entities[idx] = entity
@@ -140,7 +145,7 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	Number.FortyEight = 0
 	Number.SixtyFour = 0
 	Number.Address = "中恒科技大厦9楼"
-	Number.Phone = ""
+	Number.Phone = "400-100078954358"
 	//统计48V 数量  判断是否在线  在判断>60
 	for _, v := range batteryPoints {
 		for _, point := range v {
@@ -153,9 +158,9 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 			}
 			//电池容量
 			if point.Name == "Capacity_V" {
-				if point.Value < float64(50) && point.Value > float64(0) {
+				if point.Value < float64(54) && point.Value > float64(0) {
 					Number.FortyEight++
-				} else if point.Value > float64(50) {
+				} else if point.Value > float64(54) {
 					Number.SixtyFour++
 				}
 			}
@@ -302,7 +307,6 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 			case "batteryInPlace":
 				//电池在位情况
 				table.BatteryInPlace = point.Value
-
 			case "chargingStart":
 				//电池充放电状态
 				if point.Value == 1 {
@@ -320,6 +324,10 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 		}
 		tables = append(tables, table)
 	}
+	//对数据做排序
+	sort.Slice(tables, func(i, j int) bool {
+		return tables[i].ID < tables[j].ID
+	})
 	response.OkWithData(tables, ctx)
 }
 
@@ -509,7 +517,6 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 		} else {
 			response.OkWithData("放电电池小于2个不能放电", ctx)
 		}
-
 	} else {
 		//结束逆变
 		//关闭远程

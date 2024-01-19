@@ -1,8 +1,10 @@
 package branch
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"time"
 	"trcb/internal/vm"
 	"trcb/request"
 	"trcb/response"
@@ -33,7 +35,10 @@ type LuaExecution struct{}
 // 脚本执行器
 func (e *LuaExecution) Exec(des string, payload string, params map[string]string) (bool, string, error) {
 	fun := vm.NewFun(payload, "", params)
-	r, err := fun.Do()
+	// 设置 lua 脚本的超时时间 如果存在执行时间超过 10 秒的线程就立刻结束 请考虑步骤的原子性
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r, err := fun.DoWithContext(ctx)
 	if err != nil {
 		return false, "", err
 	} else {

@@ -77,6 +77,7 @@ func filter(md []*trcb.Model) []*trcb.Model {
 		}
 		m.Points = needPoint
 	}
+	
 	return md
 }
 

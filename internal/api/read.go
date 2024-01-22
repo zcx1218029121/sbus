@@ -110,7 +110,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 				entity.Online = int(point.Value)
 			}
 			//电池电压 48 V 60V
-			if point.Name == "Capacit   y_V" {
+			if point.Name == "Capacity_V" {
 				if point.Value < 54 {
 					entity.Voltage = 48
 				} else {

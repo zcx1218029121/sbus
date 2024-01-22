@@ -52,12 +52,18 @@ func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck
 		}
 		var soc, Rush int
 		for _, v := range points {
+			batteryInPlace:=0
+			if v.Name=="batteryInPlace" {
+				if v.Value==1 {
+					batteryInPlace=1
+				}
+			}
 			switch v.Name {
 			case "chargingStart":
 				Rush = int(v.Value)
 			case "SOC":
 				soc = int(v.Value)
-				SOCNum = append(SOCNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc), ChargingState: uint16(Rush)})
+				SOCNum = append(SOCNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc), ChargingState: uint16(Rush),BatteryInPlace: uint16(batteryInPlace) })
 			case "SeriesConnection":
 				if v.Value == 1 {
 					checkNum = append(checkNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc)})
@@ -65,7 +71,6 @@ func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck
 			}
 		}
 	}
-
 	return checkNum, SOCNum
 }
 
@@ -86,10 +91,12 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 	for _, c := range SOCNum {
 		mid := determineMid(c.Sid)
 		pid := strconv.Itoa(int(c.Sid))
-
 		switch {
 		case c.Soc < 100 && c.ChargingState == 0:
-			Write(mid, pid+"#chargingStart", 1)
+			//电池在位才会开启否则不开启充电器
+            if c.BatteryInPlace==1 {
+				Write(mid, pid+"#chargingStart", 1)
+			}
 		case c.Soc == 100:
 			Write(mid, pid+"#chargingStart", 0)
 		}
@@ -100,7 +107,6 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 func shutDownInverters() {
 	Write("3", "12#RemoteOnOffControl", 0)
 	Write("0", "11#InverterSwitch", 0)
-
 	for i := 1; i <= 10; i++ {
 		mid := determineMid(uint16(i))
 		pid := strconv.Itoa(i)

@@ -72,7 +72,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 	//获取分组中电池数据
 	batteryPoints, ok := groupData["battery"]
 	if !ok {
-		logger.Info("NO battery data available")
+		logger.Debug("NO battery data available")
 		return
 	}
 	entities := make([]response.Entity, len(batteryPoints))
@@ -81,7 +81,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 	for deviceKey, points := range batteryPoints {
 		id, err := strconv.Atoi(deviceKey)
 		if err != nil {
-			logger.Error("Conversion exception")
+			logger.Debug("Conversion exception")
 		}
 		var entity response.Entity
 		for _, point := range points {
@@ -98,7 +98,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 			//电池是否锁定
 			param, err := global.GVA_PARAMS.GetParam(deviceKey)
 			if err != nil {
-				logger.Error("Database query failure")
+				logger.Debug("Database query failure")
 			}
 			if param != nil {
 				entity.Lock = true
@@ -133,19 +133,26 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	//从缓存中获取数据
 	modelsPtrs := global.GVA_STORE.All()
 	groupData := groupData(modelsPtrs)
-	//获取分组中电池数据
-	batteryPoints, ok := groupData["battery"]
-	if !ok {
-		logger.Info("NO battery data available")
-		return
-	}
+	var user model.User
 	Number := &response.Number{}
 	//编号
 	Number.SerialNumber = global.GVA_CONFIG.Local.Number
 	Number.FortyEight = 0
 	Number.SixtyFour = 0
-	Number.Address = "中恒科技大厦9楼"
-	Number.Phone = "400-100078954358"
+	//查询用户名root 的用户是否有address和电话
+	error := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error
+	if error != nil {
+		logger.Debug("该换电柜没有设置用户名密码和地址")
+	}
+	Number.Address = user.Address
+	Number.Phone = user.Phone
+	//获取分组中电池数据
+	batteryPoints, ok := groupData["battery"]
+	if !ok {
+		logger.Debug("NO battery data available")
+		response.OkWithData(Number, ctx)
+		return
+	}
 	//统计48V 数量  判断是否在线  在判断>60
 	for _, v := range batteryPoints {
 		for _, point := range v {
@@ -207,7 +214,7 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	//获取主控板数据
 	mainData, ok := groupData["mainData"]
 	if !ok {
-		logger.Info("NO battery data available")
+		logger.Debug("NO battery data available")
 	}
 	for _, v := range mainData {
 		for _, point := range v {
@@ -230,7 +237,7 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	//获取表计数据
 	meterData, ok := groupData["meterData"]
 	if !ok {
-		logger.Info("NO battery data available")
+		logger.Debug("NO battery data available")
 	}
 	for _, v := range meterData {
 		for _, point := range v {
@@ -270,7 +277,7 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 	//获取电池数据
 	batteryData, ok := groupData["battery"]
 	if !ok {
-		logger.Info("NO battery data available")
+		logger.Debug("NO battery data available")
 		return
 	}
 	tables := []response.WarehouseInspection{}
@@ -339,7 +346,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	//获取表计数据
 	meterData, ok := groupData["meterData"]
 	if !ok {
-		logger.Info("NO meterData data available")
+		logger.Debug("NO meterData data available")
 		return
 	}
 	//表计检测
@@ -363,7 +370,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	//逆变器检测
 	inverter, ok := groupData["inverter"]
 	if !ok {
-		logger.Info("NO inverter data available")
+		logger.Debug("NO inverter data available")
 		return
 	}
 	for _, v := range inverter {
@@ -382,7 +389,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	//逆变器检测
 	battery, ok := groupData["battery"]
 	if !ok {
-		logger.Info("NO inverter data available")
+		logger.Debug("NO inverter data available")
 		return
 	}
 	for key, v := range battery {
@@ -438,7 +445,7 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 	//逆变器检测
 	battery, ok := groupData["battery"]
 	if !ok {
-		logger.Info("NO inverter data available")
+		logger.Debug("NO inverter data available")
 		return
 	}
 	//判断是否有开启逆变
@@ -453,33 +460,21 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 		}
 	}
 	//开启逆变
-	if start.Start == 0 {
+	if start.Start == 1 {
 		//判断开启逆变的电池是否大于2
 		if len(num) >= 2 {
 			//开启主控逆变
-			if dm, ok := global.GVA_DMS.Get("0"); ok {
-				resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "11#InverterSwitch", Value: float64(1)}}})
-				if err != nil {
-					response.OkWithData("写入失败", ctx)
-				}
-				if len(resp.Points) == 0 {
-					response.OkWithData("缓存中没有该采集数据", ctx)
-				}
-				// 校验返回的值是否全部为成功 否则返回失败
-				for _, p := range resp.Points {
-					if p.StrValue != "ok" {
-						response.OkWithData("写入失败", ctx)
-					}
-				}
-			}
-			//逆变器检测
-			inverter, ok := groupData["inverter"]
-			if !ok {
-				logger.Info("NO inverter data available")
-				return
-			}
+			Write("0", "11#InverterSwitch", 1)
+			//等待10秒
+			time.Sleep(10 * time.Second)
 			//使用异步开启
 			go func() {
+				//逆变器检测
+				inverter, ok := groupData["inverter"]
+				if !ok {
+					logger.Debug("NO inverter data available")
+					return
+				}
 				//判断逆变器状态
 				for {
 					for _, v := range inverter {
@@ -487,26 +482,11 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 							if point.Name == "SysState" {
 								if point.Value == 0 || point.Value == 1 {
 									//设置最大使能拉
-									if dm, ok := global.GVA_DMS.Get("3"); ok {
-										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#powerControlEnablePull", Value: float64(1)}}})
-										if err != nil {
-											response.OkWithData("写入失败", ctx)
-										}
-									}
+									Write("3", "12#powerControlEnablePull", 1)
 									//设置最大放电功率
-									if dm, ok := global.GVA_DMS.Get("3"); ok {
-										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#ActivePowerExportLimit", Value: float64(100)}}})
-										if err != nil {
-											response.OkWithData("写入失败", ctx)
-										}
-									}
+									Write("3", "12#ActivePowerExportLimit", 100)
 									//开启远程
-									if dm, ok := global.GVA_DMS.Get("3"); ok {
-										_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#RemoteOnOffControl", Value: float64(1)}}})
-										if err != nil {
-											response.OkWithData("写入失败", ctx)
-										}
-									}
+									Write("3", "12#RemoteOnOffControl", 1)
 									break
 								}
 							}
@@ -520,19 +500,9 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 	} else {
 		//结束逆变
 		//关闭远程
-		if dm, ok := global.GVA_DMS.Get("3"); ok {
-			_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "12#RemoteOnOffControl", Value: float64(0)}}})
-			if err != nil {
-				response.OkWithData("写入失败", ctx)
-			}
-		}
+		Write("3", "12#RemoteOnOffControl", 0)
 		//关闭主控
-		if dm, ok := global.GVA_DMS.Get("0"); ok {
-			_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "11#InverterSwitch", Value: float64(0)}}})
-			if err != nil {
-				response.OkWithData("写入失败", ctx)
-			}
-		}
+		Write("0", "11#InverterSwitch", 0)
 		for _, v := range num {
 			pid, err := strconv.Atoi(v)
 			if err != nil {
@@ -544,14 +514,9 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 			} else {
 				mid = "0"
 			}
-			if dm, ok := global.GVA_DMS.Get(mid); ok {
-				_, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: "#InverterSwitch", Value: float64(0)}}})
-				if err != nil {
-					response.OkWithData("写入失败", ctx)
-				}
-			}
+			//关闭单仓逆变
+			Write(mid+"", string(rune(pid))+"#SeriesConnection", 0)
 		}
-
 	}
 	response.OkWithData(start, ctx)
 }
@@ -615,4 +580,20 @@ func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
 // 保留两位小数
 func roundTo2DecimalPlaces(num float64) float64 {
 	return math.Round(num*100) / 100
+}
+
+// 写入函数
+func Write(mid string, pid string, value uint16) {
+	if dm, ok := global.GVA_DMS.Get(mid); ok {
+		resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: pid, Value: float64(value)}}})
+		if err != nil || len(resp.Points) == 0 {
+			logger.Error("下发写入失败")
+		}
+		// 校验返回的值是否全部为成功 否则返回失败
+		for _, p := range resp.Points {
+			if p.StrValue != "ok" {
+				logger.Error("下发写入失败")
+			}
+		}
+	}
 }

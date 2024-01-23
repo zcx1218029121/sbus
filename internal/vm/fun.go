@@ -125,6 +125,8 @@ var exports = map[string]lua.LGFunction{
 	"setBachBySeq": setBachBySeq,
 	//新增修改边端用户名密码
 	"userDB": UandIUserDb,
+	//修改边端柜子安装地址和 运营商电话号码
+	"update": Updateadd,
 }
 
 func publish(L *lua.LState) int {
@@ -219,6 +221,47 @@ func UandIUserDb(L *lua.LState) int {
 			return 1
 		}
 	}
+}
+
+func Updateadd(L *lua.LState) int {
+	// 获取参数
+	address := L.Get(1).String()
+	phone := L.Get(2).String()
+
+	// 查询用户名为root的用户是否存在
+	var user model.User
+	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+		logger.Info("Failed to find user with username 'root': ", err)
+		// 返回错误信息
+		L.Push(lua.LString(err.Error()))
+		return 1
+	}
+
+	// 构造更新的字段
+	updateFields := make(map[string]interface{})
+	if address != "" && address != "null" {
+		updateFields["address"] = address
+	}
+	if phone != "" && phone != "null" {
+		updateFields["phone"] = phone
+	}
+
+	// 更新用户的地址和电话
+	if err := global.GVA_USER_DB.Model(&user).Updates(updateFields).Error; err != nil {
+		logger.Info("Failed to update address and phone: ", err)
+		// 返回错误信息
+		L.Push(lua.LString(err.Error()))
+		return 1
+	}
+	// 构建返回的Lua表
+	result := L.NewTable()
+	result.RawSetString("address", lua.LString(address))
+	result.RawSetString("phone", lua.LString(phone))
+	result.RawSetString("gid", lua.LString(global.GVA_CONFIG.Local.Number))
+
+	// 推送返回的Lua表
+	L.Push(result)
+	return 1
 }
 
 // 1 模型id

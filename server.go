@@ -97,6 +97,8 @@ type MessageListener interface {
 type SocCheck struct {
 	Sid uint16
 	Soc uint16
+	//电池在位情况
+	BatteryInPlace uint16
 	//充电状态 0 1
 	ChargingState uint16
 }

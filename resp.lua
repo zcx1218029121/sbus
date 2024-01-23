@@ -27,4 +27,9 @@ function resp.abort(msg)
     return json.encode({status = -100, msg = msg})
 end
 
+-- 指定步骤到 stage 步
+function resp.go(stage)
+    return json.encode({status = -200,stage = stage})
+end
+
 return resp

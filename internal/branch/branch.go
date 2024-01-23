@@ -76,7 +76,7 @@ func (m *BranchMannager) Start() {
 					}
 				}()
 				var outRoom []*model.MainBranch
-				m.db.Where("done=?", true).Preload("Branch").First(&outRoom)
+				m.db.Where("done=?", true).Preload("Branch").Find(&outRoom)
 				for _, v := range outRoom {
 					for _, fork := range v.Branch {
 						m.db.Unscoped().Delete(fork)
@@ -109,6 +109,17 @@ func (m *BranchMannager) forkDone(fork *model.ForkBranch, branch *model.MainBran
 	}
 	// 2.更新主干的 完成步骤数
 	err = m.db.Model(branch).Update("stage", fork.Index).Error
+	return err
+}
+
+func (m *BranchMannager) forkDoneAndGoto(fork *model.ForkBranch, branch *model.MainBranch, result string, stage uint) error {
+	// 1.更新分支的返回值
+	err := m.db.Model(fork).Update("result", result).Error
+	if err != nil {
+		return err
+	}
+	// 2.更新主干的 完成步骤数 由脚本指定前往哪个步骤
+	err = m.db.Model(branch).Update("stage", stage).Error
 	return err
 }
 
@@ -169,6 +180,7 @@ func (m *BranchMannager) ExecBranchs() {
 	// 出现不可预期的错误 强制结束所有 运行中的 branch 并通知mqtt
 	defer func() {
 		if err := recover(); err != nil {
+
 			var waitRoom []*model.MainBranch
 			m.db.Where("done=?", false).Preload("Branch").Find(&waitRoom)
 			for _, v := range waitRoom {
@@ -214,15 +226,19 @@ func (m *BranchMannager) ExecBranchs() {
 				} else {
 					params["curParms"] = "{}"
 				}
-				ok, result, err := m.execution.Exec(fork.Des, fork.Script, params)
+				ok, result, stage, err := m.execution.Exec(fork.Des, fork.Script, params)
 				if err != nil {
 					m.forkError(fork, branch, err.Error())
 					m.NoticeDone(branch)
 					break
 				}
 				if ok {
-					m.forkDone(fork, branch, result)
-					preResult = result
+					if stage >= 0 {
+						m.forkDoneAndGoto(fork, branch, result, uint(stage))
+						break
+					} else {
+						m.forkDone(fork, branch, result)
+					}
 					m.NoticeDone(branch)
 				} else {
 					break

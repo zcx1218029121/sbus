@@ -82,11 +82,8 @@ func main() {
 	global.GVA_PARAMS = model.NewModel(db)
 	// 自动创建表 同时构建缓存
 	global.GVA_PARAMS.AutoMigrate()
-
-	if global.GVA_CONFIG.Local.CheckType == 1 {
-		//开启充放电检查默认10秒检查1次
-		go core.ChargeCheck()
-	}
+	//开启充放电检查默认10秒检查1次
+	go core.ChargeCheck()
 	// 建立连接
 	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)
 	// 初始化采集器

@@ -6,16 +6,24 @@ import (
 	"trcb"
 	"trcb/global"
 	"trcb/logger"
+	"trcb/model"
 )
 
-// 充放电检查 双重检查 当脚本不执行或者没有下发充放电脚本时
+// 充放电检查开启充电检查如果没有值
 func ChargeCheck() {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
-		//读取数据库开始检查
-		groupData := groupData(global.GVA_STORE.All())
-		handleBatteryData(groupData)
+		// 查询用户名为root的用户是否存在
+		var user model.User
+		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+			logger.Info("Failed to find user with username 'root': ", err)
+		}
+		if user.Check == 1 {
+			//读取数据库开始检查
+			groupData := groupData(global.GVA_STORE.All())
+			handleBatteryData(groupData)
+		}
 	}
 }
 
@@ -43,7 +51,7 @@ func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck, []*trcb.SocCheck) {
 	var checkNum []*trcb.SocCheck
 	var SOCNum []*trcb.SocCheck
-	
+
 	for deviceId, points := range batteryPoints {
 		sid, err := strconv.Atoi(deviceId)
 		if err != nil {
@@ -52,10 +60,10 @@ func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck
 		}
 		var soc, Rush int
 		for _, v := range points {
-			batteryInPlace:=0
-			if v.Name=="batteryInPlace" {
-				if v.Value==1 {
-					batteryInPlace=1
+			batteryInPlace := 0
+			if v.Name == "batteryInPlace" {
+				if v.Value == 1 {
+					batteryInPlace = 1
 				}
 			}
 			switch v.Name {
@@ -63,7 +71,7 @@ func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck
 				Rush = int(v.Value)
 			case "SOC":
 				soc = int(v.Value)
-				SOCNum = append(SOCNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc), ChargingState: uint16(Rush),BatteryInPlace: uint16(batteryInPlace) })
+				SOCNum = append(SOCNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc), ChargingState: uint16(Rush), BatteryInPlace: uint16(batteryInPlace)})
 			case "SeriesConnection":
 				if v.Value == 1 {
 					checkNum = append(checkNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc)})
@@ -94,7 +102,7 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		switch {
 		case c.Soc < 100 && c.ChargingState == 0:
 			//电池在位才会开启否则不开启充电器
-            if c.BatteryInPlace==1 {
+			if c.BatteryInPlace == 1 {
 				Write(mid, pid+"#chargingStart", 1)
 			}
 		case c.Soc == 100:
@@ -102,7 +110,7 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		}
 	}
 }
- 
+
 // 关闭所有逆变器
 func shutDownInverters() {
 	Write("3", "12#RemoteOnOffControl", 0)

@@ -127,6 +127,60 @@ var exports = map[string]lua.LGFunction{
 	"userDB": UandIUserDb,
 	//修改边端柜子安装地址和 运营商电话号码
 	"update": Updateadd,
+	//修改检查充电执行逻辑
+	"checkBatter": CheckBatter,
+	//获取设置表数据信息
+	"getUser": getUser,
+}
+
+// 设置电池状态
+func CheckBatter(L *lua.LState) int {
+	// 获取参数
+	status := lua.LVAsNumber(L.Get(1))
+	// 查询用户名为root的用户是否存在
+	var user model.User
+	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+		logger.Info("Failed to find user with username 'root': ", err)
+		// 返回错误信息
+		L.Push(lua.LString(err.Error()))
+		return 1
+	}
+	
+	//对数据库进行更新
+	if err := global.GVA_USER_DB.Model(&user).Update("check", status).Error; err != nil {
+		// Handle the error
+		logger.Info("Failed to update column1: ", err)
+		// 返回错误信息
+		L.Push(lua.LString(err.Error()))
+		return 1
+	}
+	// 构建返回的Lua表
+	result := L.NewTable()
+	result.RawSetString("status", lua.LString(status.String()))
+	result.RawSetString("gid", lua.LString(global.GVA_CONFIG.Local.Number))
+	// 推送返回的Lua表
+	L.Push(result)
+	return 1
+}
+
+// 获取设置表数据信息
+func getUser(L *lua.LState) int {
+	// 查询用户名为root的用户是否存在
+	var user model.User
+	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+		logger.Info("Failed to find user with username 'root': ", err)
+		// 返回错误信息
+		L.Push(lua.LString(err.Error()))
+		return 1
+	}
+	result := L.NewTable()
+	result.RawSetString("address", lua.LString(user.Address))
+	result.RawSetString("phone", lua.LString(user.Phone))
+	result.RawSetString("root", lua.LString(user.Username))
+	result.RawSetString("password", lua.LString(user.Password))
+	result.RawSetString("Check", lua.LNumber(user.Check))
+	L.Push(result)
+	return 1
 }
 
 func publish(L *lua.LState) int {
@@ -227,7 +281,6 @@ func Updateadd(L *lua.LState) int {
 	// 获取参数
 	address := L.Get(1).String()
 	phone := L.Get(2).String()
-
 	// 查询用户名为root的用户是否存在
 	var user model.User
 	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {

@@ -55,6 +55,9 @@ type User struct {
 	Phone string `json:"phone"`
 	//柜编号
 	Gid string `json:"gid"`
+
+	//充放电检查 0脚本检查  1代码检查
+	Check int `json:"check"`
 }
 
 // token声明

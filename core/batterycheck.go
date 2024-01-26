@@ -19,7 +19,7 @@ func ChargeCheck() {
 		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
 			logger.Info("Failed to find user with username 'root': ", err)
 		}
-		if user.Check == 1 {
+		if user.CheckStatus == 1 {
 			//读取数据库开始检查
 			groupData := groupData(global.GVA_STORE.All())
 			handleBatteryData(groupData)

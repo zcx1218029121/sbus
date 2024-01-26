@@ -102,6 +102,7 @@ func (m *BranchMannager) NoticeDone(branch *model.MainBranch) error {
 
 // 分支完成
 func (m *BranchMannager) forkDone(fork *model.ForkBranch, branch *model.MainBranch, result string) error {
+	
 	// 1.更新分支的返回值
 	err := m.db.Model(fork).Update("result", result).Error
 	if err != nil {

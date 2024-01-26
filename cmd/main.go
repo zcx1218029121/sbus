@@ -61,6 +61,16 @@ func main() {
 	pwdDB.AutoMigrate(&model.User{})
 	//将连接放入缓存中
 	global.GVA_USER_DB = pwdDB
+	// 查询用户名为root的用户是否存在
+	var user model.User
+	if err := pwdDB.Where("username = ?", "root").First(&user).Error; err != nil {
+		logger.Error("Failed to find user with username 'root': ", err)
+	}
+	//初始化检查默认为1
+	if err := pwdDB.Model(&user).Update("check_status", 1).Error; err != nil {
+		// Handle the error
+		logger.Error("Failed to update check_status: ", err)
+	}
 	// banner
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件

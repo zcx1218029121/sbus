@@ -147,9 +147,9 @@ func CheckBatter(L *lua.LState) int {
 	}
 	
 	//对数据库进行更新
-	if err := global.GVA_USER_DB.Model(&user).Update("check", status).Error; err != nil {
+	if err := global.GVA_USER_DB.Model(&user).Update("check_status", status).Error; err != nil {
 		// Handle the error
-		logger.Info("Failed to update column1: ", err)
+		logger.Info("Failed to update check_status: ", err)
 		// 返回错误信息
 		L.Push(lua.LString(err.Error()))
 		return 1
@@ -178,7 +178,7 @@ func getUser(L *lua.LState) int {
 	result.RawSetString("phone", lua.LString(user.Phone))
 	result.RawSetString("root", lua.LString(user.Username))
 	result.RawSetString("password", lua.LString(user.Password))
-	result.RawSetString("Check", lua.LNumber(user.Check))
+	result.RawSetString("Check", lua.LNumber(user.CheckStatus))
 	L.Push(result)
 	return 1
 }

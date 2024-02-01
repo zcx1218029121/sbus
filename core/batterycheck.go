@@ -6,6 +6,7 @@ import (
 	"trcb"
 	"trcb/global"
 	"trcb/logger"
+	"trcb/model"
 )
 
 // 充放电检查 双重检查 当脚本不执行或者没有下发充放电脚本时
@@ -13,9 +14,16 @@ func ChargeCheck() {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
-		//读取数据库开始检查
-		groupData := groupData(global.GVA_STORE.All())
-		handleBatteryData(groupData)
+		// 查询用户名为root的用户是否存在
+		var user model.User
+		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+			logger.Info("Failed to find user with username 'root': ", err)
+		}
+		if user.CheckStatus == 1 {
+			//读取数据库开始检查
+			groupData := groupData(global.GVA_STORE.All())
+			handleBatteryData(groupData)
+		}
 	}
 }
 

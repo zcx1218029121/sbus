@@ -19,9 +19,10 @@ func ChargeCheck() {
 		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
 			logger.Info("Failed to find user with username 'root': ", err)
 		}
+		logger.Info("当前充电模式>>>>>>>>>>>>>",user.CheckStatus)
 		if user.CheckStatus == 1 {
 			//读取数据库开始检查
-			groupData := groupData(global.GVA_STORE.All())
+			groupData := groupData(global.GVA_STORE.All())  
 			handleBatteryData(groupData)
 		}
 	}
@@ -103,7 +104,7 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		case c.Soc < 100 && c.ChargingState == 0:
 			//电池在位才会开启否则不开启充电器
 			Write(mid, pid+"#chargingStart", 1)
-		case c.Soc == 100:
+		case c.Soc == 100:  
 			Write(mid, pid+"#chargingStart", 0)
 		}
 	}

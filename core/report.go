@@ -6,6 +6,7 @@ import (
 	"time"
 	"trcb"
 	"trcb/global"
+	"trcb/model"
 )
 
 func ReportPoint() {
@@ -57,17 +58,20 @@ func ReportParams() {
 	}
 }
 func report(res any) error {
+
 	req, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}
+
 	token := global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.ReportTopic, 1, false, req)
 	if token.Error() != nil {
 		return token.Error()
 	}
 	return nil
 }
-func filter(md []*trcb.Model) []*trcb.Model {
+//过滤清洗数据
+func filter(md []*trcb.Model) *model.Repost {
 	for _, m := range md {
 		var needPoint []trcb.Point
 		for _, p := range m.Points {
@@ -77,9 +81,57 @@ func filter(md []*trcb.Model) []*trcb.Model {
 		}
 		m.Points = needPoint
 	}
-	
-	return md
+	//数据清洗
+	resp:=cleaning(md)
+	return resp
 }
+
+// 数据清洗
+func cleaning(md []*trcb.Model) *model.Repost {
+	gmap := groupData(md)
+	result := cleanGroupedData(gmap)
+	respt := model.Repost{
+		Gid:   global.GVA_CONFIG.Local.Number,
+		GTime: time.Now(),
+		Data:  result,
+	}
+	return &respt
+}
+
+func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.DataAll {
+	var result []model.DataAll
+	for _, points := range groupedData {
+		// 构建 Data 结构体
+		for key, point := range points {
+			// 构建 PArrys 切片
+			var pArrys []model.PArrys
+			for _, p := range point {
+				pArrys = append(pArrys, model.PArrys{
+					ID:     p.ID,
+					TData:  p.Name,
+					Type:   5,
+					Name:   p.Des,
+					StrVal: p.StrValue,
+					Val:    p.Value,
+				})
+			}
+			name := ""          // 默认为空
+			if len(point) > 0 { // 检查数组是否为空
+				name = point[0].Meta["g"]
+			}
+			result = append(result, model.DataAll{
+				Device: key,
+				ID:     key,
+				Name:   name,
+				Points: pArrys,
+			})
+		}
+	}
+	return result
+}
+
+
+
 
 // http 上报分支
 type HttpReport struct {

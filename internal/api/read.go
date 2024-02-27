@@ -111,7 +111,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 			}
 			//电池电压 48 V 60V
 			if point.Name == "Capacity_V" {
-				if point.Value < 54 {    
+				if point.Value < 54 {
 					entity.Voltage = 48
 				} else {
 					entity.Voltage = 60
@@ -127,7 +127,7 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 	})
 	response.OkWithData(entities, ctx)
 }
-   
+
 // 获取编号以及数量信息
 func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	//从缓存中获取数据
@@ -283,7 +283,7 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 	tables := []response.WarehouseInspection{}
 	for key, v := range batteryData {
 		table := response.WarehouseInspection{}
-		id, err := strconv.Atoi(key) 
+		id, err := strconv.Atoi(key)
 		if err != nil {
 			logger.Debug("转换id失败")
 		}

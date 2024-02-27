@@ -11,6 +11,7 @@ type MainBranch struct {
 	Seq        string `gorm:"uniqueIndex"`
 	Opt        uint
 	gorm.Model `json:"-"`
+	//主分支状态
 	Stage      uint
 	Branch     []*ForkBranch
 	Done       bool

@@ -70,7 +70,8 @@ func report(res any) error {
 	}
 	return nil
 }
-//过滤清洗数据
+
+// 过滤清洗数据
 func filter(md []*trcb.Model) *model.Repost {
 	for _, m := range md {
 		var needPoint []trcb.Point
@@ -82,7 +83,7 @@ func filter(md []*trcb.Model) *model.Repost {
 		m.Points = needPoint
 	}
 	//数据清洗
-	resp:=cleaning(md)
+	resp := cleaning(md)
 	return resp
 }
 
@@ -105,22 +106,24 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 		for key, point := range points {
 			// 构建 PArrys 切片
 			var pArrys []model.PArrys
+			num := 0
 			for _, p := range point {
 				pArrys = append(pArrys, model.PArrys{
-					ID:     p.ID,
+					ID:     int16(num),
 					TData:  p.Name,
-					Type:   5,
+					Type:   model.Type(p.Type),
 					Name:   p.Des,
 					StrVal: p.StrValue,
 					Val:    p.Value,
 				})
+				num++
 			}
+			num = 0
 			name := ""          // 默认为空
 			if len(point) > 0 { // 检查数组是否为空
 				name = point[0].Meta["g"]
 			}
 			result = append(result, model.DataAll{
-				Device: key,
 				ID:     key,
 				Name:   name,
 				Points: pArrys,
@@ -129,9 +132,6 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 	}
 	return result
 }
-
-
-
 
 // http 上报分支
 type HttpReport struct {

@@ -13,8 +13,6 @@ type Repost struct {
 
 // 设备
 type DataAll struct {
-	//驱动id
-	Device string `json:"device"`
 	//设备模型id
 	ID string `json:"id"`
 	//设备名称
@@ -26,7 +24,7 @@ type DataAll struct {
 // 点位模型
 type PArrys struct {
 	//点位模型id
-	ID string `json:"id"`
+	ID int16 `json:"id"`
 	//点位数据项
 	TData string `json:"tData"`
 	//数据项名称
@@ -40,6 +38,7 @@ type PArrys struct {
 }
 
 type Type uint
+
 const (
 	Uint16 Type = iota
 	Int16

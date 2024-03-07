@@ -16,7 +16,6 @@ func BuildBranchChannel(bf *conf.Config) (trcb.BranchChannel, mqtt.Client) {
 			if err != nil {
 				panic(err)
 			}
-
 			return branch.NewMqttBranchChannel(cli, bf.Mqtt.SendTopic, bf.Mqtt.ReceiveTopic), cli
 		}
 		return nil, nil

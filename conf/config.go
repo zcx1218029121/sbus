@@ -26,7 +26,6 @@ type BranchMannager struct {
 	// 挂载地址
 	Mount string
 	// call Back地址
-
 }
 
 // Local 本地tcp端口及标识信息

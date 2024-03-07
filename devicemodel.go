@@ -247,7 +247,6 @@ func (d *deviceModel) ReadLoop() error {
 			d.Set(&Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
 		}(d)
 	}
-
 }
 
 func NewDeviceModel(dev Device, model Model, store StatusStorage) DeviceModel {

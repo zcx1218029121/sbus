@@ -290,9 +290,13 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 		table.ID = int16(id)
 		for _, point := range v {
 			switch point.Name {
-			case "dy":
+			case "Capacity_V":
 				//电压
-				table.Voltage = roundTo2DecimalPlaces(point.Value)
+				if point.Value > 54 {
+					table.Voltage = 48
+				} else {
+					table.Voltage = 60
+				}
 			case "electricCurrent":
 				//电流
 				table.ElectricCurrent = roundTo2DecimalPlaces(point.Value)
@@ -347,7 +351,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	meterData, ok := groupData["meterData"]
 	if !ok {
 		logger.Debug("NO meterData data available")
-		return
+		response.OkWithData("表计数据为null", ctx)
 	}
 	//表计检测
 	for _, v := range meterData {
@@ -371,7 +375,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	inverter, ok := groupData["inverter"]
 	if !ok {
 		logger.Debug("NO inverter data available")
-		return
+		response.OkWithData("没有VTG", ctx)
 	}
 	for _, v := range inverter {
 		for _, point := range v {
@@ -390,7 +394,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 	battery, ok := groupData["battery"]
 	if !ok {
 		logger.Debug("NO inverter data available")
-		return
+		response.OkWithData("电池数据为null", ctx)
 	}
 	for key, v := range battery {
 		for _, point := range v {
@@ -433,7 +437,7 @@ func (a *ReadApi) VTGDetection(ctx *gin.Context) {
 		}
 	}
 	tables.WarehouseInspection = wareh
-	response.OkWithData("VTG检测", ctx)
+	response.OkWithData(tables, ctx)
 }
 
 // 开启关闭VTG
@@ -442,12 +446,15 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 	ctx.BindJSON(&start)
 	modelsPtrs := global.GVA_STORE.All()
 	groupData := groupData(modelsPtrs)
+
 	//逆变器检测
 	battery, ok := groupData["battery"]
 	if !ok {
 		logger.Debug("NO inverter data available")
 		return
 	}
+	//等待1秒
+	time.Sleep(1 * time.Second)
 	//判断是否有开启逆变
 	var num = make(map[string]string, 10)
 	for key, v := range battery {
@@ -463,31 +470,33 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 	if start.Start == 1 {
 		//判断开启逆变的电池是否大于2
 		if len(num) >= 2 {
-			//开启主控逆变
-			Write("0", "11#InverterSwitch", 1)
-			//等待10秒
-			time.Sleep(10 * time.Second)
 			//使用异步开启
 			go func() {
-				//逆变器检测
-				inverter, ok := groupData["inverter"]
-				if !ok {
-					logger.Debug("NO inverter data available")
-					return
-				}
 				//判断逆变器状态
 				for {
-					for _, v := range inverter {
-						for _, point := range v {
-							if point.Name == "SysState" {
-								if point.Value == 0 || point.Value == 1 {
-									//设置最大使能拉
-									Write("3", "12#powerControlEnablePull", 1)
-									//设置最大放电功率
-									Write("3", "12#ActivePowerExportLimit", 100)
-									//开启远程
-									Write("3", "12#RemoteOnOffControl", 1)
-									break
+					//逆变器检测
+					inverter, ok := groupData["inverter"]
+					if !ok {
+						logger.Debug("NO inverter data available")
+					} else {
+						for _, v := range inverter {
+							for _, point := range v {
+								if point.Name == "SysState" {
+									//判断是否在线
+									if point.Value == 0 || point.Value == 1 {
+										//判断是否开启主控逆变
+										if point.Name == "12#RemoteOnOffControl" {
+											if point.Value == 0 {
+												//设置最大使能拉
+												Write("3", "12#powerControlEnablePull", 1)
+												//设置最大放电功率
+												Write("3", "12#ActivePowerExportLimit", 100)
+												//开启远程
+												Write("3", "12#RemoteOnOffControl", 1)
+												break
+											}
+										}
+									}
 								}
 							}
 						}
@@ -497,28 +506,50 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 		} else {
 			response.OkWithData("放电电池小于2个不能放电", ctx)
 		}
-	} else {
-		//结束逆变
-		//关闭远程
-		Write("3", "12#RemoteOnOffControl", 0)
-		//关闭主控
+	} else if start.Start == 0 {
+		//如果逆变器为null  则直接关闭主控板 但是不能直接关闭单仓放电
 		Write("0", "11#InverterSwitch", 0)
-		for _, v := range num {
-			pid, err := strconv.Atoi(v)
-			if err != nil {
-				logger.Info("转换失败在read.go 531行")
-			}
+		for i := 1; i < 10; i++ {
 			var mid string
-			if pid > 5 {
+			if i > 5 {
 				mid = "1"
 			} else {
 				mid = "0"
 			}
 			//关闭单仓逆变
-			Write(mid+"", string(rune(pid))+"#SeriesConnection", 0)
+			Write(mid, string(rune(i))+"#SeriesConnection", 0)
+		}
+		response.OkWithData(start, ctx)
+		//逆变器在线状态
+		inverter, ok := groupData["inverter"]
+		if !ok {
+			logger.Info("逆变器数据为null")
+		}
+		for _, v := range inverter {
+			for _, point := range v {
+				if point.Name == "RemoteOnOffControl" {
+					if point.Value == 1 {
+						//关闭远程
+						Write("3", "12#RemoteOnOffControl", 0)
+						//如果主控不为为null 则有序关闭
+						Write("0", "11#InverterSwitch", 0)
+						for i := 1; i < 10; i++ {
+							var mid string
+							if i > 5 {
+								mid = "1"
+							} else {
+								mid = "0"
+							}
+							//关闭单仓逆变
+							Write(mid, string(rune(i))+"#SeriesConnection", 0)
+						}
+						response.OkWithData(start, ctx)
+					}
+				}
+			}
 		}
 	}
-	response.OkWithData(start, ctx)
+	response.OkWithData("关闭失败条件不满足", ctx)
 }
 
 // 获取token

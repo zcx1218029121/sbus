@@ -131,6 +131,9 @@ var exports = map[string]lua.LGFunction{
 	"checkBatter": CheckBatter,
 	//获取设置表数据信息
 	"getUser": getUser,
+
+	//有序充电设置
+	"OrderlyCharging": OrderlyCharging,
 }
 
 // 设置电池状态
@@ -145,7 +148,7 @@ func CheckBatter(L *lua.LState) int {
 		L.Push(lua.LString(err.Error()))
 		return 1
 	}
-	
+
 	//对数据库进行更新
 	if err := global.GVA_USER_DB.Model(&user).Update("check_status", status).Error; err != nil {
 		// Handle the error
@@ -179,6 +182,9 @@ func getUser(L *lua.LState) int {
 	result.RawSetString("root", lua.LString(user.Username))
 	result.RawSetString("password", lua.LString(user.Password))
 	result.RawSetString("Check", lua.LNumber(user.CheckStatus))
+	result.RawSetString("StartTs", lua.LNumber(user.StartTs))
+	result.RawSetString("EndTs", lua.LNumber(user.EndTs))
+	result.RawSetString("NoChargeTimes", lua.LString(user.NoChargeTimes))
 	L.Push(result)
 	return 1
 }
@@ -192,6 +198,38 @@ func publish(L *lua.LState) int {
 	return 0
 }
 
+// 插入有序充电
+func OrderlyCharging(L *lua.LState) int {
+	var user model.User
+	//获取用户名
+	name := L.Get(1).String()
+	//StartTs 开始时间Day
+	StartTs := lua.LVAsNumber(L.Get(2))
+	//EndTs  结束时间Day
+	EndTs := lua.LVAsNumber(L.Get(3))
+	//NoChargeTimes 时间戳秒
+	NoChargeTimes := L.Get(4).String()
+	user.Username = name
+	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+		L.Push(lua.LString("The user could not be found. The cabinet is not installed 'root': " + err.Error()))
+		return 1
+	}
+	//开始day
+	user.StartTs = int64(StartTs)
+	//结束Day
+	user.EndTs = int64(EndTs)
+	//时间戳秒
+	user.NoChargeTimes = NoChargeTimes
+	if err := global.GVA_USER_DB.Updates(&user).Error; err != nil {
+		// 处理更新密码时的错误
+		L.Push(lua.LString("Orderly charge write failure>>>>" + err.Error()))
+		return 1
+	} else {
+		L.Push(lua.LString("Orderly charging written successfully"))
+		return 1
+	}
+}
+
 // 修改登录用户名密码
 func UandIUserDb(L *lua.LState) int {
 	var user model.User
@@ -199,7 +237,6 @@ func UandIUserDb(L *lua.LState) int {
 	pwd := L.Get(2).String()
 	tab := L.NewTable()
 	error := global.GVA_USER_DB.Where("username = ?", name).First(&user).Error
-	logger.Info("查询数据库是否存在该用户")
 	if error != nil {
 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
 		if err != nil {
@@ -289,7 +326,6 @@ func Updateadd(L *lua.LState) int {
 		L.Push(lua.LString(err.Error()))
 		return 1
 	}
-
 	// 构造更新的字段
 	updateFields := make(map[string]interface{})
 	if address != "" && address != "null" {
@@ -298,7 +334,6 @@ func Updateadd(L *lua.LState) int {
 	if phone != "" && phone != "null" {
 		updateFields["phone"] = phone
 	}
-
 	// 更新用户的地址和电话
 	if err := global.GVA_USER_DB.Model(&user).Updates(updateFields).Error; err != nil {
 		logger.Info("Failed to update address and phone: ", err)

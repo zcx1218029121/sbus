@@ -292,7 +292,7 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 			switch point.Name {
 			case "Capacity_V":
 				//电压
-				if point.Value > 54 {
+				if point.Value < 54 {
 					table.Voltage = 48
 				} else {
 					table.Voltage = 60

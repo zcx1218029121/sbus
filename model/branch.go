@@ -12,12 +12,12 @@ type MainBranch struct {
 	Opt        uint
 	gorm.Model `json:"-"`
 	//主分支状态
-	Stage      uint
-	Branch     []*ForkBranch
-	Done       bool
-	Params     string
-	Result     string
-	Retry      uint
+	Stage  uint
+	Branch []*ForkBranch
+	Done   bool
+	Params string
+	Result string
+	Retry  uint
 	// 最大重试次数
 	MaxRetry uint
 	//时间量状态下 是否在执行该任务  0 默认 1执行
@@ -56,9 +56,16 @@ type User struct {
 	Phone string `json:"phone"`
 	//柜编号
 	Gid string `json:"gid"`
-
 	//充放电检查 0脚本检查  1代码检查
-	CheckStatus int `json:"check"`
+	CheckStatus   int `json:"check"`
+	StartTs       int64
+	EndTs         int64
+	NoChargeTimes string `json:"times"`
+}
+
+type NoChargeTime struct {
+	StrHm int `json:"strHm"`
+	EndHm int `json:"endHm"`
 }
 
 // token声明

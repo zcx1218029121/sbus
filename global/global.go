@@ -11,6 +11,8 @@ import (
 )
 
 var (
+	//表计上送计时器
+	GVA_METERTIME int
 	// GVA_CONFIG 全局配置文件
 	GVA_CONFIG *conf.Config
 	//GVA_VP  viper 全局配置文件
@@ -23,12 +25,10 @@ var (
 	GVA_DB     *gorm.DB
 	GVA_CLI    mqtt.Client
 	GVA_API    trcb.Api
-    //缓存正在执行中的任务
+	//缓存正在执行中的任务
 	GVA_BACH []*model.MainBranch
-
 	//边端登录token
 	GVA_TOKEN []byte
-
-//边端登录DB
+	//边端登录DB
 	GVA_USER_DB *gorm.DB
 )

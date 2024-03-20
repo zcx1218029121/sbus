@@ -84,6 +84,22 @@ func filter(md []*trcb.Model) *model.Repost {
 	}
 	//数据清洗
 	resp := cleaning(md)
+	//表计过滤
+	for i, v := range resp.Data {
+		//表计ID为16
+		if v.ID == "16" {
+			//判断表计是否满足上送时间  因为其他数据是10秒上送1次 所以这里需要累加到30 才能满足表计5分钟上送1次
+			if global.GVA_METERTIME == 30 {
+				global.GVA_METERTIME = 0
+			} else {
+				global.GVA_METERTIME += 1
+				// 删除元素
+				resp.Data = append(resp.Data[:i], resp.Data[i+1:]...)
+				// 因为删除了一个元素，所以需要将索引减一，否则可能会跳过下一个元素
+				i--
+			}
+		}
+	}
 	return resp
 }
 

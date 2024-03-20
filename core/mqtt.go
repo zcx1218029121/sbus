@@ -28,7 +28,7 @@ func Mqtt(config conf.Mqtt) (mqtt.Client, error) {
 		log.Error("连接成功 ")
 	}
 	client := mqtt.NewClient(clinetOptions)
-	
+
 	if token := client.Connect(); token.Wait() && token.Error() != nil {
 		return nil, token.Error()
 	}

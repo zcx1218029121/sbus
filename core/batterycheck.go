@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 	"trcb"
@@ -11,7 +12,7 @@ import (
 
 // 充放电检查 双重检查 当脚本不执行或者没有下发充放电脚本时
 func ChargeCheck() {
-	ticker := time.NewTicker(10 * time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
 		// 查询用户名为root的用户是否存在
@@ -19,12 +20,8 @@ func ChargeCheck() {
 		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
 			logger.Info("Failed to find user with username 'root': ", err)
 		}
-		logger.Info("当前充电模式>>>>>>>>>>>>>",user.CheckStatus)
-		if user.CheckStatus == 1 {
-			//读取数据库开始检查
-			groupData := groupData(global.GVA_STORE.All())  
-			handleBatteryData(groupData)
-		}
+		groupData := groupData(global.GVA_STORE.All())
+		handleBatteryData(groupData)
 	}
 }
 
@@ -35,9 +32,7 @@ func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 		logger.Error("NO battery data available")
 		return
 	}
-
 	checkNum, SOCNum := analyzeBatteryData(batteryPoints)
-
 	switch {
 	case len(checkNum) >= 2:
 		handleMultipleInverters(checkNum)
@@ -96,15 +91,43 @@ func handleSingleInverter(checkNum []*trcb.SocCheck) {
 	shutDownInverters()
 }
 
+// 开启充电
 func handleCharging(SOCNum []*trcb.SocCheck) {
+	var user model.User
+	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+		logger.Info("没有查询到柜子装接数据 请管理员下发 柜子的用户名密码 才能进行充电")
+	}
+	var noChargeTimes []model.NoChargeTime
+	if user.NoChargeTimes == "" {
+		user.NoChargeTimes = "[]"
+	}
+	stopCharging := false
+	json.Unmarshal([]byte(user.NoChargeTimes), &noChargeTimes)
+	now := time.Now().UnixMilli()
+	if user.StartTs == 0 {
+		user.StartTs = now - 1
+	}
+	timeLocal := time.Now().In(time.FixedZone("CST", 8*3600))
+	for _, nt := range noChargeTimes {
+		if user.EndTs == 0 {
+			if timeLocal.Minute()+timeLocal.Hour()*60 < int(nt.EndHm) && timeLocal.Minute()+timeLocal.Hour()*60 > int(nt.StrHm) {
+				stopCharging = true
+			}
+		} else if user.StartTs <= now && user.EndTs >= now {
+			if timeLocal.Minute()+timeLocal.Hour()*60 < int(nt.EndHm) && timeLocal.Minute()+timeLocal.Hour()*60 > int(nt.StrHm) {
+				stopCharging = true
+			}
+		}
+	}
 	for _, c := range SOCNum {
 		mid := determineMid(c.Sid)
 		pid := strconv.Itoa(int(c.Sid))
-		switch {
-		case c.Soc < 100 && c.ChargingState == 0:
-			//电池在位才会开启否则不开启充电器
+		if stopCharging {
+			Write(mid, pid+"#chargingStart", 0)
+		} else if c.Soc < 100 && c.ChargingState == 0 {
 			Write(mid, pid+"#chargingStart", 1)
-		case c.Soc == 100:  
+		}
+		if c.Soc == 100 {
 			Write(mid, pid+"#chargingStart", 0)
 		}
 	}

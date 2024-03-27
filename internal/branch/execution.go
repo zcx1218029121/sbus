@@ -58,7 +58,6 @@ func (e *LuaExecution) Exec(des string, payload string, params map[string]string
 				return true, "", -1, nil
 
 			}
-
 			return v.(float64) == 0, string(result), -1, nil
 		} else {
 			return false, "", -1, nil

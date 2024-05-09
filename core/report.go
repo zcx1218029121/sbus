@@ -34,13 +34,18 @@ func ReportOnChange(pass ...string) {
 			return
 		case <-ticker.C:
 			shouldReport := filterAndCleanData(ignoreMap)
+
 			if len(shouldReport) > 0 {
 				wg.Add(1)
 				go func(shouldReport []*trcb.Model) {
 					defer wg.Done()
-					if err := report(cleaning(shouldReport)); err != nil {
-						log.Printf("Error reporting data: %v", err)
+					r := cleaning(shouldReport)
+					if r.Data != nil {
+						if err := report(cleaning(shouldReport)); err != nil {
+							log.Printf("Error reporting data: %v", err)
+						}
 					}
+
 				}(shouldReport)
 			}
 		}
@@ -53,7 +58,10 @@ func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {
 	shouldReport := make([]*trcb.Model, 0)
 	for _, v := range reportValue {
 		if _, ignore := ignoreMap[v.ID]; !ignore {
-			shouldReport = append(shouldReport, v)
+			if len(v.Points) > 0 {
+				shouldReport = append(shouldReport, v)
+			}
+
 		}
 	}
 	return barriers.Filter(shouldReport)

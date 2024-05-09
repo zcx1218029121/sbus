@@ -12,7 +12,7 @@ import (
 
 // 充放电检查 双重检查 当脚本不执行或者没有下发充放电脚本时
 func ChargeCheck() {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for range ticker.C {
 		// 查询用户名为root的用户是否存在

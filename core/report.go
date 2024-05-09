@@ -1,41 +1,62 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
+	"sync"
 	"time"
 	"trcb"
 	"trcb/global"
 	"trcb/model"
 )
 
-// 屏障 会过滤和上次采集相同的值
 var barriers = NewBarriers()
 
-// 当采集数据发送变化的时候上送 mqtt
-// @params pass 忽略的采集点
+// ReportOnChange 定期检查并上报变化的数据
 func ReportOnChange(pass ...string) {
+	// 使用map存储忽略的采集点ID以优化查找性能
+	ignoreMap := make(map[string]bool)
+	for _, p := range pass {
+		ignoreMap[p] = true
+	}
+
+	var wg sync.WaitGroup
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+
 	for {
-		time.Sleep(5 * time.Second)
-
-		// ! 移除电表数据
-		reportValue := global.GVA_STORE.All()
-		shouldReport := make([]*trcb.Model, 0)
-		for _, v := range reportValue {
-			for _, p := range pass {
-				if p == v.ID {
-					continue
-				}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			shouldReport := filterAndCleanData(ignoreMap)
+			if len(shouldReport) > 0 {
+				wg.Add(1)
+				go func(shouldReport []*trcb.Model) {
+					defer wg.Done()
+					if err := report(cleaning(shouldReport)); err != nil {
+						log.Printf("Error reporting data: %v", err)
+					}
+				}(shouldReport)
 			}
-
-			shouldReport = append(shouldReport, v)
-		}
-		// 需要上送的报文传过屏障
-		shouldReport = barriers.Filter(shouldReport)
-		if len(shouldReport) > 0 {
-			report(cleaning(shouldReport))
 		}
 	}
+}
+
+// filterAndCleanData 过滤数据并应用屏障
+func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {
+	reportValue := global.GVA_STORE.All()
+	shouldReport := make([]*trcb.Model, 0)
+	for _, v := range reportValue {
+		if _, ignore := ignoreMap[v.ID]; !ignore {
+			shouldReport = append(shouldReport, v)
+		}
+	}
+	return barriers.Filter(shouldReport)
 }
 
 func ReportPoint() {

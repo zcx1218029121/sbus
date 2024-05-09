@@ -9,6 +9,35 @@ import (
 	"trcb/model"
 )
 
+// 屏障 会过滤和上次采集相同的值
+var barriers = NewBarriers()
+
+// 当采集数据发送变化的时候上送 mqtt
+// @params pass 忽略的采集点
+func ReportOnChange(pass ...string) {
+	for {
+		time.Sleep(5 * time.Second)
+
+		// ! 移除电表数据
+		reportValue := global.GVA_STORE.All()
+		shouldReport := make([]*trcb.Model, 0)
+		for _, v := range reportValue {
+			for _, p := range pass {
+				if p == v.ID {
+					continue
+				}
+			}
+
+			shouldReport = append(shouldReport, v)
+		}
+		// 需要上送的报文传过屏障
+		shouldReport = barriers.Filter(shouldReport)
+		if len(shouldReport) > 0 {
+			report(cleaning(shouldReport))
+		}
+	}
+}
+
 func ReportPoint() {
 	for {
 		params, err := global.GVA_PARAMS.GetParam("Interval")

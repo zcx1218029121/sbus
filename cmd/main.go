@@ -115,6 +115,8 @@ func main() {
 	if global.GVA_CLI != nil {
 		go core.ReportParams()
 		go core.ReportPoint()
+		// 变换数据上送
+		go core.ReportOnChange("16")
 	}
 
 	if global.GVA_CONFIG.Local.Port == "" {
@@ -122,7 +124,7 @@ func main() {
 	} else {
 		r.Run(global.GVA_CONFIG.Local.Port)
 	}
-	
+
 }
 func banner() string {
 	return `

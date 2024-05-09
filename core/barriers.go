@@ -33,8 +33,6 @@ func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
 			if v, ok := b.ValueShadow.Load(b.token(modle.ID, point.ID)); ok {
 				// 获取到影子
 				shadow := v.(PointWapper)
-				// 遍历modle.Points
-
 				// 获取到影子中的point
 				shadowPoint := shadow.Point
 				// 如果值变化了
@@ -48,13 +46,12 @@ func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
 			} else {
 				// 没获取到影子 直接返回
 				respModle.Points = append(respModle.Points, point)
-
 				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{modle.ID, point})
 			}
-
+		}
+		if len(respModle.Points) > 0 {
 			resp = append(resp, respModle)
 		}
-
 	}
 	return resp
 

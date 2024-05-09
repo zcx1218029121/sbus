@@ -25,16 +25,14 @@ func ReportOnChange(pass ...string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			shouldReport := filterAndCleanData(ignoreMap)
-
 			if len(shouldReport) > 0 {
 				wg.Add(1)
 				go func(shouldReport []*trcb.Model) {

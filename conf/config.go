@@ -43,6 +43,9 @@ type Local struct {
 	Number string
 	//电池检查 0 不开启  1 开启
 	CheckType int
+
+	// 分支执行的超时时间
+	TimeOut int
 }
 type Device struct {
 	// tcp 地址

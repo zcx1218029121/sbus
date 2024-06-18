@@ -36,7 +36,6 @@
     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400408!B!16", ID = "4#openTheDoor", Name = "openTheDoor", Rate = 1, Act = 2, des = "门锁打开(1 开门)", Symbol = "int" },
     { "meta" = { "device" = "4", "g" = "单仓数据4" }, Address = "4!400409!B!16", ID = "4#riskControl", Name = "riskControl", Rate = 1, des = "风控温度阈值(预留)", Symbol = "int" },
 
-
     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400150!B!16", ID = "6#status", Name = "status", Rate = 1, des = "系统状态", Symbol = "int" },
     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400151!B!16", ID = "6#electricCurrent", Name = "electricCurrent", Rate = 1, des = "电流", Symbol = "mA" },
     { "meta" = { "device" = "6", "g" = "单仓数据6" }, Address = "6!400152!B!16", ID = "6#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC" },

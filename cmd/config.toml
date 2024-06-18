@@ -20,13 +20,11 @@ CheckType=1
 "Interval" = 60
 [BranchMannager]
 "Type"=0
-
 [Devices]
 "1" = { "p" = "modbus", "rtu" = { "name" = "com1", "Baud" = 9600, "Parity" = "N" } }
 
 [Model]
 "0" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-    { "meta" = { "device" = "11", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400001!B!16", ID = "11#status", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" },
-   
+    { "meta" = {}, Address = "1!400001!B!16", ID = "11#status", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" },
 ] }
 

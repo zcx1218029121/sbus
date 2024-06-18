@@ -23,6 +23,7 @@ func Test_Name(t *testing.T) {
 	}}
 
 	resp = b.Filter([]*trcb.Model{newValue})
+	// 判断穿透长度
 	if len(resp[0].Points) != 1 {
 		t.Fatalf("exp 1 but got %d", len((resp[0].Points)))
 	}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"math"
+	"math/rand"
 	"sort"
 	"strconv"
 	"time"
@@ -65,66 +66,79 @@ func (a *ReadApi) Manual(ctx *gin.Context) {
 
 // 边端获取仓室数据(针对换电柜使用)
 func (r *ReadApi) GetAll(ctx *gin.Context) {
-	//从缓存中获取数据
-	modelsPtrs := global.GVA_STORE.All()
-	// models := make([]*trcb.Model, len(modelsPtrs))
-	groupData := groupData(modelsPtrs)
-	//获取分组中电池数据
-	batteryPoints, ok := groupData["battery"]
-	if !ok {
-		logger.Debug("NO battery data available")
-		return
-	}
-	entities := make([]response.Entity, len(batteryPoints))
-	idx := 0
+	// //从缓存中获取数据
+	// modelsPtrs := global.GVA_STORE.All()
+	// // models := make([]*trcb.Model, len(modelsPtrs))
+	// groupData := groupData(modelsPtrs)
+	// //获取分组中电池数据
+	// batteryPoints, ok := groupData["battery"]
+	// if !ok {
+	// 	logger.Debug("NO battery data available")
+	// 	return
+	// }
+	// entities := make([]response.Entity, len(batteryPoints))
+	// idx := 0
 
-	for deviceKey, points := range batteryPoints {
-		id, err := strconv.Atoi(deviceKey)
-		if err != nil {
-			logger.Debug("Conversion exception")
+	// for deviceKey, points := range batteryPoints {
+	// 	id, err := strconv.Atoi(deviceKey)
+	// 	if err != nil {
+	// 		logger.Debug("Conversion exception")
+	// 	}
+	// 	var entity response.Entity
+	// 	for _, point := range points {
+	// 		//设置id
+	// 		entity.ID = id
+	// 		//设置soc
+	// 		if point.Name == "SOC" {
+	// 			entity.SOC = int(point.Value)
+	// 		}
+	// 		//仓门指示灯
+	// 		if point.Name == "cabinLight" {
+	// 			entity.CabinLight = int(point.Value)
+	// 		}
+	// 		//电池是否锁定
+	// 		param, err := global.GVA_PARAMS.GetParam(deviceKey)
+	// 		if err != nil {
+	// 			logger.Debug("Database query failure")
+	// 		}
+	// 		if param != nil {
+	// 			entity.Lock = true
+	// 		} else {
+	// 			entity.Lock = false
+	// 		}
+	// 		//电池是否在线 0离线 1在线
+	// 		if point.Name == "batteryInPlace" {
+	// 			entity.Online = int(point.Value)
+	// 		}
+	// 		//电池电压 48 V 60V
+	// 		if point.Name == "Capacity_V" {
+	// 			if point.Value < 54 {
+	// 				entity.Voltage = 48
+	// 			} else {
+	// 				entity.Voltage = 60
+	// 			}
+	// 		}
+	// 	}
+	// 	entities[idx] = entity
+	// 	idx++
+	// }
+	// // 根据 ID 字段排序
+	// sort.Slice(entities, func(i, j int) bool {
+	// 	return entities[i].ID < entities[j].ID
+	// })
+	rand.Seed(time.Now().UnixNano()) // 设置随机数种子
+	var entities []response.Entity
+	for i := 1; i <= 15; i++ {
+		entity := response.Entity{
+			ID:         i,
+			SOC:        rand.Intn(101),       // 0 到 100 的随机数
+			CabinLight: rand.Intn(4),         // 0 到 3 的随机数
+			Lock:       rand.Intn(2) == 0,    // true 或 false 随机
+			Online:     rand.Intn(2),         // 0 或 1 的随机数
+			Voltage:    48 + 12*rand.Intn(2), // 48 或 60 的随机数
 		}
-		var entity response.Entity
-		for _, point := range points {
-			//设置id
-			entity.ID = id
-			//设置soc
-			if point.Name == "SOC" {
-				entity.SOC = int(point.Value)
-			}
-			//仓门指示灯
-			if point.Name == "cabinLight" {
-				entity.CabinLight = int(point.Value)
-			}
-			//电池是否锁定
-			param, err := global.GVA_PARAMS.GetParam(deviceKey)
-			if err != nil {
-				logger.Debug("Database query failure")
-			}
-			if param != nil {
-				entity.Lock = true
-			} else {
-				entity.Lock = false
-			}
-			//电池是否在线 0离线 1在线
-			if point.Name == "batteryInPlace" {
-				entity.Online = int(point.Value)
-			}
-			//电池电压 48 V 60V
-			if point.Name == "Capacity_V" {
-				if point.Value < 54 {
-					entity.Voltage = 48
-				} else {
-					entity.Voltage = 60
-				}
-			}
-		}
-		entities[idx] = entity
-		idx++
+		entities = append(entities, entity)
 	}
-	// 根据 ID 字段排序
-	sort.Slice(entities, func(i, j int) bool {
-		return entities[i].ID < entities[j].ID
-	})
 	response.OkWithData(entities, ctx)
 }
 

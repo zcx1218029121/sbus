@@ -111,14 +111,13 @@ func main() {
 		}
 	}
 	go branch.NewBranchMannager(branchdb, branchChannel, branch.NewExecution(0)).Start()
-
 	if global.GVA_CLI != nil {
 		go core.ReportParams()
-		go core.ReportPoint()
+		// 全量数据上送
+		go core.ReportPoint(global.GVA_CONFIG.Full)
 		// 变换数据上送
-		go core.ReportOnChange("16")
+		go core.ReportOnChange(global.GVA_CONFIG.Full.Model...)
 	}
-
 	if global.GVA_CONFIG.Local.Port == "" {
 		r.Run(":9998")
 	} else {

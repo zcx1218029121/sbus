@@ -107,7 +107,7 @@ func main() {
 
 	if global.GVA_CLI != nil {
 		go core.ReportParams()
-		go core.ReportPoint()
+		//go core.ReportPoint()
 	}
 
 	if global.GVA_CONFIG.Local.Port == "" {

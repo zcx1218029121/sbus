@@ -217,8 +217,11 @@ func (e *ExceptionError) Error() string {
 }
 func verify(reqSlaveID, rspSlaveID uint8, reqPDU, rspPDU ProtocolDataUnit) error {
 	switch {
-	case reqSlaveID != rspSlaveID: // Check slaveID same
-		return fmt.Errorf("modbus: response slave id '%v' does not match request '%v'", rspSlaveID, reqSlaveID)
+	case reqSlaveID != rspSlaveID:
+		if reqSlaveID != 0 {
+			// Check slaveID same
+			return fmt.Errorf("modbus: response slave id '%v' does not match request '%v'", rspSlaveID, reqSlaveID)
+		}
 
 	case rspPDU.FuncCode != reqPDU.FuncCode: // Check correct function code returned (exception)
 		return responseError(rspPDU)
@@ -261,7 +264,8 @@ func Read[T Number](bf *bytes.Buffer, order binary.ByteOrder) float64 {
 	return read[T](bf, order)
 }
 
-/**
+/*
+*
 Int16 Type = iota
 Uint16
 Int32
@@ -271,7 +275,8 @@ Float64
 Int64
 Uint64
 )
-**/
+*
+*/
 func writePoint(p *modbusPoint) []byte {
 	value := p.Value / p.Rate
 	switch p.Type {

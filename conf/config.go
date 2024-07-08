@@ -20,7 +20,14 @@ type Config struct {
 	BranchMannager BranchMannager
 	CallBack       string
 	PostPath       string
+	// 需要全量上送的
+	Full           Full
 }
+type Full struct {
+	Model    []string
+	Interval uint
+}
+
 type BranchMannager struct {
 	Type uint
 	// 挂载地址

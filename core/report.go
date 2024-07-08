@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 	"trcb"
+	"trcb/conf"
 	"trcb/global"
 	"trcb/model"
 )
@@ -20,12 +21,10 @@ func ReportOnChange(pass ...string) {
 	for _, p := range pass {
 		ignoreMap[p] = true
 	}
-
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
@@ -43,7 +42,6 @@ func ReportOnChange(pass ...string) {
 							log.Printf("Error reporting data: %v", err)
 						}
 					}
-
 				}(shouldReport)
 			}
 		}
@@ -65,23 +63,18 @@ func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {
 	return barriers.Filter(shouldReport)
 }
 
-func ReportPoint() {
+func ReportPoint(full conf.Full) {
 	for {
-		params, err := global.GVA_PARAMS.GetParam("Interval")
-		if err == nil {
-			v, err := strconv.Atoi(params.Value)
-			if err == nil {
-				time.Sleep(time.Duration(v) * time.Second)
-			} else {
-				time.Sleep(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
+		for _, id := range full.Model {
+			data, ok := global.GVA_STORE.Get(id)
+			if ok {
+				err := report(filter([]*trcb.Model{data}))
+				if err != nil {
+					log.Error(err.Error())
+				}
 			}
-		} else {
-			time.Sleep(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
 		}
-		err = report(filter(global.GVA_STORE.All()))
-		if err != nil {
-			log.Error(err.Error())
-		}
+		time.Sleep(time.Duration(full.Interval) * time.Second)
 	}
 }
 func ReportParams() {
@@ -114,12 +107,10 @@ func ReportParams() {
 	}
 }
 func report(res any) error {
-
 	req, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}
-
 	token := global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.ReportTopic, 1, false, req)
 	if token.Error() != nil {
 		return token.Error()
@@ -141,21 +132,21 @@ func filter(md []*trcb.Model) *model.Repost {
 	//数据清洗
 	resp := cleaning(md)
 	//表计过滤
-	for i, v := range resp.Data {
-		//表计ID为16
-		if v.ID == "16" {
-			//判断表计是否满足上送时间  因为其他数据是10秒上送1次 所以这里需要累加到30 才能满足表计5分钟上送1次
-			if global.GVA_METERTIME == 30 {
-				global.GVA_METERTIME = 0
-			} else {
-				global.GVA_METERTIME += 1
-				// 删除元素
-				resp.Data = append(resp.Data[:i], resp.Data[i+1:]...)
-				// 因为删除了一个元素，所以需要将索引减一，否则可能会跳过下一个元素
-				i--
-			}
-		}
-	}
+	// for i, v := range resp.Data {
+	// 	//表计ID为16
+	// 	if v.ID == "16" {
+	// 		//判断表计是否满足上送时间  因为其他数据是10秒上送1次 所以这里需要累加到30 才能满足表计5分钟上送1次
+	// 		if global.GVA_METERTIME == 30 {
+	// 			global.GVA_METERTIME = 0
+	// 		} else {
+	// 			global.GVA_METERTIME += 1
+	// 			// 删除元素
+	// 			resp.Data = append(resp.Data[:i], resp.Data[i+1:]...)
+	// 			// 因为删除了一个元素，所以需要将索引减一，否则可能会跳过下一个元素
+	// 			i--
+	// 		}
+	// 	}
+	// }
 	return resp
 }
 
@@ -175,7 +166,9 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 	var result []model.DataAll
 	for _, points := range groupedData {
 		// 构建 Data 结构体
+
 		for key, point := range points {
+
 			// 构建 PArrys 切片
 			var pArrys []model.PArrys
 			num := 0

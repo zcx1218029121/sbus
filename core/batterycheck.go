@@ -157,12 +157,14 @@ func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
 	grouped := make(map[string]map[string][]trcb.Point)
 	for _, model := range models {
 		for _, point := range model.Points {
-			typeKey := point.Meta["type"]     // 从map 中获取type 值
-			deviceKey := point.Meta["device"] //从map 中获取device值
-			if _, ok := grouped[typeKey]; !ok {
-				grouped[typeKey] = make(map[string][]trcb.Point)
+			if point.Er == true {
+				typeKey := point.Meta["type"]     // 从map 中获取type 值
+				deviceKey := point.Meta["device"] //从map 中获取device值
+				if _, ok := grouped[typeKey]; !ok {
+					grouped[typeKey] = make(map[string][]trcb.Point)
+				}
+				grouped[typeKey][deviceKey] = append(grouped[typeKey][deviceKey], point)
 			}
-			grouped[typeKey][deviceKey] = append(grouped[typeKey][deviceKey], point)
 		}
 	}
 	return grouped

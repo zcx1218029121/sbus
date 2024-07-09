@@ -41,7 +41,7 @@ CheckType=0
     { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400152!B!16", ID = "1#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400157!B!16", ID = "1#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, ID = "1#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['1#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400401!B!16", ID = "1#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400401!B!16", ID = "1#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400402!B!16", ID = "1#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
     { "meta" = { "device" = "1", "g" = "单仓数据1", "type" = "battery" }, Address = "1!400180!B!16", ID = "1#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -72,7 +72,7 @@ CheckType=0
     { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400152!B!16", ID = "2#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400157!B!16", ID = "2#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, ID = "2#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['2#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400401!B!16", ID = "2#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400401!B!16", ID = "2#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400402!B!16", ID = "2#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
     { "meta" = { "device" = "2", "g" = "单仓数据2", "type" = "battery" }, Address = "2!400180!B!16", ID = "2#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -102,7 +102,7 @@ CheckType=0
     { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400152!B!16", ID = "3#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400157!B!16", ID = "3#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, ID = "3#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['3#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400401!B!16", ID = "3#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400401!B!16", ID = "3#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400402!B!16", ID = "3#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
     { "meta" = { "device" = "3", "g" = "单仓数据3", "type" = "battery" }, Address = "3!400180!B!16", ID = "3#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -132,7 +132,7 @@ CheckType=0
     { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400152!B!16", ID = "4#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true},
     { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400157!B!16", ID = "4#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, ID = "4#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['4#dy'] / 100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400401!B!16", ID = "4#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400401!B!16", ID = "4#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400402!B!16", ID = "4#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "4", "g" = "单仓数据4", "type" = "battery" }, Address = "4!400180!B!16", ID = "4#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -164,7 +164,7 @@ CheckType=0
     { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400152!B!16", ID = "5#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400157!B!16", ID = "5#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, ID = "5#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['5#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400401!B!16", ID = "5#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400401!B!16", ID = "5#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400402!B!16", ID = "5#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
      { "meta" = { "device" = "5", "g" = "单仓数据5", "type" = "battery" }, Address = "5!400180!B!16", ID = "5#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -197,7 +197,7 @@ CheckType=0
     { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400152!B!16", ID = "6#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400157!B!16", ID = "6#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, ID = "6#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['6#dy'] /100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400401!B!16", ID = "6#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int", Er =true },
+    { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400401!B!16", ID = "6#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int", Er =true },
     { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400402!B!16", ID = "6#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "6", "g" = "单仓数据6", "type" = "battery" }, Address = "6!400180!B!16", ID = "6#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -228,7 +228,7 @@ CheckType=0
     { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400152!B!16", ID = "7#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400157!B!16", ID = "7#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, ID = "7#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['7#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400401!B!16", ID = "7#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400401!B!16", ID = "7#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400402!B!16", ID = "7#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "7", "g" = "单仓数据7", "type" = "battery" }, Address = "7!400180!B!16", ID = "7#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -259,7 +259,7 @@ CheckType=0
     { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400152!B!16", ID = "8#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400157!B!16", ID = "8#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV" },
     { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, ID = "8#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['8#dy'] /100", Symbol = "V", Er =true },
-    { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400401!B!16", ID = "8#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400401!B!16", ID = "8#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400402!B!16", ID = "8#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "8", "g" = "单仓数据8", "type" = "battery" }, Address = "8!400180!B!16", ID = "8#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -289,7 +289,7 @@ CheckType=0
     { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400152!B!16", ID = "9#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400157!B!16", ID = "9#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, ID = "9#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['9#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400401!B!16", ID = "9#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400401!B!16", ID = "9#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400402!B!16", ID = "9#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
     { "meta" = { "device" = "9", "g" = "单仓数据9", "type" = "battery" }, Address = "9!400180!B!16", ID = "9#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -319,7 +319,7 @@ CheckType=0
     { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400152!B!16", ID = "10#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400157!B!16", ID = "10#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, ID = "10#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['10#dy']/100", Symbol = "V", Er =true },
-    { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400401!B!16", ID = "10#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400401!B!16", ID = "10#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400402!B!16", ID = "10#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "10", "g" = "单仓数据10", "type" = "battery" }, Address = "10!400180!B!16", ID = "10#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -352,7 +352,7 @@ CheckType=0
     { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!400152!B!16", ID = "11#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!4001512!B!16", ID = "11#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, ID = "11#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['11#dy'] /100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!400401!B!16", ID = "11#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int", Er =true },
+    { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!400401!B!16", ID = "11#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int", Er =true },
     { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!400402!B!16", ID = "11#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "11", "g" = "单仓数据11", "type" = "battery" }, Address = "11!400180!B!16", ID = "11#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -381,7 +381,7 @@ CheckType=0
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400152!B!16", ID = "12#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!4001512!B!16", ID = "12#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, ID = "12#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['12#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400401!B!16", ID = "12#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400401!B!16", ID = "12#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400402!B!16", ID = "12#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400180!B!16", ID = "12#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
     { "meta" = { "device" = "12", "g" = "单仓数据12", "type" = "battery" }, Address = "12!400181!B!16", ID = "12#dx2", Name = "dx2", Rate = 0.1, des = "温度(电芯2)", Symbol = "int" },
@@ -409,7 +409,7 @@ CheckType=0
     { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!400152!B!16", ID = "13#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!4001512!B!16", ID = "13#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV" },
     { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, ID = "13#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['13#dy'] /100", Symbol = "V", Er =true },
-    { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!400401!B!16", ID = "13#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!400401!B!16", ID = "13#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!400402!B!16", ID = "13#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "13", "g" = "单仓数13", "type" = "battery" }, Address = "13!400180!B!16", ID = "13#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -438,7 +438,7 @@ CheckType=0
     { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!400152!B!16", ID = "14#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!4001512!B!16", ID = "14#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, ID = "14#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['14#dy']/100", Symbol = "V", Er =true},
-    { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!400401!B!16", ID = "14#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!400401!B!16", ID = "14#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!400402!B!16", ID = "14#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int" , Er =true},
 
     { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "14!400180!B!16", ID = "14#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },
@@ -468,7 +468,7 @@ CheckType=0
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!400152!B!16", ID = "15#SOC", Name = "SOC", Rate = 1, des = "SOC", Symbol = "SOC", Er =true },
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!4001512!B!16", ID = "15#dy", Name = "dy", Rate = 1, des = "电池包电压", Symbol = "mV"},
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, ID = "15#voltage", Name = "voltage", Rate = 1, des = "电池包电压",Ca="return dm['15#dy']/100", Symbol = "V", Er =true },
-    { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!400401!B!16", ID = "15#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0闭合 1打开)", Symbol = "int" , Er =true},
+    { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!400401!B!16", ID = "15#gateState", Name = "gateState", Rate = 1, des = "门锁状态(0开,1关)", Symbol = "int" , Er =true},
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!400402!B!16", ID = "15#batteryInPlace", Name = "batteryInPlace", Rate = 1, des = "电池在位情况(1在位 0离线)", Symbol = "int", Er =true },
 
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, Address = "15!400180!B!16", ID = "15#dx1", Name = "dx1", Rate = 0.1, des = "温度(电芯1)", Symbol = "int" },

@@ -14,7 +14,7 @@ type Barriers interface {
 	Filter([]*trcb.Model) []*trcb.Model
 }
 
-// 数据上送的屏障 采集数据会在这里存一个 影子 如果出现数据变化就会拦截 
+// 数据上送的屏障 采集数据会在这里存一个 影子 如果出现数据变化就会拦截
 type barriersImpl struct {
 	ValueShadow sync.Map
 }
@@ -36,15 +36,20 @@ func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
 				// 获取到影子中的point
 				shadowPoint := shadow.Point
 				// 如果值变化了
-				if point.Value != shadowPoint.Value {
-					respModle.Points = append(respModle.Points, point)
-
+				if point.Type == trcb.Hex || point.Type == trcb.Str {
+					if point.StrValue != shadow.StrValue {
+						respModle.Points = append(respModle.Points, point)
+					}
+				} else {
+					if point.Value != shadowPoint.Value {
+						respModle.Points = append(respModle.Points, point)
+					}
 				}
 				// 更新影子
 				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{modle.ID, point})
 
 			} else {
-				// 没获取到影子 直接返回   
+				// 没获取到影子 直接返回
 				respModle.Points = append(respModle.Points, point)
 				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{modle.ID, point})
 			}

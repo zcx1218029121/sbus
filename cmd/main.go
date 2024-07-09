@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
@@ -31,12 +32,16 @@ var (
 )
 
 func main() {
+
+	// 解析出程序所在的目录
+
 	newLogger := glogger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
 		glogger.Config{
 			IgnoreRecordNotFoundError: true,
 		},
 	)
+	global.Barriers = trcb.NewBarriers()
 	// 参数持久化 db
 	db, err := gorm.Open(sqlite.Open("sqldb/persistence.db"), &gorm.Config{Logger: newLogger})
 	if err != nil {
@@ -75,6 +80,15 @@ func main() {
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	// 初始化配置文件
 	global.GVA_VP = core.Viper()
+
+	path := "/data/data/com.termux/files/home/sbus/sbus-linux-arm-0.0.1"
+	if global.GVA_CONFIG.Lua != "" {
+		path = global.GVA_CONFIG.Lua
+	}
+	path = filepath.Join(path, "lua")
+	global.LUA_PATH = fmt.Sprintf("package.path = '%s/' .. [[/?.lua]] ", path)
+	println(global.LUA_PATH)
+
 	logPath := "./data/gateway.log"
 	if global.GVA_CONFIG.Local.LogFile != "" {
 		logPath = global.GVA_CONFIG.Local.LogFile

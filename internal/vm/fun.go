@@ -15,6 +15,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const Request = "local resp = require(\"resp\") "
+
 // lua 方法抽象
 var ErrNoPayLoad = errors.New("no payload and path is nil")
 
@@ -42,7 +44,8 @@ func (f *Fun) Do() (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		err = l.DoString(f.Payload)
+		payload := global.LUA_PATH + Request + f.Payload
+		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
 	}
@@ -55,7 +58,6 @@ func (f *Fun) Do() (H, error) {
 		if err != nil {
 			return nil, err
 		}
-
 		return *resp, nil
 	}
 }
@@ -73,7 +75,8 @@ func (f *Fun) DoWithContext(ctx context.Context) (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		err = l.DoString(f.Payload)
+		payload := global.LUA_PATH + Request + f.Payload
+		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
 	}
@@ -134,6 +137,7 @@ var exports = map[string]lua.LGFunction{
 
 	//有序充电设置
 	"OrderlyCharging": OrderlyCharging,
+	"reset":           reset,
 }
 
 // 设置电池状态
@@ -516,6 +520,11 @@ func checkNot(L *lua.LState) int {
 func wait(L *lua.LState) int {
 	waitTime := lua.LVAsNumber(L.Get(-1))
 	time.Sleep(time.Duration(waitTime) * time.Millisecond)
+	return 0
+}
+
+func reset(L *lua.LState) int {
+	global.Barriers.Reset()
 	return 0
 }
 

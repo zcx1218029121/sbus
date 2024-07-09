@@ -12,8 +12,6 @@ import (
 	"trcb/model"
 )
 
-var barriers = NewBarriers()
-
 // ReportOnChange 定期检查并上报变化的数据
 func ReportOnChange(pass ...string) {
 	// 使用map存储忽略的采集点ID以优化查找性能
@@ -60,7 +58,7 @@ func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {
 
 		}
 	}
-	return barriers.Filter(shouldReport)
+	return global.Barriers.Filter(shouldReport)
 }
 
 func ReportPoint(full conf.Full) {

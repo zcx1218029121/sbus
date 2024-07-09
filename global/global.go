@@ -31,4 +31,8 @@ var (
 	GVA_TOKEN []byte
 	//边端登录DB
 	GVA_USER_DB *gorm.DB
+
+	Barriers trcb.Barriers
+
+	LUA_PATH string
 )

@@ -1,33 +1,36 @@
-package core
+package trcb
 
 import (
 	"sync"
-	"trcb"
 )
 
 type PointWapper struct {
 	mid string
-	trcb.Point
+	Point
 }
 
 type Barriers interface {
-	Filter([]*trcb.Model) []*trcb.Model
+	Filter([]*Model) []*Model
+	Reset()
 }
 
 // 数据上送的屏障 采集数据会在这里存一个 影子 如果出现数据变化就会拦截
 type barriersImpl struct {
 	ValueShadow sync.Map
+	sync.Mutex
 }
 
 func NewBarriers() Barriers {
 	return &barriersImpl{}
 }
 
-// 多线程调用的话 会出现脏值 该方法并没有对线程进行加锁
-func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
-	resp := make([]*trcb.Model, 0)
+// 过滤
+func (b *barriersImpl) Filter(newValue []*Model) []*Model {
+	b.Lock()
+	defer b.Unlock()
+	resp := make([]*Model, 0)
 	for _, modle := range newValue {
-		respModle := &trcb.Model{ID: modle.ID, Name: modle.Name, Points: make([]trcb.Point, 0)}
+		respModle := &Model{ID: modle.ID, Name: modle.Name, Points: make([]Point, 0)}
 		// 与ValueShadow 里面的 PointWapper 对比值如果值变化 则通过屏障
 		for _, point := range modle.Points {
 			if v, ok := b.ValueShadow.Load(b.token(modle.ID, point.ID)); ok {
@@ -36,7 +39,7 @@ func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
 				// 获取到影子中的point
 				shadowPoint := shadow.Point
 				// 如果值变化了
-				if point.Type == trcb.Hex || point.Type == trcb.Str {
+				if point.Type == Hex || point.Type == Str {
 					if point.StrValue != shadow.StrValue {
 						respModle.Points = append(respModle.Points, point)
 					}
@@ -60,6 +63,13 @@ func (b *barriersImpl) Filter(newValue []*trcb.Model) []*trcb.Model {
 	}
 	return resp
 
+}
+
+func (b *barriersImpl) Reset() {
+	b.Lock()
+	defer b.Unlock()
+	// 清空 缓存值
+	b.ValueShadow = sync.Map{}
 }
 
 // 生成点值 签名 以 模型id-点位id  避免无意义的多次循环

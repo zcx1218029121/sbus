@@ -6,6 +6,8 @@ import (
 
 // Config 全局配置文件
 type Config struct {
+	Lua string
+
 	// master
 	Master   string
 	InitMode int
@@ -21,7 +23,7 @@ type Config struct {
 	CallBack       string
 	PostPath       string
 	// 需要全量上送的
-	Full           Full
+	Full Full
 }
 type Full struct {
 	Model    []string

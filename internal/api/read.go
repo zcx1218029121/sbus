@@ -143,7 +143,7 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	if error != nil {
 		logger.Debug("该换电柜没有设置用户名密码和地址")
 	}
-	Number.Address = user.Address
+	Number.Address = global.GVA_CONFIG.Local.Number+user.Address
 	Number.Phone = user.Phone
 	//获取分组中电池数据
 	batteryPoints, ok := groupData["battery"]

@@ -55,13 +55,10 @@ func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck
 		for _, v := range points {
 			switch v.Name {
 			case "batteryInPlace":
-				println("batteryInPlace: ", v.Value)
 				batt.BatteryInPlace = uint16(v.Value)
 			case "chargingStart":
-				println("chargingStart: ", v.Value)
 				batt.ChargingState = uint16(v.Value)
 			case "SOC":
-				println("SOC: ", v.Value)
 				batt.Soc = uint16(v.Value)
 			}
 		}
@@ -127,7 +124,8 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		if stopCharging {
 			Write(mid, pid+"#chargingStart", 0)
 		}
-		if c.Soc <= 100 && c.ChargingState == 0 {
+		// 避免重复充电
+		if c.Soc < 98 && c.ChargingState == 0 {
 			Write(mid, pid+"#chargingStart", 1)
 		}
 		if c.Soc == 100 && c.ChargingState == 1 {

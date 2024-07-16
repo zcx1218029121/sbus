@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"time"
 	"trcb"
@@ -32,15 +33,10 @@ func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 		logger.Error("NO battery data available")
 		return
 	}
-	checkNum, SOCNum := analyzeBatteryData(batteryPoints)
-	switch {
-	case len(checkNum) >= 2:
-		handleMultipleInverters(checkNum)
-	case len(checkNum) == 1:
-		handleSingleInverter(checkNum)
-	default:
-		handleCharging(SOCNum)
-	}
+	_, SOCNum := analyzeBatteryData(batteryPoints)
+
+	handleCharging(SOCNum)
+
 }
 
 // 分析电池数据
@@ -124,8 +120,10 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		pid := strconv.Itoa(int(c.Sid))
 		if stopCharging {
 			Write(mid, pid+"#chargingStart", 0)
-		} else if c.Soc < 100 && c.ChargingState == 0 {
-			Write(mid, pid+"#chargingStart", 1)
+		} else if c.Soc <= 100 && c.ChargingState == 0 {
+			if c.BatteryInPlace == 1 {
+				Write(mid, pid+"#chargingStart", 1)
+			}
 		}
 		if c.Soc == 100 {
 			Write(mid, pid+"#chargingStart", 0)
@@ -146,10 +144,8 @@ func shutDownInverters() {
 
 // 确定 mid 值
 func determineMid(sid uint16) string {
-	if sid > 5 {
-		return "1"
-	}
-	return "0"
+	mid := int(math.Floor(float64(sid-1) / 5))
+	return strconv.Itoa(mid)
 }
 
 // 将数据进行分组

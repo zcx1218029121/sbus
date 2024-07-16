@@ -36,7 +36,7 @@ type LuaExecution struct{}
 func (e *LuaExecution) Exec(des string, payload string, params map[string]string) (bool, string, int, error) {
 	fun := vm.NewFun(payload, "", params)
 	// 设置 lua 脚本的超时时间 如果存在执行时间超过 10 秒的线程就立刻结束 请考虑步骤的原子性
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	r, err := fun.DoWithContext(ctx)
 	if err != nil {

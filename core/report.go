@@ -101,7 +101,6 @@ func ReportParams() {
 		if err != nil {
 			log.Error(err.Error())
 		}
-
 	}
 }
 func report(res any) error {

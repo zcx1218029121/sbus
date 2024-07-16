@@ -1,8 +1,6 @@
 package conf
 
-import (
-	"trcb"
-)
+import "trcb"
 
 // Config 全局配置文件
 type Config struct {

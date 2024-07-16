@@ -14,7 +14,6 @@ import (
 
 	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 )
 
 type ReadApi struct{}
@@ -143,7 +142,7 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	if error != nil {
 		logger.Debug("该换电柜没有设置用户名密码和地址")
 	}
-	Number.Address = global.GVA_CONFIG.Local.Number+user.Address
+	Number.Address = global.GVA_CONFIG.Local.Number + user.Address
 	Number.Phone = user.Phone
 	//获取分组中电池数据
 	batteryPoints, ok := groupData["battery"]
@@ -185,7 +184,7 @@ func (a *ReadApi) LogIn(ctx *gin.Context) {
 	}
 	Token := &response.Token{}
 	//判断是否成功或者失败
-	isbol := isValidUser("root", reqLog.Password)
+	isbol := isValidUser(reqLog.Password)
 	if isbol {
 		tk, err := generateToken(reqLog.Name)
 		if err != nil {
@@ -572,21 +571,18 @@ func generateToken(username string) (string, error) {
 }
 
 // 登录校验
-func isValidUser(username, password string) bool {
+func isValidUser(password string) bool {
 	var user model.User
 	// 使用GORM的WHERE方法按用户名查找用户
-	error := global.GVA_USER_DB.Where("username = ?", username).First(&user).Error
+	error := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error
 	if error != nil {
 		logger.Info("查找用户失败")
 		return false
 	}
-	// 使用bcrypt.CompareHashAndPassword验证密码
-	err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password))
-	if err != nil {
-		logger.Info("验证密码失败", err.Error())
-		return false
+	if password == user.Password {
+		return true
 	}
-	return true
+	return false
 }
 
 // 将数据进行分组

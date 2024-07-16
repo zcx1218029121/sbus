@@ -42,38 +42,38 @@ func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 // 分析电池数据
 func analyzeBatteryData(batteryPoints map[string][]trcb.Point) ([]*trcb.SocCheck, []*trcb.SocCheck) {
 	var checkNum []*trcb.SocCheck
-	var SOCNum []*trcb.SocCheck
-
+	var battMap = make(map[string]*trcb.SocCheck)
 	for deviceId, points := range batteryPoints {
 		sid, err := strconv.Atoi(deviceId)
 		if err != nil {
-			logger.Error("转换失败...")
 			continue
 		}
-		var soc, Rush int
+		if _, ok := battMap[deviceId]; !ok {
+			battMap[deviceId] = &trcb.SocCheck{Sid: uint16(sid)}
+		}
+		batt := battMap[deviceId]
 		for _, v := range points {
-			batteryInPlace := 0
-			if v.Name == "batteryInPlace" {
-				if v.Value == 1 {
-					batteryInPlace = 1
-				}
-			}
 			switch v.Name {
+			case "batteryInPlace":
+				println("batteryInPlace: ", v.Value)
+				batt.BatteryInPlace = uint16(v.Value)
 			case "chargingStart":
-				Rush = int(v.Value)
+				println("chargingStart: ", v.Value)
+				batt.ChargingState = uint16(v.Value)
 			case "SOC":
-				soc = int(v.Value)
-				SOCNum = append(SOCNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc), ChargingState: uint16(Rush), BatteryInPlace: uint16(batteryInPlace)})
-			case "SeriesConnection":
-				if v.Value == 1 {
-					checkNum = append(checkNum, &trcb.SocCheck{Sid: uint16(sid), Soc: uint16(soc)})
-				}
+				println("SOC: ", v.Value)
+				batt.Soc = uint16(v.Value)
 			}
 		}
 	}
+
+	for _, v := range battMap {
+		checkNum = append(checkNum, v)
+	}
+	SOCNum := checkNum
+
 	return checkNum, SOCNum
 }
-
 func handleMultipleInverters(checkNum []*trcb.SocCheck) {
 	for _, b := range checkNum {
 		if b.Soc <= 20 {
@@ -115,17 +115,22 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 			}
 		}
 	}
+
 	for _, c := range SOCNum {
 		mid := determineMid(c.Sid)
 		pid := strconv.Itoa(int(c.Sid))
+		// 忽视电池不在位的情况
+		if c.BatteryInPlace == 0 {
+			Write(mid, pid+"#chargingStart", 0)
+			continue
+		}
 		if stopCharging {
 			Write(mid, pid+"#chargingStart", 0)
-		} else if c.Soc <= 100 && c.ChargingState == 0 {
-			if c.BatteryInPlace == 1 {
-				Write(mid, pid+"#chargingStart", 1)
-			}
 		}
-		if c.Soc == 100 {
+		if c.Soc <= 100 && c.ChargingState == 0 {
+			Write(mid, pid+"#chargingStart", 1)
+		}
+		if c.Soc == 100 && c.ChargingState == 1 {
 			Write(mid, pid+"#chargingStart", 0)
 		}
 	}

@@ -20,9 +20,9 @@ var log = logger.WithField("Branch🤵", "Branch mannager")
 type BranchMannager struct {
 	db *gorm.DB
 	// 完成任务定时清理
-	ticker    *time.Ticker
+	ticker *time.Ticker
 	//通道
-	ch        trcb.BranchChannel
+	ch trcb.BranchChannel
 	//执行器
 	execution Execution
 }
@@ -32,7 +32,7 @@ func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel, execution Execution) 
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
 	return &BranchMannager{
-		db:        db, 
+		db:        db,
 		ticker:    time.NewTicker(48 * time.Hour),
 		ch:        ch,
 		execution: execution,
@@ -46,7 +46,7 @@ func (m *BranchMannager) Start() {
 		time.Sleep(50 * time.Millisecond)
 
 		select {
-			//通道中获取下发数据
+		//通道中获取下发数据
 		case req := <-m.ch.ReciveChan():
 			func() {
 				defer func() {
@@ -55,15 +55,23 @@ func (m *BranchMannager) Start() {
 						m.Notice(req)
 					}
 				}()
-
-				if req.Opt == 0 {
-					err := m.Creat(req)
-					if err != nil {
-						log.Errorf(err.Error())
-						req.Done = true
-						m.Notice(req)
-					}
+				
+				// 预先创建订单 避免出现 关闭订单请求 比创建订单请求 先到达的情况
+				err := m.Creat(req)
+				if err != nil {
+					log.Errorf(err.Error())
+					req.Done = true
+					m.Notice(req)
 				}
+
+				// if req.Opt == 0 {
+				// 	err := m.Creat(req)
+				// 	if err != nil {
+				// 		log.Errorf(err.Error())
+				// 		req.Done = true
+				// 		m.Notice(req)
+				// 	}
+				// }
 				// 强制结束挂起的任务
 				if req.Opt == 1 {
 					_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
@@ -71,7 +79,7 @@ func (m *BranchMannager) Start() {
 					m.Notice(req)
 				}
 			}()
-        //定时任务48小时删除一次任务结束数据
+			//定时任务48小时删除一次任务结束数据
 		case <-m.ticker.C:
 			func() {
 				defer func() {
@@ -107,7 +115,7 @@ func (m *BranchMannager) NoticeDone(branch *model.MainBranch) error {
 
 // 分支完成
 func (m *BranchMannager) forkDone(fork *model.ForkBranch, branch *model.MainBranch, result string) error {
-	
+
 	// 1.更新分支的返回值
 	err := m.db.Model(fork).Update("result", result).Error
 	if err != nil {
@@ -171,7 +179,6 @@ func Exec(bf *model.ForkBranch, params map[string]string) (bool, string, error) 
 	}
 }
 
-
 func (m *BranchMannager) Notice(branch *model.MainBranch) error {
 	if global.GVA_CONFIG.Local.Log != "debug" {
 		for _, v := range branch.Branch {
@@ -184,7 +191,6 @@ func (m *BranchMannager) Notice(branch *model.MainBranch) error {
 	}
 	return m.ch.Notice(req)
 }
-
 
 func (m *BranchMannager) ExecBranchs() {
 	// 出现不可预期的错误 强制结束所有 运行中的 branch 并通知mqtt
@@ -206,17 +212,17 @@ func (m *BranchMannager) ExecBranchs() {
 	global.GVA_BACH = waitRoom
 	//遍历主分支
 	for _, branch := range waitRoom {
-        //对主分支下子分支进行排序
+		//对主分支下子分支进行排序
 		sort.SliceStable(branch.Branch, func(i, j int) bool {
 			return branch.Branch[i].Index < branch.Branch[j].Index
 		})
-        //主分支返回参数赋值为空对象
+		//主分支返回参数赋值为空对象
 		preResult := "{}"
 		//最大重试次数
 		if branch.MaxRetry > 0 {
 			m.db.Model(branch).Update("retry", branch.Retry+1)
 		}
-        //遍历子分支
+		//遍历子分支
 		for i := branch.Stage; uint(i) < uint(len(branch.Branch)); i++ {
 			//判断主分支状态
 			if branch.Stage == 0 {

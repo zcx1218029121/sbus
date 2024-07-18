@@ -4,7 +4,7 @@ import (
 	"time"
 	"trcb/conf"
 	"trcb/logger"
-
+ "github.com/google/uuid"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
@@ -15,7 +15,7 @@ func Mqtt(config conf.Mqtt) (mqtt.Client, error) {
 		AddBroker(config.Broker).
 		SetUsername(config.Username).
 		SetPassword(config.Password).
-		SetClientID(config.Client)
+		SetClientID(uuid.New().String())
 	clinetOptions.AutoReconnect = true
 	clinetOptions.MaxReconnectInterval = 2 * time.Second
 	clinetOptions.ConnectRetry = true
@@ -28,8 +28,7 @@ func Mqtt(config conf.Mqtt) (mqtt.Client, error) {
 		log.Error("连接成功 ")
 	}
 	client := mqtt.NewClient(clinetOptions)
-
-	if token := client.Connect(); token.Wait() && token.Error() != nil {
+	if token := client.Connect(); token.Error() != nil {
 		return nil, token.Error()
 	}
 	return client, nil

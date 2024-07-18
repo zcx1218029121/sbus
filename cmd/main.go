@@ -32,9 +32,6 @@ var (
 )
 
 func main() {
-
-	// 解析出程序所在的目录
-
 	newLogger := glogger.New(
 		log.New(os.Stdout, "\r\n", log.LstdFlags), // io writer
 		glogger.Config{
@@ -100,8 +97,6 @@ func main() {
 	})
 	// 初始化全局状态存储
 	global.GVA_STORE = trcb.NewStatsStorage()
-	//创建Dms 管理器
-	global.GVA_DMS = trcb.NewDeviceModels()
 	global.GVA_PARAMS = model.NewModel(db)
 	// 自动创建表 同时构建缓存
 	global.GVA_PARAMS.AutoMigrate()
@@ -110,7 +105,7 @@ func main() {
 	// 建立连接
 	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)
 	// 初始化采集器
-	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
+	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
 	// 初始化 http 服务路由
 	branchChannel, cli := core.BuildBranchChannel(global.GVA_CONFIG)
 	global.GVA_CLI = cli
@@ -125,16 +120,21 @@ func main() {
 	}
 	go branch.NewBranchMannager(branchdb, branchChannel, branch.NewExecution(0)).Start()
 	if global.GVA_CLI != nil {
-		go core.ReportParams()
 		// 全量数据上送
 		go core.ReportPoint(global.GVA_CONFIG.Full)
 		// 变换数据上送
 		go core.ReportOnChange(global.GVA_CONFIG.Full.Model...)
 	}
 	if global.GVA_CONFIG.Local.Port == "" {
-		r.Run(":9998")
+		err := r.Run(":9998")
+		if err != nil {
+			panic(err)
+		}
 	} else {
-		r.Run(global.GVA_CONFIG.Local.Port)
+		err := r.Run(global.GVA_CONFIG.Local.Port)
+		if err != nil {
+			panic(err)
+		}
 	}
 
 }

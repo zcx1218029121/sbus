@@ -75,7 +75,7 @@ func main() {
 	// 建立连接
 	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)
 	// 初始化采集器
-	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS)
+	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
 	// 初始化 http 服务路由
 	branchChannel, cli := core.BuildBranchChannel(global.GVA_CONFIG)
 	global.GVA_CLI = cli

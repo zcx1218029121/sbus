@@ -123,11 +123,13 @@ func handleCharging(SOCNum []*trcb.SocCheck) {
 		}
 		if stopCharging {
 			Write(mid, pid+"#chargingStart", 0)
+		} else {
+			// 避免重复充电
+			if c.Soc < 98 && c.ChargingState == 0 {
+				Write(mid, pid+"#chargingStart", 1)
+			}
 		}
-		// 避免重复充电
-		if c.Soc < 98 && c.ChargingState == 0 {
-			Write(mid, pid+"#chargingStart", 1)
-		}
+
 		if c.Soc == 100 && c.ChargingState == 1 {
 			Write(mid, pid+"#chargingStart", 0)
 		}

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"trcb/model"
 
 	lua "github.com/yuin/gopher-lua"
 )
@@ -65,6 +66,7 @@ type deviceModel struct {
 	Device
 	Model
 	StatusStorage
+	Params   model.ParamModel
 	pointMap map[string]Point
 }
 
@@ -249,12 +251,12 @@ func (d *deviceModel) ReadLoop() error {
 	}
 }
 
-func NewDeviceModel(dev Device, model Model, store StatusStorage) DeviceModel {
+func NewDeviceModel(dev Device, model Model, store StatusStorage, params model.ParamModel) DeviceModel {
 	pm := make(map[string]Point)
 	for _, p := range model.Points {
 		pm[p.ID] = p
 	}
-	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm}
+	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm, Params: params}
 }
 func (d *deviceModel) InitializeLua(l *lua.LState, ps []Point) {
 	modelSnap := l.NewTable()
@@ -272,6 +274,18 @@ func (d *deviceModel) InitializeLua(l *lua.LState, ps []Point) {
 		l.Push(lua.LNumber(result))
 		return 1
 	})
+	get := l.NewFunction(func(l *lua.LState) int {
+		id := l.CheckString(1)
+		_, err := d.Params.GetParam(id)
+		if err != nil {
+			l.Push(lua.LNumber(0))
+			return 1
+		}
+		l.Push(lua.LNumber(1))
+		return 1
+	})
+
 	l.SetGlobal("AndFun", andFun)
 	l.SetGlobal("dm", modelSnap)
+	l.SetGlobal("get", get)
 }

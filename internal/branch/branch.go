@@ -8,6 +8,7 @@ import (
 	"trcb"
 	"trcb/global"
 	"trcb/internal/vm"
+
 	"trcb/logger"
 	"trcb/model"
 
@@ -55,7 +56,7 @@ func (m *BranchMannager) Start() {
 						m.Notice(req)
 					}
 				}()
-				
+
 				// 预先创建订单 避免出现 关闭订单请求 比创建订单请求 先到达的情况
 				err := m.Creat(req)
 				if err != nil {

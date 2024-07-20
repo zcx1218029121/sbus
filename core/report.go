@@ -103,11 +103,12 @@ func ReportParams() {
 		}
 	}
 }
+
 func report(res any) error {
 	req, err := json.Marshal(res)
 	if err != nil {
 		return err
-	}
+	} 
 	token := global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.ReportTopic, 1, false, req)
 	if token.Error() != nil {
 		return token.Error()
@@ -163,9 +164,7 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 	var result []model.DataAll
 	for _, points := range groupedData {
 		// 构建 Data 结构体
-
 		for key, point := range points {
-
 			// 构建 PArrys 切片
 			var pArrys []model.PArrys
 			num := 0

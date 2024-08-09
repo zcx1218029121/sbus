@@ -14,7 +14,7 @@ func Registration(key string, bulder DevicesBuilder) {
 func GetBuilder(key string) (DevicesBuilder, bool) {
 	if b, ok := builders[key]; ok {
 		return b, true
-	} else {
+	} else { 
 		return nil, false
 	}
 }
@@ -24,7 +24,6 @@ func Supportprotocols() []string {
 		result = append(result, k)
 	}
 	return result
-
 }
 
 type Devices interface {

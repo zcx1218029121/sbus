@@ -214,7 +214,40 @@
 
 
 -- -- 判断是否有空仓
-local json = require('json') local resp = require('resp') local ctx = require('context') local mainParms = json.decode(req.mainParms) local bid=tonumber(mainParms.bid) local number=tonumber(mainParms.number) if bid > 0 then local mid = math.floor((bid - 1) / 5) local lock = ctx.get(tostring(bid)) if lock ~= nil and not lock['has'] then local cabinLight = ctx.getModel(tostring(mid)).points[tostring(bid) .. '#cabinLight'] if cabinLight and cabinLight.value == 0 then ctx.set(bid .. '', bid .. '#user') local response = { id = 1, mid = mid, bid = bid, cab = 0, type = 'RETURNWAREHOUSEID' } return resp.okWithData(response) end else return resp.abort('The cabin has been locked') end else for i = 1, number, 1 do local mid = math.floor((i - 1) / 5) local lock = ctx.get(tostring(i)) if lock ~= nil and not lock['has'] then local cabinLight = ctx.getModel(tostring(mid)).points[tostring(i) .. '#cabinLight'] if cabinLight and cabinLight.value == 0 then  ctx.set(i .. '', i .. '#user')  local response = { id = 1, mid = mid, bid = i, cab = 0, type = 'RETURNWAREHOUSEID' }  return resp.okWithData(response)  end end end end return resp.abort('No empty cabin')
+-- local json = require('json')
+-- local resp = require('resp')
+-- local ctx = require('context')
+-- local mainParms = json.decode(req.mainParms)
+-- local bid = tonumber(mainParms.bid)
+-- local number = tonumber(mainParms.number)
+-- if bid > 0 then
+--     local mid = math.floor((bid - 1) / 5)
+--     local lock = ctx.get(tostring(bid))
+--     if lock ~= nil and not lock['has'] then
+--         local cabinLight = ctx.getModel(tostring(mid)).points[tostring(bid) .. '#cabinLight']
+--         if cabinLight and cabinLight.value == 0 then
+--             ctx.set(bid .. '', bid .. '#user')
+--             local response = { id = 1, mid = mid, bid = bid, cab = 0, type = 'RETURNWAREHOUSEID' }
+--             return resp.okWithData(response)
+--         end
+--     else
+--         return resp.abort('The cabin has been locked')
+--     end
+-- else
+--     for i = 1, number, 1 do
+--         local mid = math.floor((i - 1) / 5)
+--         local lock = ctx.get(tostring(i))
+--         if lock ~= nil and not lock['has'] then
+--             local cabinLight = ctx.getModel(tostring(mid)).points[tostring(i) .. '#cabinLight']
+--             if cabinLight and cabinLight.value == 0 then
+--                 ctx.set(i .. '', i .. '#user')
+--                 local response = { id = 1, mid = mid, bid = i, cab = 0, type = 'RETURNWAREHOUSEID' }
+--                 return resp.okWithData(response)
+--             end
+--         end
+--     end
+-- end
+-- return resp.abort('No empty cabin')
 
 -- -- 开空仓门
 -- local json = require('json') local resp = require('resp') local ctx = require('context') local preResult = json.decode(req.preResult) ctx.write(preResult.mid .. '', preResult.bid .. '#openTheDoor', 1) local response = { id = 2, mid = preResult.mid, bid = preResult.bid, type = 'OPENTHEDOORWITHELECTRICITY' } return resp.okWithData(response)
@@ -242,3 +275,65 @@ local json = require('json') local resp = require('resp') local ctx = require('c
 
 -- -- 退电成功自动开始充电充电
 -- local json = require('json') local ctx = require('context') local resp = require('resp') local preResult = json.decode(req.preResult) local curParms = json.decode(req.curParms) ctx.del(preResult.bid .. '') ctx.write(tostring(preResult.mid), preResult.bid .. '#chargingStart', curParms.value) preResult['id'] = 8 return resp.okWithData(preResult)
+
+--
+-- local json = require('json')
+-- local ctx = require('context')
+-- local resp = require('resp')
+-- local preResult = json.decode(req.preResult)
+-- local curParms = json.decode(req.curParms)
+-- local gateState = ctx.getModel(preResult.mid .. '').points[preResult.bid .. '#gateState']
+-- if gateState ~= nil then
+--     if gateState.value == curParms.exp then
+--         ctx.del(preResult.bid .. '')
+--         return resp.okWithData({
+--             id = 4,
+--             mid = preResult.mid,
+--             bid = preResult.bid,
+--             gbno = preResult.gbno,
+--             type = 'REMOVETHEBATTERYANDCLOSETHEDOOR'
+--         })
+--     end
+-- end
+-- ctx.del(preResult.bid .. '')
+-- return resp.fail()
+
+
+-- local json = require('json')
+-- local ctx = require('context')
+-- local resp = require('resp')
+-- local preResult = json.decode(req.preResult)
+-- local curParms = json.decode(req.curParms)
+-- local gateState = ctx.getModel(tostring(preResult.mid)).points[tostring(preResult.rbid) .. '#gateState']
+-- ctx.del(preResult.rbid .. '')
+-- if gateState ~= nil then
+--     if gateState.value == curParms.exp then
+--         ctx.del(preResult.rbid .. '')
+--         return resp.okWithData({
+--             id = 12,
+--             mid = preResult.mid,
+--             bid = preResult.bid,
+--             rbid = preResult.rbid,
+--             rbno = preResult.rbno,
+--             type = 'REMOVETHEBATTERYANDCLOSETHEDOOR'
+--         })
+--     end
+-- end
+-- ctx.del(preResult.rbid .. '')
+-- return resp.okWithData({
+--     id = 12,
+--     mid = preResult.mid,
+--     bid = preResult.bid,
+--     rbid = preResult.rbid,
+--     rbno = preResult.rbno,
+--     type = 'REMOVETHEBATTERYANDCLOSETHEDOOR'
+-- })
+
+
+
+local json = require('json')
+local ctx = require('context')
+local resp = require('resp')
+local mainParams = json.decode(req.mainParams)
+local tab=ctx.getBatters(mainParams.bid)
+return resp.okWithData(tab)

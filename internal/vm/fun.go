@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 	"trcb"
 	"trcb/global"
@@ -139,7 +140,7 @@ var exports = map[string]lua.LGFunction{
 	"OrderlyCharging": OrderlyCharging,
 	"reset":           reset,
 	//电池数据召测
-	"getBatters": getBatters, 
+	"getBatters": getBatters,
 }
 
 // 设置电池状态
@@ -722,19 +723,26 @@ func getBatters(L *lua.LState) int {
 		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
 	} else {
 		for _, v := range resp.Data {
-			for _, a := range v.Points {
-				tab := L.NewTable()
-				tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
-				tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
-				tab.RawSet(lua.LString("name"), lua.LString(a.Name))
-				tab.RawSet(lua.LString("type"), lua.LString(fmt.Sprint(a.Type)))
-				tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
-				tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
-				arr.RawSet(lua.LString("points"), tab)
+			id, err := strconv.Atoi(v.ID)
+			if err != nil {
+				logger.Debug("Transformation failed")
 			}
-			arr.RawSet(lua.LString("id"), lua.LString(v.ID))
-			arr.RawSet(lua.LString("name"), lua.LString(v.Name))
-			tabAll.RawSet(lua.LString("data"), arr)
+			//判断只有电池数据才给召测上报
+			if id >= 1 && id <= 15 {
+				for _, a := range v.Points {
+					tab := L.NewTable()
+					tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
+					tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
+					tab.RawSet(lua.LString("name"), lua.LString(a.Name))
+					tab.RawSet(lua.LString("type"), lua.LString(fmt.Sprint(a.Type)))
+					tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
+					tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
+					arr.RawSet(lua.LString("points"), tab)
+				}
+				arr.RawSet(lua.LString("id"), lua.LString(v.ID))
+				arr.RawSet(lua.LString("name"), lua.LString(v.Name))
+				tabAll.RawSet(lua.LString("data"), arr)
+			}
 		}
 		tabAll.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
 		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))

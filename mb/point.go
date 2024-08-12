@@ -134,7 +134,7 @@ func (p *modbusPoint) getIdent() Ident {
 	return p.Ident
 }
 
-// 转换地址为功能码和address
+// 转换地址为功能码和offset
 func address2Funoffset(address int64) (fun int, offset int64) {
 	if address < min || address > max {
 		return 0, 0

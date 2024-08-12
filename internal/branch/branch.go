@@ -10,7 +10,6 @@ import (
 	"trcb/internal/vm"
 	"trcb/logger"
 	"trcb/model"
-
 	"gorm.io/gorm"
 )
 

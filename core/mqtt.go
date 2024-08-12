@@ -4,8 +4,9 @@ import (
 	"time"
 	"trcb/conf"
 	"trcb/logger"
- "github.com/google/uuid"
+
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+	"github.com/google/uuid"
 )
 
 var log = logger.WithField("Mqtt🤵", "mqtt")
@@ -28,7 +29,7 @@ func Mqtt(config conf.Mqtt) (mqtt.Client, error) {
 		log.Error("连接成功 ")
 	}
 	client := mqtt.NewClient(clinetOptions)
-	if token := client.Connect(); token.Error() != nil {
+	if token := client.Connect(); token.Wait() && token.Error() != nil {
 		return nil, token.Error()
 	}
 	return client, nil

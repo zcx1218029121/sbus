@@ -170,9 +170,9 @@ func (c *LengthFieldBasedConn) ReadFrame() (trcb.Frame, error) {
 				return nil, ErrOverMax
 			}
 			payload = make([]byte, actLen)
-			_, err := c.rd.Read(payload)
+				_, err := c.rd.Read(payload)
 			if err != nil {
-				return nil, err
+				return nil, err 
 			}
 
 		}

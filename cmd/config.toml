@@ -14,9 +14,9 @@ CheckType=1
 [Mqtt]
 "Broker" = "tcp://127.0.0.1:1883"
 "Client" = "your_client_id"
-"SendTopic" = "/trcb/ack/10000001"
-"ReceiveTopic" = "/trcb/cmd/10000001"
-"ReportTopic" = "/trcb/get/10000001"
+"SendTopic" = "/trcb/ack/20000001"
+"ReceiveTopic" = "/trcb/cmd/20000001"
+"ReportTopic" = "/trcb/get/20000001"
 "Interval" = 60
 [BranchMannager]
 "Type"=0
@@ -25,6 +25,6 @@ CheckType=1
 
 [Model]
 "0" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-    { "meta" = {}, Address = "1!400001!B!16", ID = "11#status", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" },
+  
 ] }
 

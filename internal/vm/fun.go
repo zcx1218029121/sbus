@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 	"trcb"
 	"trcb/global"
@@ -137,6 +139,8 @@ var exports = map[string]lua.LGFunction{
 	//有序充电设置
 	"OrderlyCharging": OrderlyCharging,
 	"reset":           reset,
+	//电池数据召测
+	"getBatters": getBatters,
 }
 
 // 设置电池状态
@@ -513,7 +517,7 @@ func write(L *lua.LState) int {
 				L.Push(lua.LNumber(2))
 			}
 		}
-		
+
 	} else {
 		L.Push(lua.LNumber(1))
 	}
@@ -683,4 +687,130 @@ func setBachBySeq(L *lua.LState) int {
 	value := lua.LVAsNumber(L.Get(2))
 	global.GVA_DB.Model(&model.MainBranch{}).Where("seq=?", seq).Update("mod", value)
 	return 1
+}
+
+// 召测电池数据
+func getBatters(L *lua.LState) int {
+	// 获取当前时间
+	currentTime := time.Now()
+	// 格式化时间
+	time := currentTime.Format("2006-01-02 15:04:05")
+	//指定召测仓室
+	bid := L.Get(1).String()
+	resp := cleaning(global.GVA_STORE.All())
+	tabAll := L.NewTable()
+	arr := L.NewTable()
+	if bid != "0" {
+		for _, v := range resp.Data {
+			//召测指定仓室
+			if v.ID == bid {
+				for _, a := range v.Points {
+					tab := L.NewTable()
+					tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
+					tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
+					tab.RawSet(lua.LString("name"), lua.LString(a.Name))
+					tab.RawSet(lua.LString("type"), lua.LString(a.Type))
+					tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
+					tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
+					arr.RawSet(lua.LString("points"), tab)
+				}
+				arr.RawSet(lua.LString("id"), lua.LString(v.ID))
+				arr.RawSet(lua.LString("name"), lua.LString(v.Name))
+				tabAll.RawSet(lua.LString("data"), arr)
+			}
+		}
+		tabAll.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
+	} else {
+		for _, v := range resp.Data {
+			id, err := strconv.Atoi(v.ID)
+			if err != nil {
+				logger.Debug("Transformation failed")
+			}
+			//判断只有电池数据才给召测上报
+			if id >= 1 && id <= 15 {
+				for _, a := range v.Points {
+					tab := L.NewTable()
+					tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
+					tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
+					tab.RawSet(lua.LString("name"), lua.LString(a.Name))
+					tab.RawSet(lua.LString("type"), lua.LString(fmt.Sprint(a.Type)))
+					tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
+					tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
+					arr.RawSet(lua.LString("points"), tab)
+				}
+				arr.RawSet(lua.LString("id"), lua.LString(v.ID))
+				arr.RawSet(lua.LString("name"), lua.LString(v.Name))
+				tabAll.RawSet(lua.LString("data"), arr)
+			}
+		}
+		tabAll.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
+	}
+	L.Push(tabAll)
+	return 1
+}
+
+// 数据清洗
+func cleaning(md []*trcb.Model) *model.Repost {
+	gmap := groupData(md)
+	result := cleanGroupedData(gmap)
+	respt := model.Repost{
+		Gid:   global.GVA_CONFIG.Local.Number,
+		GTime: time.Now(),
+		Data:  result,
+	}
+	return &respt
+}
+
+// 将数据进行分组
+func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
+	grouped := make(map[string]map[string][]trcb.Point)
+	for _, model := range models {
+		for _, point := range model.Points {
+			if point.Er == true {
+				typeKey := point.Meta["type"]     // 从map 中获取type 值
+				deviceKey := point.Meta["device"] //从map 中获取device值
+				if _, ok := grouped[typeKey]; !ok {
+					grouped[typeKey] = make(map[string][]trcb.Point)
+				}
+				grouped[typeKey][deviceKey] = append(grouped[typeKey][deviceKey], point)
+			}
+		}
+	}
+	return grouped
+}
+
+func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.DataAll {
+	var result []model.DataAll
+	for _, points := range groupedData {
+		// 构建 Data 结构体
+		for key, point := range points {
+			// 构建 PArrys 切片
+			var pArrys []model.PArrys
+			num := 0
+			for _, p := range point {
+				pArrys = append(pArrys, model.PArrys{
+					ID:     int16(num),
+					TData:  p.Name,
+					Type:   model.Type(p.Type),
+					Name:   p.Des,
+					StrVal: p.StrValue,
+					Val:    p.Value,
+				})
+				num++
+			}
+			num = 0
+			name := ""          // 默认为空
+			if len(point) > 0 { // 检查数组是否为空
+				name = point[0].Meta["g"]
+			}
+			result = append(result, model.DataAll{
+				ID:     key,
+				Name:   name,
+				Points: pArrys,
+			})
+		}
+	}
+	return result
 }

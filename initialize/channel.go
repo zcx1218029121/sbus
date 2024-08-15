@@ -5,6 +5,7 @@ import (
 	"trcb/internal/branch"
 )
 
+// 创建北向通讯通道
 func BranchChannel() {
 	if global.GVA_CONFIG.BranchMannager.Type == 0 {
 		global.BranchChannel = branch.NewMqttBranchChannel(global.GVA_CONFIG.Mqtt)

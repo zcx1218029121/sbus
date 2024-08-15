@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+	"trcb"
 	"trcb/internal/vm"
 	"trcb/request"
 	"trcb/response"
@@ -12,33 +13,36 @@ import (
 	"github.com/go-resty/resty/v2"
 )
 
-var _ Execution = (*LuaExecution)(nil)
-var _ Execution = (*RestExecution)(nil)
+var _ trcb.Execution = (*LuaExecution)(nil)
+var _ trcb.Execution = (*RestExecution)(nil)
 
 // 传入0 创建单体式执行器 传入 1 执行分布式执行器
-func NewExecution(model uint) Execution {
+func NewExecution(model uint, timeout time.Duration) trcb.Execution {
 	if model == 0 {
-		return &LuaExecution{}
+		return &LuaExecution{timeout: timeout}
 	}
 	return &RestExecution{cli: resty.New()}
 }
 
-// 執行器
-type Execution interface {
-	// 执行器
-	Exec(des string, payload string, params map[string]string) (bool, string, int, error)
-}
-
 // lua 脚本执行器
-type LuaExecution struct{}
+type LuaExecution struct {
+	timeout time.Duration
+}
 
 // 脚本执行器
 func (e *LuaExecution) Exec(des string, payload string, params map[string]string) (bool, string, int, error) {
 	fun := vm.NewFun(payload, "", params)
-	// 设置 lua 脚本的超时时间 如果存在执行时间超过 10 秒的线程就立刻结束 请考虑步骤的原子性
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	r, err := fun.DoWithContext(ctx)
+	// 设置 lua 脚本的超时时间 如果存在执行时间超过 20 秒的线程就立刻结束 请考虑步骤的原子性
+	var r vm.H
+	var err error
+	if e.timeout != 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), e.timeout)
+		defer cancel()
+		r, err = fun.DoWithContext(ctx)
+	} else {
+		r, err = fun.Do()
+	}
+
 	if err != nil {
 		return false, "", -1, err
 	} else {

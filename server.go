@@ -225,6 +225,8 @@ type BranchChannel interface {
 	ReciveChan() chan *model.MainBranch
 	// 挂载到http
 	Mount(ctx *gin.Context)
+
+	Publish(any) error
 }
 type App interface {
 	// 定时上报

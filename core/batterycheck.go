@@ -16,11 +16,6 @@ func ChargeCheck() {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for range ticker.C {
-		// 查询用户名为root的用户是否存在
-		var user model.User
-		if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
-			logger.Info("Failed to find user with username 'root': ", err)
-		}
 		groupData := groupData(global.GVA_STORE.All())
 		handleBatteryData(groupData)
 	}
@@ -30,7 +25,7 @@ func ChargeCheck() {
 func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 	batteryPoints, ok := groupData["battery"]
 	if !ok {
-		logger.Error("NO battery data available")
+		//logger.WithField("task👷‍♀️", "handleBatteryData").Error("NO battery data available")
 		return
 	}
 	_, SOCNum := analyzeBatteryData(batteryPoints)

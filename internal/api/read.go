@@ -70,7 +70,6 @@ func (r *ReadApi) GetAll(ctx *gin.Context) {
 	//获取分组中电池数据
 	batteryPoints, ok := groupData["battery"]
 	if !ok {
-		logger.Debug("NO battery data available")
 		return
 	}
 	entities := make([]response.Entity, len(batteryPoints))
@@ -147,7 +146,6 @@ func (a *ReadApi) GetTheNumber(ctx *gin.Context) {
 	//获取分组中电池数据
 	batteryPoints, ok := groupData["battery"]
 	if !ok {
-		logger.Debug("NO battery data available")
 		response.OkWithData(Number, ctx)
 		return
 	}
@@ -212,7 +210,8 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	//获取主控板数据
 	mainData, ok := groupData["mainData"]
 	if !ok {
-		logger.Debug("NO battery data available")
+		response.OkWithData(cabinetDetection, ctx)
+		return
 	}
 	for _, v := range mainData {
 		for _, point := range v {
@@ -235,7 +234,6 @@ func (a *ReadApi) CabinetDetection(ctx *gin.Context) {
 	//获取表计数据
 	meterData, ok := groupData["meterData"]
 	if !ok {
-		logger.Debug("NO battery data available")
 	}
 	for _, v := range meterData {
 		for _, point := range v {
@@ -275,7 +273,6 @@ func (a *ReadApi) WarehouseInspection(ctx *gin.Context) {
 	//获取电池数据
 	batteryData, ok := groupData["battery"]
 	if !ok {
-		logger.Debug("NO battery data available")
 		return
 	}
 	tables := []response.WarehouseInspection{}

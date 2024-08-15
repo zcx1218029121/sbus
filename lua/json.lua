@@ -221,7 +221,7 @@ local function parse_string(str, i)
   local k = j
  
   while j <= #str do
-    local x = str:byte(j)
+    local x = str:byte(j)   
  
     if x < 32 then
       decode_error(str, j, "control character in string")

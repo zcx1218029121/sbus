@@ -11,6 +11,7 @@ import (
 
 	"trcb/logger"
 	"trcb/model"
+
 	"gorm.io/gorm"
 )
 
@@ -24,11 +25,11 @@ type BranchMannager struct {
 	//通道
 	ch trcb.BranchChannel
 	//执行器
-	execution Execution
+	execution trcb.Execution
 }
 
 // 创建分支管理器
-func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel, execution Execution) *BranchMannager {
+func NewBranchMannager(db *gorm.DB, ch trcb.BranchChannel, execution trcb.Execution) *BranchMannager {
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
 	return &BranchMannager{

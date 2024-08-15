@@ -108,10 +108,10 @@ func report(res any) error {
 	req, err := json.Marshal(res)
 	if err != nil {
 		return err
-	} 
-	token := global.GVA_CLI.Publish(global.GVA_CONFIG.Mqtt.ReportTopic, 1, false, req)
-	if token.Error() != nil {
-		return token.Error()
+	}
+	err = global.BranchChannel.Publish(req)
+	if err != nil {
+		return err
 	}
 	return nil
 }

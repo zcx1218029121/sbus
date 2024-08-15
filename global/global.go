@@ -1,6 +1,7 @@
 package global
 
 import (
+	"time"
 	"trcb"
 	"trcb/conf"
 	"trcb/model"
@@ -18,13 +19,15 @@ var (
 	//GVA_VP  viper 全局配置文件
 	GVA_VP *viper.Viper
 	// 全局设备状态 缓存
-	GVA_STORE  trcb.StatusStorage
-	GVA_DMS    trcb.DeviceModels
-	GVA_DS     trcb.Devices
-	GVA_PARAMS model.ParamModel
-	GVA_DB     *gorm.DB
-	GVA_CLI    mqtt.Client
-	GVA_API    trcb.Api
+	GVA_STORE    trcb.StatusStorage
+	GVA_DMS      trcb.DeviceModels
+	GVA_DS       trcb.Devices
+	GVA_PARAMS   model.ParamModel
+	GVA_DB       *gorm.DB
+	GVA_Branchdb *gorm.DB
+
+	GVA_CLI mqtt.Client
+	GVA_API trcb.Api
 	//缓存正在执行中的任务
 	GVA_BACH []*model.MainBranch
 	//边端登录token
@@ -34,5 +37,8 @@ var (
 
 	Barriers trcb.Barriers
 
-	LUA_PATH string
+	LUA_PATH      string
+	Timeout       time.Duration
+	Execution     trcb.Execution
+	BranchChannel trcb.BranchChannel
 )

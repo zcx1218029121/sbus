@@ -103,7 +103,6 @@ func (e *RestExecution) Exec(des string, payload string, params map[string]strin
 				return true, "", stage.(int), nil
 			}
 			return true, "", -1, nil
-
 		}
 
 		return v.(float64) == 0, string(result), 0, nil

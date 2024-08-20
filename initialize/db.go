@@ -22,7 +22,6 @@ func DB() {
 	initPersistence(newLogger)
 	// 分支管理器的 db
 	initbranchdb(newLogger)
-
 	//换电柜用户名密码保存
 	initUserDb(newLogger)
 }

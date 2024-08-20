@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const Request = "local resp = require(\"resp\") "
+const Request = "local resp = require(\"resp\") local json = require(\"json\") local ctx = require(\"context\")  "
 
 // lua 方法抽象
 var ErrNoPayLoad = errors.New("no payload and path is nil")
@@ -45,7 +45,35 @@ func (f *Fun) Do() (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		payload := global.LUA_PATH + Request + f.Payload
+		//global.LUA_PATH + Request + f.Payload
+		payload := fmt.Sprintf("%s %s %s", global.LUA_PATH, Request, f.Payload)
+		err = l.DoString(payload)
+	} else if f.Path != "" {
+		err = l.DoFile(f.Path)
+	}
+
+	if err != nil {
+		return nil, err
+	} else {
+		resp := &H{}
+		err := json.Unmarshal([]byte(l.Get(-1).String()), &resp)
+		if err != nil {
+			return nil, err
+		}
+		return *resp, nil
+	}
+}
+
+func (f *Fun) DoWithValues(value float64) (H, error) {
+	l := lua.NewState()
+	defer l.Close()
+	l.SetGlobal("value", lua.LNumber(value))
+	l.PreloadModule("context", Loader)
+
+	var err error
+	if f.Payload != "" {
+		//global.LUA_PATH + Request + f.Payload
+		payload := fmt.Sprintf("%s %s %s", global.LUA_PATH, Request, f.Payload)
 		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
@@ -141,6 +169,16 @@ var exports = map[string]lua.LGFunction{
 	"reset":           reset,
 	//电池数据召测
 	"getBatters": getBatters,
+	// 按位与
+	"ba": BitwiseAnd,
+}
+
+func BitwiseAnd(l *lua.LState) int {
+	resuVal := l.CheckNumber(1)
+	fixd := l.CheckNumber(2)
+	result := (int64(resuVal) & int64(fixd))
+	l.Push(lua.LNumber(result))
+	return 1
 }
 
 // 设置电池状态
@@ -236,105 +274,6 @@ func OrderlyCharging(L *lua.LState) int {
 		return 1
 	}
 }
-
-// 修改登录用户名密码 电话号码
-// func UandIUserDb(L *lua.LState) int {
-// 	var user model.User
-// 	phone := L.Get(1).String()
-// 	name := L.Get(2).String()
-// 	pwd := L.Get(3).String()
-// 	tab := L.NewTable()
-// 	error := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error
-// 	if error != nil {
-// 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
-// 		if err != nil {
-// 			logger.Error("Failed to hash password: ", err)
-// 			tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 			tab.RawSet(lua.LString("name"), lua.LString(name))
-// 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
-// 			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 			L.Push(tab)
-// 		}
-// 		//检查错误是否为GORM“未找到记录”错误
-// 		if errors.Is(error, gorm.ErrRecordNotFound) {
-// 			//新增一条
-// 			newUser := model.User{
-// 				Phone:    phone,
-// 				Username: name,
-// 				Password: string(hashedPassword),
-// 			}
-// 			//将新用户保存到数据库
-// 			if err := global.GVA_USER_DB.Create(&newUser).Error; err != nil {
-// 				logger.Info("Failed to create a new user: ", err)
-// 				//处理创建新用户时的错误
-// 				tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 				tab.RawSet(lua.LString("name"), lua.LString(name))
-// 				tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
-// 				tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 				return 1
-// 			} else {
-// 				logger.Info("New user created successfully")
-// 				// 处理成功创建新用户的情况
-// 				tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 				tab.RawSet(lua.LString("name"), lua.LString(name))
-// 				tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
-// 				tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 				L.Push(tab)
-// 				return 1
-// 			}
-// 		} else {
-// 			logger.Info("Query failed: ", error)
-// 			//处理其他类型的错误
-// 			tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 			tab.RawSet(lua.LString("name"), lua.LString(name))
-// 			tab.RawSet(lua.LString("password"), lua.LString(error.Error()))
-// 			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 			L.Push(tab)
-// 			return 1
-// 		}
-// 	} else {
-// 		logger.Info("找到用户，正在更新密码")
-// 		//在更新新密码之前对其进行哈希处理
-// 		hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
-// 		if err != nil {
-// 			logger.Info("Failed to hash password: ", err.Error())
-// 			//处理散列密码时的错误
-// 			tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 			tab.RawSet(lua.LString("name"), lua.LString(name))
-// 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
-// 			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 			L.Push(tab)
-// 			return 1
-// 		}
-// 		//在数据库中更新用户的密码
-// 		if pwd != "" {
-// 			user.Password = string(hashedPassword)
-// 		}
-// 		if phone != "" {
-// 			user.Phone = string(phone)
-// 		}
-// 		if err := global.GVA_USER_DB.Save(&user).Error; err != nil {
-// 			logger.Info("Failed to update user's password: ", err)
-// 			// 处理更新密码时的错误
-// 			tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 			tab.RawSet(lua.LString("name"), lua.LString(name))
-// 			tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
-// 			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 			L.Push(tab)
-// 			return 1
-// 		} else {
-// 			logger.Info("User's password updated successfully")
-// 			// 处理用户密码更新成功
-// 			tab.RawSet(lua.LString("phone"), lua.LString(phone))
-// 			tab.RawSet(lua.LString("name"), lua.LString(name))
-// 			tab.RawSet(lua.LString("password"), lua.LString(hashedPassword))
-// 			tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
-// 			L.Push(tab)
-// 			return 1
-// 		}
-// 	}
-// }
-
 func UandIUserDb(L *lua.LState) int {
 	var user model.User
 	phone := L.Get(1).String()
@@ -358,30 +297,7 @@ func UandIUserDb(L *lua.LState) int {
 	if error != nil {
 		return handleError(error)
 	}
-	// if error != nil {
-	// 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(pwd), bcrypt.DefaultCost)
-	// 	if err != nil {
-	// 		logger.Error("Failed to hash password: ", err)
-	// 		return handleError(err)
-	// 	}
-	// 	if errors.Is(error, gorm.ErrRecordNotFound) {
-	// 		// 新增用户
-	// 		newUser := model.User{
-	// 			Phone:    phone,
-	// 			Username: name,
-	// 			Password: string(hashedPassword),
-	// 		}
-	// 		if err := global.GVA_USER_DB.Create(&newUser).Error; err != nil {
-	// 			logger.Info("Failed to create a new user: ", err)
-	// 			return handleError(err)
-	// 		}
-	// 		logger.Info("New user created successfully")
-	// 		tab.RawSet(lua.LString("password"), lua.LString(string(hashedPassword)))
-	// 	} else {
-	// 		logger.Info("Query failed: ", error)
-	// 		return handleError(error)
-	// 	}
-	// } else {
+
 	logger.Info("User found, updating password")
 	if isNotEmpty(pwd) {
 		user.Password = string(pwd)
@@ -517,7 +433,6 @@ func write(L *lua.LState) int {
 				L.Push(lua.LNumber(2))
 			}
 		}
-
 	} else {
 		L.Push(lua.LNumber(1))
 	}

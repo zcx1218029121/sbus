@@ -1,10 +1,12 @@
+ "Lua"="D:/yt/goplush/trcb/cmd/lua"
+ #/data/data/com.termux/files/home/sbus/sbus-linux-arm-0.0.1
 "callback"="http://127.0.0.1:9997/api/callback"
 [local]
 "Port" = ":9999"
 # 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
 #   "accouts"={"web"="gaeaweb","cac"="gaeacac"}
 ## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
-"log" = "debug"
+"log" = "info"
 # 默认日志为 ./data/gateway.log
 "logFile" = ""
 # 换电柜编号
@@ -25,6 +27,11 @@ CheckType=1
 
 [Model]
 "0" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-  
+   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="  ctx.write('0', '2', value)   return resp.ok()",   Ca="  return  ctx.getModel(1).points['1'].value " },
+   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "2", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="ctx.write('1', '1', value)   return resp.ok()"},
+] }
+
+"1" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
+   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400001!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int",Act=2  },
 ] }
 

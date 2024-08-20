@@ -117,6 +117,13 @@ type Conn interface {
 	GetRd() *bufio.Reader
 }
 
+type DeviceModels interface {
+	Add(dm DeviceModel)
+	Remove(id string)
+	Get(id string) (dm DeviceModel, ok bool)
+	All() []DeviceModel
+}
+
 // Acceptor 处理连接
 type Acceptor interface {
 	Accept(net.Conn, time.Duration) (string, Meta, error)
@@ -184,6 +191,7 @@ type Point struct {
 	Default float64 `json:"default"`
 	Des     string  `json:"des"`
 	Ca      string  `json:"-"`
+	Per     string  `json:"-"`
 
 	Er bool `json:"er"`
 }

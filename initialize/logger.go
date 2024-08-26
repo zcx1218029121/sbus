@@ -6,7 +6,7 @@ import (
 )
 
 func Logger() {
-	logPath := "./data/gateway.log"
+	logPath := "./data/sbus.log"
 	if global.GVA_CONFIG.Local.LogFile != "" {
 		logPath = global.GVA_CONFIG.Local.LogFile
 	}

@@ -62,11 +62,17 @@ func (d *deviceModels) Remove(id string) {
 // 1. 管理采集循环
 // 2. 同步推送到 状态管理器
 type deviceModel struct {
+	Run bool
 	trcb.Device
 	trcb.Model
 	trcb.StatusStorage
 	Params   model.ParamModel
 	pointMap map[string]trcb.Point
+}
+
+func (d *deviceModel) Shutdown() error {
+	d.Run = false
+	return nil
 }
 
 // initDefault implements DeviceModel.
@@ -89,6 +95,7 @@ func (d *deviceModel) InitDefault() {
 
 // ReadAll implements DeviceModel.
 func (d *deviceModel) ReadAll() (*trcb.LogicFrame, error) {
+
 	reqPoints := make([]trcb.Point, 0)
 	for _, p := range d.Points {
 		if p.Act != trcb.CanWrite {
@@ -226,11 +233,14 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 
 // 采集循环  向驱动发送所有点的采集请求
 func (d *deviceModel) ReadLoop() error {
+
+	d.Run = true
 	// 如果驱动内没有 任何点位 为了避免空转 直接结束
-	if len(d.Points) == 0 {
-		return nil
-	}
-	for {
+	// if len(d.Points) == 0 {
+	// 	println("shutdown with no point")
+	// 	return nil
+	// }
+	for d.Run {
 		func(d *deviceModel) {
 			l := lua.NewState()
 			defer l.Close()
@@ -245,7 +255,7 @@ func (d *deviceModel) ReadLoop() error {
 				stats = 1
 			}
 			if len(resp.Points) == 0 {
-				return
+				stats = 1
 			}
 			l.PreloadModule("context", vm.Loader)
 			for _, p := range d.Points {
@@ -270,6 +280,7 @@ func (d *deviceModel) ReadLoop() error {
 			d.Set(&trcb.Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
 		}(d)
 	}
+	return nil
 }
 
 func NewDeviceModel(dev trcb.Device, model trcb.Model, store trcb.StatusStorage, params model.ParamModel) trcb.DeviceModel {

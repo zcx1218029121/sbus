@@ -1,4 +1,4 @@
- "Lua"=""
+ "Lua"="E:/trcb/cmd/lua"
  #/data/data/com.termux/files/home/sbus/sbus-linux-arm-0.0.1
 "callback"="http://127.0.0.1:9997/api/callback"
 [local]
@@ -27,8 +27,7 @@ CheckType=1
 
 [Model]
 "0" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="  ctx.write('0', '2', value)   return resp.ok()",   Ca="  return  ctx.getModel(1).points['1'].value " },
-   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "2", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="ctx.write('1', '1', value)   return resp.ok()"},
+   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="  ctx.write('0', '2', value)   return resp.ok()",   Ca=" return ctx.getModel(1).points['1'].value /100" },
 ] }
 
 "1" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [

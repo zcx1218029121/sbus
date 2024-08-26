@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 	"trcb/global"
-	"github.com/fsnotify/fsnotify"
+
 	"github.com/spf13/viper"
 )
 
@@ -18,13 +18,7 @@ func Viper() *viper.Viper {
 	if err != nil {
 		panic(fmt.Errorf("配置文件错误: %s", err))
 	}
-	v.WatchConfig()
-	v.OnConfigChange(func(e fsnotify.Event) {
-		fmt.Println("config file changed:", e.Name)
-		if err := v.Unmarshal(&global.GVA_CONFIG); err != nil {
-			fmt.Println(err)
-		}
-	})
+
 	err = v.Unmarshal(&global.GVA_CONFIG)
 	if err != nil {
 		panic(fmt.Errorf("配置文件错误: %w", err))

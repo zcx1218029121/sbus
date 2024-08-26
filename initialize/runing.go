@@ -15,10 +15,6 @@ import (
 
 var Log = logger.WithField("Runing🤵", "协程管理器")
 
-
-
-
-
 func Run() {
 	runWithName(map[string]func(){
 		"充电检查  ": core.ChargeCheck,
@@ -28,13 +24,9 @@ func Run() {
 	})
 }
 
-
-
-
-
 func runWithName(workTabel map[string]func()) {
 	for name, task := range workTabel {
-		Log.Infof("%s 启动", name)
+		Log.Infof("%s 启动成功 ✅", name)
 		go task()
 	}
 }
@@ -140,7 +132,7 @@ func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
 	grouped := make(map[string]map[string][]trcb.Point)
 	for _, model := range models {
 		for _, point := range model.Points {
-			if point.Er  {
+			if point.Er {
 				typeKey := point.Meta["type"]     // 从map 中获取type 值
 				deviceKey := point.Meta["device"] //从map 中获取device值
 				if _, ok := grouped[typeKey]; !ok {

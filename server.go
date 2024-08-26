@@ -253,6 +253,7 @@ type DeviceModel interface {
 	Write(*LogicFrame) (*LogicFrame, error)
 	ReadAll() (*LogicFrame, error)
 	InitDefault()
+	Shutdown() error
 }
 
 const (

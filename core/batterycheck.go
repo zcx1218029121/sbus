@@ -25,7 +25,7 @@ func ChargeCheck() {
 func handleBatteryData(groupData map[string]map[string][]trcb.Point) {
 	batteryPoints, ok := groupData["battery"]
 	if !ok {
-		//logger.WithField("task👷‍♀️", "handleBatteryData").Error("NO battery data available")
+		//logger.WithField("task", "handleBatteryData").Error("NO battery data available")
 		return
 	}
 	_, SOCNum := analyzeBatteryData(batteryPoints)

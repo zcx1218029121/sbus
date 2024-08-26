@@ -6,11 +6,13 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/initialize"
-	// 引入解析modbus解析驱动
+
+	// 引入modbus解析驱动
 	_ "trcb/mb"
-	// 引入解析645解析驱动
+	// 引入645解析驱动
 	_ "trcb/p645"
 )
+
 var (
 	VERSION             = "NONE"
 	BUILDTIME    string = "NONE"

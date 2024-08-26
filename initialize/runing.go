@@ -15,21 +15,28 @@ import (
 
 var Log = logger.WithField("Runing🤵", "协程管理器")
 
+
+
+
+
 func Run() {
 	runWithName(map[string]func(){
-		"充电检查":   core.ChargeCheck,
-		"分支管理器":  branch.NewBranchMannager(global.GVA_Branchdb, global.BranchChannel, global.Execution).Start,
+		"充电检查  ": core.ChargeCheck,
+		"分支调度器 ": branch.NewBranchMannager(global.GVA_Branchdb, global.BranchChannel, global.Execution).Start,
 		"全量数据上报": ReportPoint,
 		"数据变动上送": ReportOnChange,
 	})
 }
+
+
+
+
 
 func runWithName(workTabel map[string]func()) {
 	for name, task := range workTabel {
 		Log.Infof("%s 启动", name)
 		go task()
 	}
-
 }
 
 func ReportPoint() {
@@ -133,7 +140,7 @@ func groupData(models []*trcb.Model) map[string]map[string][]trcb.Point {
 	grouped := make(map[string]map[string][]trcb.Point)
 	for _, model := range models {
 		for _, point := range model.Points {
-			if point.Er == true {
+			if point.Er  {
 				typeKey := point.Meta["type"]     // 从map 中获取type 值
 				deviceKey := point.Meta["device"] //从map 中获取device值
 				if _, ok := grouped[typeKey]; !ok {

@@ -64,7 +64,7 @@ func (m *BranchMannager) Start() {
 					req.Done = true
 					m.Notice(req)
 				}
-
+				// ! 此处修改是为了避免 结束流程命令先于下发命令到达 导致流程无法结束
 				// if req.Opt == 0 {
 				// 	err := m.Creat(req)
 				// 	if err != nil {
@@ -139,16 +139,21 @@ func (m *BranchMannager) forkDoneAndGoto(fork *model.ForkBranch, branch *model.M
 }
 
 func (m *BranchMannager) forkError(fork *model.ForkBranch, branch *model.MainBranch, result string) error {
-	err := m.db.Model(branch).Update("stage", fork.Index).Error
-	if err != nil {
+	err := m.db.Transaction(func(tx *gorm.DB) error {
+
+		err := m.db.Model(branch).Update("stage", fork.Index).Error
+		if err != nil {
+			return err
+		}
+		err = m.db.Model(fork).Updates(&model.ForkBranch{Result: result, Status: 1}).Error
+		if err != nil {
+			return err
+		}
+		// 2.更新主干的 完成步骤数
+		err = m.db.Model(branch).Update("done", true).Update("code", model.Crash).Error
 		return err
-	}
-	err = m.db.Model(fork).Updates(&model.ForkBranch{Result: result, Status: 1}).Error
-	if err != nil {
-		return err
-	}
-	// 2.更新主干的 完成步骤数
-	err = m.db.Model(branch).Update("done", true).Error
+	})
+
 	return err
 }
 

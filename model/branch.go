@@ -5,6 +5,13 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	// 流程正常结束
+	Ok uint16 = iota
+	// 因为恐慌结束
+	Crash
+)
+
 type MainBranch struct {
 	ID uint `gorm:"primarykey;autoIncrement"`
 	// Seq 唯一标识 和订单绑定
@@ -15,6 +22,8 @@ type MainBranch struct {
 	Stage  uint
 	Branch []*ForkBranch
 	Done   bool
+	// 错误码 避免主分支到最后一步 Crash 无法分辨是正常结束还是 Crash
+	Code   uint16
 	Params string
 	Result string
 	Retry  uint

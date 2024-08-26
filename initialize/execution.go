@@ -2,6 +2,9 @@ package initialize
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"trcb/global"
 	"trcb/internal/branch"
 )
@@ -16,7 +19,14 @@ func Execution() {
 
 }
 func path() {
-	path := "/data/data/com.termux/files/home/sbus/sbus-linux-arm-0.0.1"
+
+	exePath, err := os.Executable()
+	if err != nil {
+		// 处理错误
+	}
+	dir := filepath.Dir(exePath)
+	path := dir + "/lua"
+	path = strings.ReplaceAll(path, "\\", "/")
 	if global.GVA_CONFIG.Lua != "" {
 		path = global.GVA_CONFIG.Lua
 	}

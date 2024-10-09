@@ -176,6 +176,9 @@ type Point struct {
 	Name string `json:"name"`
 	// 数据类型
 	Type Type `json:"type"`
+
+	Code uint `json:"code"`
+
 	// str 的值
 	StrValue string `json:"strValue" copier:"-"`
 	// 数值采集值

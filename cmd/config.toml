@@ -1,36 +1,25 @@
- "Lua"="E:/trcb/cmd/lua"
- #/data/data/com.termux/files/home/sbus/sbus-linux-arm-0.0.1
-"callback"="http://127.0.0.1:9997/api/callback"
+[Mqtt]
+"Broker" = "tcp://127.0.0.1:1883"
+"Username" = "your_username"
+"Password" = "your_password"
+"Client" = "your_client_id"
+"SendTopic" = "/trcb/ack/20000011"
+"ReceiveTopic" = "/trcb/cmd/20000001"
+"ReportTopic" = "/trcb/get/20000001"
+"Interval" = 10
 [local]
-"Port" = ":9999"
+"port" = ":9999"
 # 权限验证 这里只做简单的校验 避免 局域网下用户直接设置 导致的安全问题 如果不设置这里就不用
-#   "accouts"={"web"="gaeaweb","cac"="gaeacac"}
+#  "accouts"={"web"="gaeaweb","cac"="gaeacac"}
 ## 日志级别 debug 级别显示 收发报文  或者没有任何日志就显示
 "log" = "info"
 # 默认日志为 ./data/gateway.log
 "logFile" = ""
-# 换电柜编号
-"Number" ="10000001"
-#电池充放电检查 =0 不检查  =1检查
-CheckType=1
-[Mqtt]
-"Broker" = "tcp://127.0.0.1:1883"
-"Client" = "your_client_id"
-"SendTopic" = "/trcb/ack/20000001"
-"ReceiveTopic" = "/trcb/cmd/20000001"
-"ReportTopic" = "/trcb/get/20000001"
-"Interval" = 60
-[BranchMannager]
-"Type"=0
-[Devices]
-"1" = { "p" = "modbus", "rtu" = { "name" = "com1", "Baud" = 9600, "Parity" = "N" } }
+[devices]
+"1" = {  "p" = "modbus","rtu" = { "name" = "com1", "Baud" = 9600, "Parity" = "N" } }
 
-[Model]
-"0" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400002!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int" ,Per ="  ctx.write('0', '2', value)   return resp.ok()",   Ca=" return ctx.getModel(1).points['1'].value /100" },
+[model]
+"1" = { "device" = "1", "name" = "采集终端", "meta" = { "address" = "99004188", "model" = "gs330", "name" = "采集终端", pid="30001106/30001206" }, "points" = [
+    { "meta" = { "g" = "电压", "r" = "1" }, Address = "1!400001!B!16", ID = "1", Name = "Ua", Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 },
+    { "meta" = { "g" = "电压", "r" = "2" }, Address = "1!400102!B!16", ID = "2", Name = "Ub", Rate = 0.01, des = "B相电压", Symbol = "V" },
 ] }
-
-"1" = { "device" = "1", "name" = "小数柜", "meta" = { "model" = "gs330", "name" = "电池1-5" }, "points" = [
-   { "meta" = { "device" = "17", "g" = "主控板数据", "type" = "mainData" }, Address = "1!400001!B!16", ID = "1", Name = "status", Rate = 1, des = "烟感状态", Symbol = "int",Act=2  },
-] }
-

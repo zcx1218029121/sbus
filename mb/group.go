@@ -95,7 +95,7 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 				//删除空格
 				mp.StrValue = strings.TrimSpace(mp.StrValue)
 			} else {
-				mp.StrValue = string("")
+				mp.StrValue = string("ok")
 			}
 		} else if mp.Type == trcb.Arry {
 			var builder strings.Builder
@@ -112,10 +112,10 @@ func (g *Group) ParsePointValue(bf *bytes.Buffer) []trcb.Point {
 }
 
 func isByteArrayNonZero(b []byte) bool {
-    for _, v := range b {
-        if v != 0 {
-            return true 
-        }
-    }
-    return false
+	for _, v := range b {
+		if v != 0 {
+			return true
+		}
+	}
+	return false
 }

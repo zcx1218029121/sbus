@@ -68,6 +68,8 @@ type deviceModel struct {
 	trcb.StatusStorage
 	Params   model.ParamModel
 	pointMap map[string]trcb.Point
+	// 慢点位表 避免部分采集点位超时导致 采集速度过慢
+	slowPoint map[string]*trcb.PointWapper
 }
 
 func (d *deviceModel) Shutdown() error {
@@ -99,10 +101,20 @@ func (d *deviceModel) ReadAll() (*trcb.LogicFrame, error) {
 	reqPoints := make([]trcb.Point, 0)
 	for _, p := range d.Points {
 		if p.Act != trcb.CanWrite {
+
+			pw, ok := d.slowPoint[p.ID]
 			if p.Ca == "" {
-				// 虚拟点位 不传给 驱动
-				reqPoints = append(reqPoints, p)
+				if !ok {
+					reqPoints = append(reqPoints, p)
+				} else {
+					// 慢点位 也到了采集的时间
+					if pw.NextUpdateTime-time.Now().UnixMilli() < 0 {
+						reqPoints = append(reqPoints, p)
+					}
+				}
+
 			}
+
 		}
 	}
 	return d.Push(&trcb.LogicFrame{Cmd: trcb.Read, Meta: d.Meta, Points: reqPoints})
@@ -235,11 +247,7 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 func (d *deviceModel) ReadLoop() error {
 
 	d.Run = true
-	// 如果驱动内没有 任何点位 为了避免空转 直接结束
-	// if len(d.Points) == 0 {
-	// 	println("shutdown with no point")
-	// 	return nil
-	// }
+
 	for d.Run {
 		func(d *deviceModel) {
 			l := lua.NewState()
@@ -277,6 +285,20 @@ func (d *deviceModel) ReadLoop() error {
 					}
 				}
 			}
+			//对于超时的模型加入 慢队列 避免 采集离线导致的问题
+			for _, resPoint := range resp.Points {
+				if resPoint.Code != 0 {
+					if sp, ok := d.slowPoint[resPoint.ID]; ok {
+						sp.UpdateDely()
+					} else {
+						d.slowPoint[resPoint.ID] = trcb.NewPointWapperWithFail(resPoint)
+					}
+
+				} else {
+					delete(d.slowPoint, resPoint.ID)
+				}
+			}
+
 			d.Set(&trcb.Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
 		}(d)
 	}
@@ -288,5 +310,5 @@ func NewDeviceModel(dev trcb.Device, model trcb.Model, store trcb.StatusStorage,
 	for _, p := range model.Points {
 		pm[p.ID] = p
 	}
-	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm, Params: params}
+	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm, Params: params, slowPoint: make(map[string]*trcb.PointWapper)}
 }

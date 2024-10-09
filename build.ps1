@@ -1,10 +1,4 @@
-param($a, $b)
-if ($a -like "windows"){
-    Rename-Item -Path "modd-windows.conf" -NewName "modd.conf"
- }
- if ($a -like "linux"){
-      Rename-Item -Path "modd-linux.conf" -NewName "modd.conf"
-  }
+
 $env:GOOS ="$a"
 $env:GOARCH ="$b"
 bali --cleanup

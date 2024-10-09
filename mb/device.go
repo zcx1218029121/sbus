@@ -179,6 +179,11 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 			data, err := d.ReadRequest(g)
 			if err != nil {
 				log.Error(err)
+				for _, mp := range g.Mp {
+					mp.StrValue = err.Error()
+					mp.Code = 1
+					result = append(result, mp.Point)
+				}
 				continue
 			}
 			result = append(result, g.ParsePointValue(bytes.NewBuffer(data))...)

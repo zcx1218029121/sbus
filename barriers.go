@@ -2,11 +2,32 @@ package trcb
 
 import (
 	"sync"
+	"time"
 )
 
+const dely = 2 * 1000
+
+// 最大重试时间
+const maxDelay = 400 * 1000
+
 type PointWapper struct {
-	mid string
+	mid            string
+	NextUpdateTime int64
+	Dely           int64
 	Point
+}
+
+func NewPointWapperWithFail(point Point) *PointWapper {
+	return &PointWapper{Point: point, NextUpdateTime: time.Now().UnixMilli() + dely, Dely: dely}
+}
+
+// 指数退避 重新采集时间
+func (p *PointWapper) UpdateDely() {
+	p.Dely = p.Dely * 2
+	if p.Dely > maxDelay {
+		p.Dely = maxDelay
+	}
+	p.NextUpdateTime = time.Now().UnixMilli() + int64(p.Dely)
 }
 
 type Barriers interface {
@@ -49,12 +70,12 @@ func (b *barriersImpl) Filter(newValue []*Model) []*Model {
 					}
 				}
 				// 更新影子
-				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{modle.ID, point})
+				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
 
 			} else {
 				// 没获取到影子 直接返回
 				respModle.Points = append(respModle.Points, point)
-				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{modle.ID, point})
+				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
 			}
 		}
 		if len(respModle.Points) > 0 {

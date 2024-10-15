@@ -11,7 +11,6 @@ import (
 	"trcb/model"
 )
 
-// 充放电检查 双重检查 当脚本不执行或者没有下发充放电脚本时
 func ChargeCheck() {
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()

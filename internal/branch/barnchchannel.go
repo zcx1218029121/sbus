@@ -7,6 +7,7 @@ import (
 	"trcb/conf"
 	"trcb/model"
 	"trcb/response"
+
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/gin-gonic/gin"
 	"github.com/go-resty/resty/v2"
@@ -48,6 +49,7 @@ func NewMqttBranchChannel(conf conf.Mqtt) trcb.BranchChannel {
 		topic:        conf.SendTopic,
 		receiveTopic: conf.ReceiveTopic,
 		ch:           make(chan *model.MainBranch, 5),
+		reportTopic:  conf.ReportTopic,
 	}
 	clinetOptions := mqtt.NewClientOptions().
 		AddBroker(conf.Broker).

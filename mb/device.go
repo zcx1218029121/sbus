@@ -3,6 +3,7 @@ package mb
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"net"
 	"sync"
@@ -178,7 +179,8 @@ func (d *Device) doRead(lf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		for _, g := range v {
 			data, err := d.ReadRequest(g)
 			if err != nil {
-				log.Error(err)
+				errorFrame, _ := json.Marshal(g)
+				log.Errorf("%s read errors : %s ", string(errorFrame), err.Error())
 				for _, mp := range g.Mp {
 					mp.StrValue = err.Error()
 					mp.Code = 1

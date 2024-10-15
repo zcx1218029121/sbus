@@ -8,7 +8,7 @@ import (
 const dely = 2 * 1000
 
 // 最大重试时间
-const maxDelay = 400 * 1000
+const maxDelay = 4000 * 1000
 
 type PointWapper struct {
 	mid            string

@@ -3,6 +3,7 @@ package branch
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"sort"
 	"time"
 	"trcb"
@@ -56,20 +57,27 @@ func (m *BranchMannager) Start() {
 						m.Notice(req)
 					}
 				}()
+
 				// ! 预先创建订单 避免出现 关闭订单请求 比创建订单请求 先到达的情况
 				err := m.Creat(req)
 				if err != nil {
 					log.Errorf(err.Error())
 					req.Done = true
 					m.Notice(req)
+				} else {
+					if req.Opt == 1 || req.Opt == 9999 {
+						_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
+						req.Done = true
+						m.Notice(req)
+						if req.Opt == 9999 {
+							time.Sleep(time.Second * 2)
+							global.Exit <- os.Interrupt
+						}
+					}
 				}
 
 				// 强制结束挂起的任务
-				if req.Opt == 1 {
-					_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error
-					req.Done = true
-					m.Notice(req)
-				}
+
 			}()
 			//定时任务48小时删除一次任务结束数据
 		case <-m.ticker.C:

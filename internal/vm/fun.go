@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"time"
 	"trcb"
@@ -136,6 +137,7 @@ func Loader(L *lua.LState) int {
 }
 
 var exports = map[string]lua.LGFunction{
+	"shutdown":  Shutdown,
 	"getGModel": getModeldev,
 	"getModel":  getModel,
 	// lua 脚本直接写入
@@ -382,6 +384,10 @@ func getModel(L *lua.LState) int {
 	return 1
 }
 
+func Shutdown(L *lua.LState) int {
+	global.Exit <- os.Interrupt
+	return 0
+}
 func getModeldev(L *lua.LState) int {
 	key := L.Get(-1).String()
 	model, ok := global.GVA_API.GetModel(key)
@@ -604,7 +610,10 @@ func setBachBySeq(L *lua.LState) int {
 	return 1
 }
 
-// 召测电池数据
+// 召测 指定点位数据
+
+// params  {}
+
 func getBatters(L *lua.LState) int {
 	// 获取当前时间
 	currentTime := time.Now()

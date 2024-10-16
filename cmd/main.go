@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
@@ -25,6 +28,7 @@ var (
 )
 
 func main() {
+	global.Exit = make(chan os.Signal, 1)
 	fmt.Printf(banner(), VERSION, BUILDBRANCH, BUILDCOMMIT, BUILDTIME, GOVERSION)
 	//! 需要注意 流程启动有依赖关系 随意调换 可能导致 服务无法启动
 	// 初始化变动上送屏障
@@ -53,7 +57,11 @@ func main() {
 		}
 	})
 	initialize.Run()
-	initialize.HttpServices()
+	go initialize.HttpServices()
+	signal.Notify(global.Exit, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
+	<-global.Exit
+	fmt.Println("shutdown")
+
 }
 func banner() string {
 	return `

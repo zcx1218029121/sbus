@@ -1,6 +1,7 @@
 package global
 
 import (
+	"os"
 	"time"
 	"trcb"
 	"trcb/conf"
@@ -41,4 +42,5 @@ var (
 	Timeout       time.Duration
 	Execution     trcb.Execution
 	BranchChannel trcb.BranchChannel
+	Exit          chan os.Signal
 )

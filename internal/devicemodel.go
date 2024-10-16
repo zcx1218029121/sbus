@@ -101,7 +101,6 @@ func (d *deviceModel) ReadAll() (*trcb.LogicFrame, error) {
 	reqPoints := make([]trcb.Point, 0)
 	for _, p := range d.Points {
 		if p.Act != trcb.CanWrite {
-
 			pw, ok := d.slowPoint[p.ID]
 			if p.Ca == "" {
 				if !ok {
@@ -245,9 +244,7 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 
 // 采集循环  向驱动发送所有点的采集请求
 func (d *deviceModel) ReadLoop() error {
-
 	d.Run = true
-
 	for d.Run {
 		func(d *deviceModel) {
 			l := lua.NewState()

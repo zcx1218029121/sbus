@@ -17,6 +17,8 @@ type MainBranch struct {
 	// Seq 唯一标识 和订单绑定
 	Seq        string `gorm:"uniqueIndex"`
 	Opt        uint
+	//子脚本来自于 本地下装的数据 减少数据消耗
+	Local      string
 	gorm.Model `json:"-"`
 	//主分支状态
 	Stage  uint

@@ -64,7 +64,7 @@ func InitDailyRolling(fileDir, fileName string, opts ...Option) error {
 		rotatelogs.WithLinkName(logfile),
 
 		// WithRotationTime设置日志分割的时间，这里设置为一小时分割一次
-		rotatelogs.WithRotationTime(time.Hour*24),
+		rotatelogs.WithRotationTime(time.Hour),
 
 		// WithMaxAge和WithRotationCount二者只能设置一个，
 		// WithMaxAge设置文件清理前的最长保存时间，

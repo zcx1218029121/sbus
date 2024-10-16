@@ -1,3 +1,5 @@
+
+Lua="E:/trcb/cmd/lua"
 [Mqtt]
 "Broker" = "tcp://127.0.0.1:1883"
 "Username" = "your_username"

@@ -56,23 +56,14 @@ func (m *BranchMannager) Start() {
 						m.Notice(req)
 					}
 				}()
-
-				// 预先创建订单 避免出现 关闭订单请求 比创建订单请求 先到达的情况
+				// ! 预先创建订单 避免出现 关闭订单请求 比创建订单请求 先到达的情况
 				err := m.Creat(req)
 				if err != nil {
 					log.Errorf(err.Error())
 					req.Done = true
 					m.Notice(req)
 				}
-				// ! 此处修改是为了避免 结束流程命令先于下发命令到达 导致流程无法结束
-				// if req.Opt == 0 {
-				// 	err := m.Creat(req)
-				// 	if err != nil {
-				// 		log.Errorf(err.Error())
-				// 		req.Done = true
-				// 		m.Notice(req)
-				// 	}
-				// }
+
 				// 强制结束挂起的任务
 				if req.Opt == 1 {
 					_ = m.db.Model(&model.MainBranch{}).Where("seq=?", req.Seq).Update("done", true).Error

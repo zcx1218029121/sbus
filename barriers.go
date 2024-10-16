@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// 默认重试次数
 const dely = 2 * 1000
 
 // 最大重试时间
@@ -51,41 +52,46 @@ func (b *barriersImpl) Filter(newValue []*Model) []*Model {
 	defer b.Unlock()
 	resp := make([]*Model, 0)
 	for _, modle := range newValue {
-		respModle := &Model{ID: modle.ID, Name: modle.Name, Points: make([]Point, 0)}
-		// 与ValueShadow 里面的 PointWapper 对比值如果值变化 则通过屏障
-		for _, point := range modle.Points {
-			if v, ok := b.ValueShadow.Load(b.token(modle.ID, point.ID)); ok {
-				// 获取到影子
-				shadow := v.(PointWapper)
-				// 获取到影子中的point
-				shadowPoint := shadow.Point
-				// 如果值变化了
-				if point.Type == Hex || point.Type == Str {
-					if point.StrValue != shadow.StrValue {
-						respModle.Points = append(respModle.Points, point)
-					}
-				} else {
-					if point.Value != shadowPoint.Value {
-						respModle.Points = append(respModle.Points, point)
-					}
-				}
-				// 更新影子
-				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
-
-			} else {
-				// 没获取到影子 直接返回
-				respModle.Points = append(respModle.Points, point)
-				b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
-			}
+		respModle := b.filter(modle)
+		if respModle == nil {
+			continue
 		}
 		if len(respModle.Points) > 0 {
 			resp = append(resp, respModle)
 		}
 	}
 	return resp
-
 }
+func (b *barriersImpl) filter(modle *Model) *Model {
+	respModle := &Model{ID: modle.ID, Name: modle.Name, Points: make([]Point, 0)}
+	for _, point := range modle.Points {
+		if v, ok := b.ValueShadow.Load(b.token(modle.ID, point.ID)); ok {
+			// 获取到影子
+			shadow := v.(PointWapper)
+			// 获取到影子中的point
+			shadowPoint := shadow.Point
+			// 如果值变化了
+			if point.Type == Hex || point.Type == Str {
+				if point.StrValue != shadow.StrValue {
+					respModle.Points = append(respModle.Points, point)
+				}
+			} else {
+				if point.Value != shadowPoint.Value {
+					respModle.Points = append(respModle.Points, point)
+				}
+			}
+			// 更新影子
+			b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
 
+		} else {
+			// 没获取到影子 直接返回
+			respModle.Points = append(respModle.Points, point)
+			b.ValueShadow.Store(b.token(modle.ID, point.ID), PointWapper{mid: modle.ID, Point: point})
+		}
+	}
+	return respModle
+}
+//重置缓存屏障
 func (b *barriersImpl) Reset() {
 	b.Lock()
 	defer b.Unlock()

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os"
 	"strconv"
 	"time"
 	"trcb"
@@ -678,23 +680,28 @@ func getBatters(L *lua.LState) int {
 	return 1
 }
 
-//日志召测
+// 日志召测
 func LogCall(L *lua.LState) int {
 	startTimeStr := L.Get(1).String()
 	endTimeStr := L.Get(2).String()
-	startTime, err := time.Parse(time.RFC3339, startTimeStr)
+	// 自定义时间格式 yyyy-MM-dd HH:mm:ss
+	const timeFormat = "2006-01-02 15:04:05"
+	// 解析传入的开始和结束时间
+	startTime, err := time.Parse(timeFormat, startTimeStr)
 	if err != nil {
 		L.Push(lua.LString("invalid start time format"))
 		return 1
 	}
-	endTime, err := time.Parse(time.RFC3339, endTimeStr)
+	endTime, err := time.Parse(timeFormat, endTimeStr)
 	if err != nil {
 		L.Push(lua.LString("invalid end time format"))
 		return 1
 	}
-	file, err := os.Open("./data/sbus.json.20241017")
+	logFileName := fmt.Sprintf("./data/sbus.log.%s", startTime.Format("20060102"))
+	// 打开日志文件
+	file, err := os.Open(logFileName)
 	if err != nil {
-		L.Push(lua.LString("failed to open log file"))
+		L.Push(lua.LString(fmt.Sprintf("failed to open log file: %s", logFileName)))
 		return 1
 	}
 	defer file.Close()
@@ -720,6 +727,7 @@ func LogCall(L *lua.LState) int {
 		L.Push(lua.LString("failed to marshal filtered logs"))
 		return 1
 	}
+	// 返回过滤后的日志作为 Lua 字符串
 	L.Push(lua.LString(string(filteredLogsJSON)))
 	return 1
 }

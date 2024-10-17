@@ -14,5 +14,6 @@ func Logger() {
 		Level:       global.GVA_CONFIG.Local.Log,
 		Filename:    logPath,
 		RollingDays: 10,
+		Format:      "json",
 	})
 }

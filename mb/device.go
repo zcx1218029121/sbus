@@ -17,6 +17,9 @@ var log = logger.WithField("🚀", "modbus")
 
 var _ trcb.Device = (*Device)(nil)
 
+func (d *Device) SetInterval(delay uint64) {
+	d.ctx.Delay = int64(delay)
+}
 func init() {
 	// 支持mobus RTU 协议
 	trcb.Registration("modbus", func(id string, ctx trcb.DialerContext) trcb.Device {

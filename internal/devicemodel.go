@@ -160,7 +160,6 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 	for i := 0; i < len(wf.Points); i++ {
 		if wf.Points[i].ID != "" {
 			cmd := wf.Cmd
-
 			if md, ok := d.pointMap[wf.Points[i].ID]; ok {
 				if cmd == trcb.Read {
 					// 读命令拦截只写的
@@ -182,7 +181,6 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 							wf.Points[i].StrValue = err.Error()
 						} else {
 							if r["status"] == float64(0) {
-
 								wf.Points[i].StrValue = r["msg"].(string)
 							} else {
 								wf.Points[i].StrValue = string(result)
@@ -315,14 +313,41 @@ func (d *deviceModel) ReadLoop() error {
 			for _, resPoint := range resp.Points {
 				if resPoint.Code != 0 {
 					if sp, ok := d.slowPoint[resPoint.ID]; ok {
-						sp.UpdateDely()
+						sp.LastFailTime = time.Now().UnixMilli()
+						if sp.NoFaster {
+							sp.Slower()
+						} else {
+							if sp.IsFaster {
+								sp.NoFaster = true
+								sp.NextUpdateTime = time.Now().UnixMilli() + int64(sp.LastDely)
+							} else {
+								sp.Slower()
+							}
+						}
 					} else {
 						d.slowPoint[resPoint.ID] = trcb.NewPointWapperWithFail(resPoint)
 					}
 
 				} else {
 					d.shadows.Store(resPoint.ID, trcb.NewPointWapper(resPoint))
-					delete(d.slowPoint, resPoint.ID)
+					// 并不是立刻从慢队列中移除 而是尝试减少延时
+					if sp, ok := d.slowPoint[resPoint.ID]; ok {
+						if !sp.NoFaster {
+							// 如果连续 10分钟没有出现异常 则尝试减少延迟
+							if time.Now().UnixMilli()-sp.LastFailTime > 10*60*1000 {
+								sp.LastDely = sp.Dely
+								sp.Faster()
+								sp.IsFaster = true
+							}
+						}
+						sp.NextUpdateTime = time.Now().UnixMilli() + int64(sp.Dely)
+						if sp.Dely <= 0 {
+							// 延迟时间归零 从慢队列中移除
+							delete(d.slowPoint, resPoint.ID)
+						}
+
+					}
+
 				}
 			}
 

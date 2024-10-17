@@ -20,6 +20,9 @@ import (
 var _ trcb.Device = (*Device)(nil)
 var log = logger.WithField("🚀", "645-2007")
 
+func (d *Device) SetInterval(delay uint64) {
+	d.ctx.Delay = int64(delay)
+}
 func init() {
 	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
 		if ctx.Address != "" {

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"time"
 	"trcb"
 	"trcb/conf"
 
@@ -40,13 +41,23 @@ func BuildDevices(conf map[string]conf.Device) trcb.Devices {
 			if delay == 0 {
 				delay = trcb.DefaultDelay
 			}
+			timeout := confdev.TimeOut
+			if timeout == 0 {
+				ds.Add(builder(k, trcb.DialerContext{
+					Address: confdev.Address,
+					Rtu:     conf,
+					Delay:   int64(delay),
+					Timeout: trcb.DefaultReadWait,
+				}))
+			} else {
+				ds.Add(builder(k, trcb.DialerContext{
+					Address: confdev.Address,
+					Rtu:     conf,
+					Delay:   int64(delay),
+					Timeout: time.Duration(timeout) * time.Second,
+				}))
+			}
 
-			ds.Add(builder(k, trcb.DialerContext{
-				Address: confdev.Address,
-				Rtu:     conf,
-				Delay:   int64(delay),
-				Timeout: trcb.DefaultReadWait,
-			}))
 		}
 	}
 	return ds

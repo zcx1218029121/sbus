@@ -9,10 +9,14 @@ type Device struct {
 	id string
 }
 
+func (d *Device) SetInterval(delay uint64) {
+
+}
+
 // ID implements trcb.Device.
 func (d *Device) ID() string {
 	return d.id
-	
+
 }
 
 // Push implements trcb.Device.

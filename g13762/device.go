@@ -14,6 +14,9 @@ type Device struct {
 func (d *Device) Close() {
 	d.Client.Close()
 }
+func (d *Device) SetInterval(delay uint64) {
+	d.ctx.Delay = int64(delay)
+}
 
 // GetState implements trcb.Device.
 func (d *Device) GetState() int32 {

@@ -61,7 +61,8 @@ type Device struct {
 	// 驱动解析协议
 	P string
 	// 串口延迟
-	Delay uint64
+	Delay   uint64
+	TimeOut uint64
 }
 type Rtu struct {
 	Name     string

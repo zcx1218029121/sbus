@@ -14,12 +14,12 @@ import (
 
 const (
 	// 避免反应慢导致的bug
-	DefaultReadWait  = time.Second * 10
+	DefaultReadWait  = time.Second * 6
 	DefaultWriteWait = time.Second * 10
 	DefaultLoginWait = time.Second * 3
 	DefaultHeartbeat = time.Second * 55
 	// 毫秒
-	DefaultDelay = 100
+	DefaultDelay = 200
 )
 const (
 	Read  Cmd = "read"
@@ -195,6 +195,8 @@ type Point struct {
 	Des     string  `json:"des"`
 	Ca      string  `json:"-"`
 	Per     string  `json:"-"`
+	// 点位采集间隔 优先级 点位>配置>默认 默认指为 200ms
+	Interval uint16 `json:"interval"`
 
 	Er bool `json:"er"`
 }
@@ -222,6 +224,7 @@ type Device interface {
 	// 获取驱动状态
 	GetState() int32
 	Close()
+	SetInterval(uint64)
 }
 type Frame interface {
 	SetPayload([]byte)

@@ -22,6 +22,6 @@ Lua="E:/trcb/cmd/lua"
 
 [model]
 "1" = { "device" = "1", "name" = "采集终端", "meta" = { "address" = "99004188", "model" = "gs330", "name" = "采集终端", pid="30001106/30001206" }, "points" = [
-    { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Act=2, Address = "1!400001!B!16", ID = "1", Name = "Ua",Er=true, Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 ,step = 10 },
-    { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "1!400002!B!16", ID = "2", Name = "Ub",Er=true, Rate = 0.01, des = "B相电压", Symbol = "V" },
+    # { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Act=2, Address = "1!400001!B!16", ID = "1", Name = "Ua",Er=true, Rate = 0.01, des = "A相电压", Symbol = "V", Max = 200 ,step = 10 },
+    { "meta" = { "device" = "14", "g" = "单仓数据14", "type" = "battery" }, Address = "1!400030!B!16", ID = "2", Name = "Ub",Er=true, Rate = 0.01, des = "B相电压", Symbol = "V" },
 ] }

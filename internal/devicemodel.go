@@ -2,6 +2,7 @@ package internal
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -70,6 +71,8 @@ type deviceModel struct {
 	pointMap map[string]trcb.Point
 	// 慢点位表 避免部分采集点位超时导致 采集速度过慢
 	slowPoint map[string]*trcb.PointWapper
+	// 采集数据的影子
+	shadows sync.Map
 }
 
 func (d *deviceModel) Shutdown() error {
@@ -195,10 +198,35 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 						nopassPoint = append(nopassPoint, wf.Points[i])
 						continue
 					}
+					//限制步长
+					if md.Step != 0 {
+						// 对步长取绝对值
+						step := math.Abs(md.Step)
+						// 对缓存值 进行比较
+						if shadows, ok := d.shadows.Load(wf.Points[i].ID); ok {
+							shadow := shadows.(*trcb.PointWapper)
+							diff := shadow.Value - wf.Points[i].Value
+							if diff > step || diff < -step {
+								wf.Points[i].StrValue = "step is over size"
+								nopassPoint = append(nopassPoint, wf.Points[i])
+								continue
+							}
+							// 放行
+
+						} else {
+							// ! 对于限制步长的设备点位 如果无法获取影子 则认为无法设置
+							wf.Points[i].StrValue = "no shadows can be set"
+							nopassPoint = append(nopassPoint, wf.Points[i])
+							continue
+						}
+
+					}
+
 					// 不加限制
 					if md.Max == 0 && md.Min == 0 {
 						// noting to do
 					} else {
+
 						// 边界检查
 						if md.Max < wf.Points[i].Value {
 							wf.Points[i].StrValue = "over max value"
@@ -225,6 +253,7 @@ func (d *deviceModel) Write(wf *trcb.LogicFrame) (*trcb.LogicFrame, error) {
 		}
 	}
 	for _, p := range wf.Points {
+		// ! 采集地址不为空才加入到请求中 此处设计是为了允许 调用方绕过 设备点位配置的安全检查直接点位值
 		if p.Address != "" {
 			reqPoint = append(reqPoint, p)
 		}
@@ -292,6 +321,7 @@ func (d *deviceModel) ReadLoop() error {
 					}
 
 				} else {
+					d.shadows.Store(resPoint.ID, trcb.NewPointWapper(resPoint))
 					delete(d.slowPoint, resPoint.ID)
 				}
 			}

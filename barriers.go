@@ -21,6 +21,9 @@ type PointWapper struct {
 func NewPointWapperWithFail(point Point) *PointWapper {
 	return &PointWapper{Point: point, NextUpdateTime: time.Now().UnixMilli() + dely, Dely: dely}
 }
+func NewPointWapper(point Point) *PointWapper {
+	return &PointWapper{Point: point}
+}
 
 // 指数退避 重新采集时间
 func (p *PointWapper) UpdateDely() {
@@ -91,7 +94,8 @@ func (b *barriersImpl) filter(modle *Model) *Model {
 	}
 	return respModle
 }
-//重置缓存屏障
+
+// 重置缓存屏障
 func (b *barriersImpl) Reset() {
 	b.Lock()
 	defer b.Unlock()

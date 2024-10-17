@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,12 @@ import (
 	lua "github.com/yuin/gopher-lua"
 	"gorm.io/gorm"
 )
+
+type LogEntry struct {
+	Level string    `json:"level"`
+	Msg   string    `json:"msg"`
+	Time  time.Time `json:"time"`
+}
 
 const Request = "local resp = require(\"resp\") local json = require(\"json\") local ctx = require(\"context\")  "
 
@@ -173,6 +180,8 @@ var exports = map[string]lua.LGFunction{
 	"getBatters": getBatters,
 	// 按位与
 	"ba": BitwiseAnd,
+	//日志召测
+	"LogCall": LogCall,
 }
 
 func BitwiseAnd(l *lua.LState) int {
@@ -672,6 +681,52 @@ func getBatters(L *lua.LState) int {
 		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
 	}
 	L.Push(tabAll)
+	return 1
+}
+
+//日志召测
+func LogCall(L *lua.LState) int {
+	startTimeStr := L.Get(1).String()
+	endTimeStr := L.Get(2).String()
+	startTime, err := time.Parse(time.RFC3339, startTimeStr)
+	if err != nil {
+		L.Push(lua.LString("invalid start time format"))
+		return 1
+	}
+	endTime, err := time.Parse(time.RFC3339, endTimeStr)
+	if err != nil {
+		L.Push(lua.LString("invalid end time format"))
+		return 1
+	}
+	file, err := os.Open("./data/sbus.json.20241017")
+	if err != nil {
+		L.Push(lua.LString("failed to open log file"))
+		return 1
+	}
+	defer file.Close()
+	var filteredLogs []LogEntry
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := scanner.Text()
+		var logEntry LogEntry
+		err = json.Unmarshal([]byte(line), &logEntry)
+		if err != nil {
+			continue 
+		}
+		if logEntry.Time.After(startTime) && logEntry.Time.Before(endTime) {
+			filteredLogs = append(filteredLogs, logEntry)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		L.Push(lua.LString("error reading log file"))
+		return 1
+	}
+	filteredLogsJSON, err := json.Marshal(filteredLogs)
+	if err != nil {
+		L.Push(lua.LString("failed to marshal filtered logs"))
+		return 1
+	}
+	L.Push(lua.LString(string(filteredLogsJSON)))
 	return 1
 }
 

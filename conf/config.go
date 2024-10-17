@@ -69,6 +69,7 @@ type Rtu struct {
 	Size     byte
 	Parity   string
 	StopBits byte
+	TimeOut  int
 }
 type Mqtt struct {
 	Client       string

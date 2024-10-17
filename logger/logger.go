@@ -51,7 +51,7 @@ func WithLevel(level string) Option {
 func InitDailyRolling(fileDir, fileName string, opts ...Option) error {
 	logfile := filepath.Join(fileDir, fileName)
 	options := &Options{
-		Format:        "text",
+		Format:        "json",
 		RotationCount: 7,
 		LogLevel:      "debug",
 	}

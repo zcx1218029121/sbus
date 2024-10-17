@@ -12,9 +12,12 @@ const dely = 2 * 1000
 const maxDelay = 4000 * 1000
 
 type PointWapper struct {
+	LastFailTime   int64
+	IsFaster       bool
 	mid            string
 	NextUpdateTime int64
 	Dely           int64
+	NoFaster       bool
 	Point
 }
 
@@ -26,11 +29,15 @@ func NewPointWapper(point Point) *PointWapper {
 }
 
 // 指数退避 重新采集时间
-func (p *PointWapper) UpdateDely() {
+func (p *PointWapper) Slower() {
 	p.Dely = p.Dely * 2
 	if p.Dely > maxDelay {
 		p.Dely = maxDelay
 	}
+	p.NextUpdateTime = time.Now().UnixMilli() + int64(p.Dely)
+}
+func (p *PointWapper) Faster() {
+	p.Dely = p.Dely / 2
 	p.NextUpdateTime = time.Now().UnixMilli() + int64(p.Dely)
 }
 

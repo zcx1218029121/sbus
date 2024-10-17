@@ -315,14 +315,35 @@ func (d *deviceModel) ReadLoop() error {
 			for _, resPoint := range resp.Points {
 				if resPoint.Code != 0 {
 					if sp, ok := d.slowPoint[resPoint.ID]; ok {
-						sp.UpdateDely()
+						// 如果 采集数据 因为Faster 而重新发生 则恢复延迟 并不再尝试 减少延迟
+						sp.Slower()
+						sp.LastFailTime = time.Now().UnixMilli()
+						if sp.IsFaster {
+							sp.NoFaster = true
+						}
+
 					} else {
 						d.slowPoint[resPoint.ID] = trcb.NewPointWapperWithFail(resPoint)
 					}
 
 				} else {
 					d.shadows.Store(resPoint.ID, trcb.NewPointWapper(resPoint))
-					delete(d.slowPoint, resPoint.ID)
+					// 并不是立刻从慢队列中移除 而是尝试减少延时
+					if sp, ok := d.slowPoint[resPoint.ID]; ok {
+						if !sp.NoFaster {
+							// 如果连续 10分钟没有出现异常 则尝试减少延迟
+							if time.Now().UnixMilli()-sp.LastFailTime > 10*60*1000 {
+								sp.Faster()
+								sp.IsFaster = true
+							}
+						}
+						if sp.Dely <= 0 {
+							// 延迟时间归零 从慢队列中移除
+							delete(d.slowPoint, resPoint.ID)
+						}
+
+					}
+
 				}
 			}
 

@@ -419,3 +419,39 @@ func TestCompileRejectsEmptyStep(t *testing.T) {
 		t.Fatal("空步骤应被拒绝")
 	}
 }
+
+// TestRenderRead 读取点位动作把值写进流程变量。
+func TestRenderRead(t *testing.T) {
+	got, err := Render("read", map[string]string{
+		"model": "1", "point": "V", "field": "value", "variable": "v",
+	})
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if !strings.Contains(got, `ctx.getModel("1")`) {
+		t.Fatalf("应读取模型:\n%s", got)
+	}
+	if !strings.Contains(got, `m.points["V"]`) {
+		t.Fatalf("应取指定点位:\n%s", got)
+	}
+	if !strings.Contains(got, `ctx.set("v", tostring(p.value))`) {
+		t.Fatalf("应把值写进变量:\n%s", got)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(got), "return resp.ok()") {
+		t.Fatalf("应以 resp.ok() 结束:\n%s", got)
+	}
+}
+
+// TestRenderRejectsBadSelect select 参数不在允许集合内要报错。
+//
+// select 的值是直接拼进代码的，不做校验就等于允许注入任意 Lua。
+func TestRenderRejectsBadSelect(t *testing.T) {
+	_, err := Render("read", map[string]string{
+		"model": "1", "point": "V",
+		"field":    `value) os.execute("rm -rf /`,
+		"variable": "v",
+	})
+	if err == nil {
+		t.Fatal("非法 select 取值应被拒绝")
+	}
+}

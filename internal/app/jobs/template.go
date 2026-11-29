@@ -50,6 +50,26 @@ end
 return resp.ok()`,
 		},
 		{
+			ID:          "read",
+			Name:        "读取点位",
+			Description: "把某个点位的当前值读进流程变量，供后面的条件判断使用。",
+			Fields: []TemplateField{
+				{Key: "model", Label: "模型 ID", Type: "text", Required: true},
+				{Key: "point", Label: "点位 ID", Type: "text", Required: true},
+				{Key: "field", Label: "取哪个值", Type: "select", Required: true, Default: "value",
+					Options: []string{"value", "strValue"},
+					Hint:    "value 数值 / strValue 原始字符串"},
+				{Key: "variable", Label: "存入变量", Type: "text", Required: true, Hint: "后面用条件判断比较它"},
+			},
+			Template: `local m = ctx.getModel("{model}")
+local p = (m.points ~= nil) and m.points["{point}"] or nil
+if p == nil then
+  return resp.fail("读取 {model}.{point} 失败：模型或点位不存在")
+end
+ctx.set("{variable}", tostring(p.{field}))
+return resp.ok()`,
+		},
+		{
 			ID:          "check",
 			Name:        "等待点位到达",
 			Description: "轮询等待某个点位的值等于期望值，超时则步骤失败。",
@@ -187,6 +207,19 @@ func Render(action string, args map[string]string) (string, error) {
 				return "", fmt.Errorf("动作「%s」的参数 %s 必须是数字，实际 %q", tpl.Name, f.Label, raw)
 			}
 			lit = strconv.FormatFloat(v, 'f', -1, 64)
+		case "select":
+			// select 的值会直接拼进代码（不加引号），必须限定在允许集合内
+			allowed := false
+			for _, o := range f.Options {
+				if o == raw {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return "", fmt.Errorf("动作「%s」的参数 %s 取值 %q 不在允许范围", tpl.Name, f.Label, raw)
+			}
+			lit = raw
 		default:
 			// 字符串：转义后仍放在模板已有的引号内
 			lit = escapeLuaString(raw)

@@ -1,40 +1,253 @@
-# SBUS 南向设备总线
+# SBUS 设备总线
 
-## Table of Contents
+边缘侧设备总线：**南向协议接入 + Lua 编排 + 北向上报 + 局域网多机协同**。
 
-- [SBUS 南向设备总线](#sbus-南向设备总线)
-  - [Table of Contents](#table-of-contents)
-  - [About ](#about-)
-  - [Getting Started ](#getting-started-)
-    - [Prerequisites](#prerequisites)
-    - [Installing](#installing)
+面向充换电柜、储能、微网一类的现场设备：把不同协议的设备统一成点位模型，
+用可配置的任务编排表达业务动作，再按现场情况选择直连平台或由一台调度器
+统管多台执行器。
 
-## About <a name = "about"></a>
+---
 
-支持modbusrtu modbustcp modbusascill ect-645-2007 的南向设备总线
+## 特性
 
-支持lua脚本下发线性流程控制
-支持lua脚本的基本控制
+### 南向接入
 
-## Getting Started <a name = "getting_started"></a>
+- **Modbus** RTU / TCP / ASCII，**DL/T 645**
+- 地址、字节序、功能码由协议自己声明，前端按协议渲染结构化表单
+- 点位类型覆盖标量（Uint16/Int32/Float32…）、字符串、十六进制、数组
+- **计算点**：用 Lua 表达式从其它点位派生
+- **失败保值**：通信中断时保留最后已知值并标记离线，不会把看板清零
+- 慢点位自动退避，避免个别点拖慢整轮采集
 
-windows 环境下构建 liunx arm 的文件
-```shell
-./build.ps1 linux arm
+### 配置
+
+- 物模型、通道、协同、北向配置**以数据库为权威源**，页面改完即时生效
+- 点位地址由协议驱动声明（新增协议不需要改前端）
+- 元数据按键由协议自己声明，未声明的原样透传
+- 保存前强校验：只拒绝"必然跑不起来"的配置，不假设协议语义
+
+### 编排
+
+- 任务定义与"一次执行"分离，执行记录可回查
+- 触发方式：手动 / 固定间隔 / cron
+- 步骤两种写法：
+  - **低手模式**：选动作填表单（读点位、写点位、等待到达、条件判断、循环…），
+    由后端生成 Lua
+  - **高手模式**：直接写 Lua，保持 `resp.lua` 契约（`resp.ok / fail / abort / go`）
+- 步骤可指定执行位置：`local` / `node:<节点>` / `model:<模型>`
+- 失败按指数退避重试，超限后标记异常结束
+
+### 北向
+
+- 传输：**MQTT** 或 **HTTP 回调**，可页面切换
+- 异步有界队列：不阻塞采集与编排；队列满丢弃最旧并计数
+- 断线期间数据留在队列，恢复后按序补发；发送幂等去重
+- 定时上报 + 变化上报
+
+### 局域网协同
+
+- `master` 调度 / `slave` 执行 / `standalone` 单机，同一份二进制
+- **连接方向反转**：从机主动出站连调度器（WebSocket，复用 HTTP 端口），
+  从机不监听任何端口 —— 不受 NAT、防火墙、地址漂移影响
+- 调度器按步骤的目标派发，从机执行后回结果（保持 abort / go 语义）
+- 从机只做南向：采集数据经总线汇总到调度器，由其统一北向上报
+- 握手使用共享密钥，未配置密钥时总线拒绝启动
+
+### 控制台
+
+Vue 3 + Element Plus，`go:embed` 内嵌，同源托管（无需单独部署前端）。
+
+| 页面 | 内容 |
+|---|---|
+| 物模型 | 模型与点位增删改、按协议的结构化地址编辑 |
+| 实时值 | 当前值看板、离线提示、按点位过滤 |
+| 通道 | 串口/TCP 参数，改完即时重建设备 |
+| 任务 | 任务定义、低手/高手步骤编辑、执行记录 |
+| 协同 | 成员表、编排任务、总线配置 |
+| 北向 | 连接状态与投递计数、传输与地址配置 |
+
+---
+
+## 架构
+
 ```
- liunx 环境下构建 liunx arm 的文件
-```shell
-bali -a arm -t liunx -z
+            ┌──────────────────────────── 控制台 (Vue, 内嵌) ────────────────────────────┐
+            │                                                                            │
+      query │                                                                            │ http
+            ▼                                                                            ▼
+  ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐
+  │   adapter        │   │      app         │   │      port        │   │     domain       │
+  │  mb / p645       │──▶│  workflow 编排    │──▶│  依赖反向的接口   │◀──│  纯模型，零依赖   │
+  │  store / api     │   │  configsvc 配置   │   │                  │   │                  │
+  └──────────────────┘   └──────────────────┘   └──────────────────┘   └──────────────────┘
+            │                      │
+            │ 采集                  │ 编排
+            ▼                      ▼
+    ┌──────────────┐       ┌────────────────┐
+    │ 状态存储      │       │  步骤路由       │
+    │ (内存快照)    │       │ local / node / │
+    └──────────────┘       │ model          │
+            │              └────────────────┘
+            │ 上报                  │ 跨机
+            ▼                      ▼
+    ┌──────────────────┐   ┌──────────────────┐
+    │  north 北向连接层 │   │  bus 局域网总线   │
+    │ Gateway + Link   │   │ hub / agent      │
+    │ MQTT / HTTP      │   │ WebSocket        │
+    └──────────────────┘   └──────────────────┘
 ```
-### Prerequisites
-安装bali 打包工具
+
+设计取向：
+
+- **domain 零依赖**，app 只依赖接口，adapter 向外接世界
+- **编排只做编排**：不碰采集细节，步骤通过统一执行器落到本地或远端
+- **消息只有一种**：北向与总线共用 `domain.Message`（逻辑协议），
+  编码方式由传输层决定
+
+---
+
+## 快速开始
+
+### 环境
+
+- Go 1.18+
+- 前端已内嵌（`web/dist` 随仓库提交），**不需要 Node 也能直接构建**
+
+### 构建与运行
+
+```bash
+go build -o sbus ./cmd
+./sbus
 ```
-go install github.com/balibuild/bali/v2/cmd/
+
+首次启动会创建 `sqldb/` 下的数据库，并把 `config.toml` 里的
+`[Devices]` / `[Model]` / `[Bus]` / `[Mqtt]` 播种进库；之后以库为准。
+
+打开 `http://<设备IP>:9999` 进入控制台。
+
+### Docker
+
+```bash
+docker build -t sbus:latest .
+docker run -d --name sbus -p 9999:9999 -v ./sqldb:/app/sqldb sbus:latest
 ```
 
-### Installing
+交叉编译可用 `--build-arg TARGETOS=linux --build-arg TARGETARCH=arm64`。
 
-建议使用 modd 进行部署 modd 的配置文件会一起打包到压缩包中,请自行选择modd版本 
+---
 
-https://github.com/cortesi/modd
+## 配置
 
+### 进程级（`config.toml`，需要重启）
+
+| 段 | 说明 |
+|---|---|
+| `[local]` | 监听端口、柜编号、日志级别 |
+| `[Auth]` | 控制台登录用户名/密码；两者都留空则不启用认证 |
+
+### 运行期（页面可改，改完即时生效）
+
+| 项 | 位置 |
+|---|---|
+| 物模型与点位 | 物模型页 |
+| 通道（串口/TCP） | 通道页 |
+| 协同（角色、节点、密钥） | 协同页 → 配置 |
+| 北向（MQTT / HTTP） | 北向页 → 配置 |
+| 任务与定时 | 任务页 |
+
+> `config.toml` 只在其对应表为空时用于首次播种，之后不再覆盖数据库。
+
+---
+
+## 主要接口
+
+```
+# 认证
+POST   /api/v1/login            登录（会话 cookie）
+GET    /api/v1/me               当前会话
+POST   /api/v1/logout
+
+# 物模型与通道
+GET    /api/v1/models           列表
+PUT    /api/v1/models/:id       保存（含点位）
+GET    /api/v1/channels         通道列表
+PUT    /api/v1/channels/:id     改通道（即时重建该通道上的采集任务）
+
+# 运行期
+GET    /api/v1/live             当前值快照
+GET    /api/v1/north            北向队列与投递计数
+GET    /api/v1/north/config     北向配置
+GET    /api/v1/bus/peers        协同成员表
+GET    /api/v1/bus/config       协同配置
+
+# 任务编排
+GET    /api/v1/jobs             任务定义
+POST   /api/v1/jobs/:id/run     立即执行
+GET    /api/v1/branch?job=<名>  执行记录
+POST   /api/v1/branch           临时下发一次性任务
+```
+
+---
+
+## 目录结构
+
+```
+cmd/                入口（main）
+conf/               配置结构（toml）
+core/               路由装配、设备与模型构建
+initialize/         启动装配：日志、数据库、采集、编排、北向、总线
+internal/
+  domain/           纯模型（Reading / Message / Operation …）
+  app/
+    workflow/       编排引擎：调度、重试退避、跳转、崩溃隔离
+    jobs/           任务定义、cron、动作模板、步骤编译
+    configsvc/      配置写入：校验 → 落库 → 只重建受影响的部分
+    configcheck/    保存前的配置校验
+  north/            北向连接层：Gateway（队列/重试/幂等）+ Link（MQTT/HTTP）
+  bus/              局域网总线：hub（master）/ agent（slave）/ 步骤路由
+  adapter/          持久化与接口适配
+  vm/               Lua 运行时（宿主能力收敛）
+mb/                 Modbus 驱动
+p645/               DL/T 645 驱动
+lua/                脚本运行时依赖（resp / json / socket）
+web/                前端源码与内嵌产物
+tools/mbsim/        虚拟串口 Modbus 从机，用于无硬件调试
+```
+
+---
+
+## 开发
+
+```bash
+# 后端测试
+go test ./...
+go vet ./...
+
+# 前端（改动后必须重新构建并重新编译二进制，因为 dist 是内嵌的）
+cd web && npm install && npm run build && cd ..
+go build -o sbus ./cmd
+```
+
+无硬件时可用 `tools/mbsim` 起一个虚拟串口从机，详见 `tools/README.md`。
+
+---
+
+## 安全
+
+| 入口 | 保护 |
+|---|---|
+| `/api/v1/*` | 登录会话（`[Auth]` 配置后生效） |
+| `/api/bus/ws` | 总线共享密钥（未配置密钥时总线拒绝启动） |
+| `/api/fun` | 仅允许本机回环访问 |
+
+建议：
+
+- 现场部署务必配置 `[Auth]` 与 `Bus.Secret`
+- 控制台不要直接暴露到公网，经反向代理或 VPN 访问
+- `config.toml` 内的密码为明文，请限制文件权限（`chmod 600 config.toml`）
+
+---
+
+## 许可
+
+内部项目，未附带开源许可证。使用前请与作者确认。

@@ -1,0 +1,84 @@
+# SBUS 示例配置
+#
+# 使用方法：
+#   cp config.example.toml config.toml
+#   按现场情况修改后启动
+#
+# 重要：config.toml 只在**首次启动**时用于把 [Devices] / [Model] / [Bus] / [Mqtt]
+#       播种进数据库；之后物模型、通道、协同、北向都以数据库为准，可在页面上改。
+#       改完页面配置后再改这里不会生效（除非删掉 sqldb/ 重新初始化）。
+
+"Full" = { model = [], Interval = 1 }
+
+# ---------- 北向 ----------
+
+# HTTP 回调地址，[BranchMannager] Type = 1 时使用
+CallBack = ""
+
+[Mqtt]
+Broker = "tcp://127.0.0.1:1883"
+Username = ""
+Password = ""
+Client = ""
+# 分支执行结果通知
+SendTopic = "/trcb/ack/20000001"
+# 北向下发任务
+ReceiveTopic = "/trcb/cmd/20000001"
+# 采集数据上报
+ReportTopic = "/trcb/get/20000001"
+Interval = 10
+
+[BranchMannager]
+# 0 = MQTT，1 = HTTP 回调
+Type = 1
+
+# ---------- 进程 ----------
+
+[local]
+Port = ":9999"
+log = "info"
+logFile = ""
+# 换电柜 / 设备编号，同时作为总线节点 ID 的默认值
+Number = "20000001"
+# 电池检查：0 不开启，1 开启
+CheckType = 0
+# 分支脚本超时（秒）
+TimeOut = 0
+
+# ---------- 安全 ----------
+
+# 控制台登录。用户名与密码都留空则不启用认证。
+# 现场部署建议务必填写，否则 /api 在局域网内是开放的。
+[Auth]
+Username = ""
+Password = ""
+SessionHours = 12
+
+# ---------- 局域网协同 ----------
+
+# standalone 单机 / master 调度器 / slave 执行器
+# 选择 master 或 slave 时必须配置 Secret，否则总线不会启动。
+[Bus]
+Role = "standalone"
+NodeID = ""
+# slave 要连的调度器地址，如 "192.168.1.10:9999"
+MasterAddr = ""
+Secret = ""
+HeartbeatSec = 5
+TelemetrySec = 1
+OfflineQueue = 256
+
+# ---------- 南向设备 ----------
+
+[Devices]
+"1" = { p = "modbus", rtu = { name = "/dev/ttyUSB0", Baud = 9600, Parity = "N", Size = 8, StopBits = 1 } }
+
+# 点位地址格式由协议决定：
+#   modbus  slave!register!order!writeFunc   如 1!400001!B!16
+#   645     表计地址!数据项标识               如 1!040F0102
+[Model]
+"battery" = { device = "1", name = "电池组1", interval = 500, points = [
+    { ID = "voltage", Name = "电压", Des = "电池组电压", Address = "1!400001!B!16", Type = 0, Rate = 0.1, Act = 0, Er = true },
+    { ID = "current", Name = "电流", Des = "充电电流", Address = "1!400002!B!16", Type = 0, Rate = 0.1, Act = 0, Er = true },
+    { ID = "power", Name = "功率", Des = "电压 × 电流", Type = 4, Rate = 1, Act = 0, Er = true, Ca = "return dm['voltage'] * dm['current']" },
+] }

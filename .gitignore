@@ -72,3 +72,6 @@ web/.vite/
 *.db-shm
 *.db-wal
 cmd/sqldb/
+
+# 本地配置（含凭据）：仓库只提供示例，复制后再改
+/config.toml

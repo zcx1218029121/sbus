@@ -132,12 +132,16 @@ Vue 3 + Element Plus，`go:embed` 内嵌，同源托管（无需单独部署前�
 ### 构建与运行
 
 ```bash
+cp config.example.toml config.toml   # 按现场情况修改
 go build -o sbus ./cmd
 ./sbus
 ```
 
+`config.toml` 不在仓库里（含凭据），只有示例 `config.example.toml`。
+
 首次启动会创建 `sqldb/` 下的数据库，并把 `config.toml` 里的
-`[Devices]` / `[Model]` / `[Bus]` / `[Mqtt]` 播种进库；之后以库为准。
+`[Devices]` / `[Model]` / `[Bus]` / `[Mqtt]` 播种进库；之后以库为准，
+页面上的修改会覆盖文件里的初值（想重新播种就删掉 `sqldb/`）。
 
 打开 `http://<设备IP>:9999` 进入控制台。
 
@@ -155,6 +159,8 @@ docker run -d --name sbus -p 9999:9999 -v ./sqldb:/app/sqldb sbus:latest
 ## 配置
 
 ### 进程级（`config.toml`，需要重启）
+
+> 仓库只提供 `config.example.toml`，复制为 `config.toml` 后使用。
 
 | 段 | 说明 |
 |---|---|

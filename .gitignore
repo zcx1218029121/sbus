@@ -64,3 +64,6 @@ $RECYCLE.BIN/
 # 这样没有 Node 的机器也能直接 go build。
 web/node_modules/
 web/.vite/
+
+# macOS 目录元数据
+.DS_Store

@@ -3,10 +3,15 @@
 
 const BASE = '/api/v1'
 
+// v1 之外还有 /api/sys/*，传入以 /api/ 开头的路径时按绝对路径处理
+function resolveUrl(path) {
+  return path.startsWith('/api/') ? path : BASE + path
+}
+
 async function request(path, options = {}) {
   let res
   try {
-    res = await fetch(BASE + path, {
+    res = await fetch(resolveUrl(path), {
       headers: { 'Content-Type': 'application/json' },
       ...options,
     })
@@ -50,7 +55,51 @@ export const api = {
       body: JSON.stringify(model),
     }),
   listChannels: () => request('/channels'),
+  putChannel: (id, payload) =>
+    request(`/channels/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteChannel: (id) =>
+    request(`/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  listProtocols: () => request('/api/sys/protocols'),
   liveSnapshot: () => request('/live'),
+}
+
+// 后端 conf.Device 没有 json tag，序列化出来是首字母大写的键（Address / Rtu / P ...）。
+// 这里统一归一化成前端内部结构，兼容大写与小写两种形式。
+export function normalizeChannel(id, raw) {
+  const r = raw || {}
+  const rtu = r.Rtu || r.rtu || {}
+  return {
+    id,
+    p: r.P || r.p || '',
+    address: r.Address || r.address || '',
+    delay: r.Delay ?? r.delay ?? 0,
+    timeOut: r.TimeOut ?? r.timeOut ?? 0,
+    rtuName: rtu.Name || rtu.name || '',
+    baud: rtu.Baud ?? rtu.baud ?? 9600,
+    parity: rtu.Parity || rtu.parity || 'N',
+    size: rtu.Size ?? rtu.size ?? 8,
+    stopBits: rtu.StopBits ?? rtu.stopBits ?? 1,
+  }
+}
+
+// 通道写入体。后端 json.Unmarshal 对字段名大小写不敏感，统一用小写。
+export function channelPayload(c) {
+  return {
+    p: c.p,
+    address: c.address || '',
+    delay: Number(c.delay) || 0,
+    timeOut: Number(c.timeOut) || 0,
+    rtu: {
+      name: c.rtuName || '',
+      baud: Number(c.baud) || 0,
+      parity: c.parity || 'N',
+      size: Number(c.size) || 8,
+      stopBits: Number(c.stopBits) || 1,
+    },
+  }
 }
 
 // 点位类型，与 trcb.Type 一一对应

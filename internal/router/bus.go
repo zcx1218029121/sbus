@@ -16,4 +16,7 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	v1 := group.Group("/v1")
 	v1.GET("/bus/peers", api.ApiGroupApp.BusApi.Peers)
 	v1.POST("/bus/dispatch", api.ApiGroupApp.BusApi.Dispatch)
+
+	// 北向连接层状态（队列深度 / 投递计数）
+	v1.GET("/north", api.ApiGroupApp.NorthApi.Stats)
 }

@@ -8,6 +8,7 @@ import (
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configsvc"
 	"trcb/internal/bus"
+	"trcb/internal/north"
 	"trcb/model"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -31,6 +32,8 @@ var (
 	GVA_CFGSTORE *cfgsvc.Store
 	// GVA_CFGSVC 配置写入服务（校验 -> 落库 -> 热应用）
 	GVA_CFGSVC *configsvc.Service
+	// GVA_NORTH 北向连接层（队列 / 重试 / 幂等）
+	GVA_NORTH *north.Gateway
 	// GVA_BUS 局域内多机协同总线（master / slave）
 	GVA_BUS      bus.Bus
 	GVA_DB       *gorm.DB

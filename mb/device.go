@@ -269,7 +269,7 @@ func registerProtocolMeta() {
 	pointMeta := []trcb.MetaField{
 		{
 			Key: "len", Label: "读取长度(十六进制字符数)", Type: "int",
-			Hint: "驱动按 len/2 换算寄存器数；留空按 24 个寄存器（48 字节）读取。",
+			Hint: "驱动按 len/2 换算寄存器数；留空按 24 个寄存器（48 字节）读取。旧键 sLen 同样被接受。",
 		},
 	}
 

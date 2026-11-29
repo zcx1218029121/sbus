@@ -12,7 +12,18 @@ const (
 	min = minCoil
 	max = maxHoldingRegister
 )
-const sLen = "len"
+const (
+	// sLen 规范键：Str / Hex / Arry 的读取长度，单位是十六进制字符数
+	// （驱动按 value/2 换算寄存器数量）。
+	sLen = "len"
+
+	// sLenLegacy 早期配置里大量使用的键名。
+	//
+	// 历史上常量名是 sLen、取值却是 "len"，不少配置照着常量名写成了
+	// "sLen"，因此一直被静默忽略、按默认 48 字节读取。这里保留兼容，
+	// 避免存量配置改动。
+	sLenLegacy = "sLen"
+)
 
 // modbus 点位
 type modbusPoint struct {
@@ -26,6 +37,37 @@ type modbusPoint struct {
 	wfun int
 }
 
+// readLen 读取 Str / Hex / Arry 的十六进制字符数。
+//
+// 规范键是 len；同时接受旧键 sLen。
+//
+// 两个坑：
+//  1. 历史配置有 15 个 N#ID 点位照常量名写成了 "sLen"，而常量取值是 "len"，
+//     一直没生效、按默认 48 字节读取。
+//  2. viper 读取配置时会把所有键**小写化**，"sLen" 到运行时是 "slen"，
+//     所以匹配必须大小写不敏感，否则再怎么写都对不上。
+func (p *modbusPoint) readLen() (int, bool) {
+	if n, ok := metaInt(p.Meta, sLen); ok {
+		return n, true
+	}
+	return metaInt(p.Meta, sLenLegacy)
+}
+
+// metaInt 大小写不敏感地取一个正整数元数据值。
+func metaInt(m trcb.Meta, key string) (int, bool) {
+	for k, v := range m {
+		if !strings.EqualFold(strings.TrimSpace(k), key) {
+			continue
+		}
+		n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+		if err != nil || n <= 0 {
+			return 0, false
+		}
+		return int(n), true
+	}
+	return 0, false
+}
+
 func (p *modbusPoint) quantitySize() int {
 
 	switch p.Type {
@@ -35,11 +77,8 @@ func (p *modbusPoint) quantitySize() int {
 		return 2
 	case trcb.Hex, trcb.Str, trcb.Arry:
 		quantity := 24
-		if strlen, ok := p.Meta[sLen]; ok {
-			rawlen, err := strconv.ParseInt(strlen, 10, 64)
-			if err == nil {
-				quantity = int(rawlen) / 2
-			}
+		if n, ok := p.readLen(); ok {
+			quantity = n / 2
 		}
 		return quantity
 	default:
@@ -47,7 +86,8 @@ func (p *modbusPoint) quantitySize() int {
 	}
 }
 
-/**
+/*
+*
 /**
 Int16 Type = iota
 Uint16
@@ -57,7 +97,8 @@ Float32
 Float64
 Int64
 Uint64
-)**/
+)*
+*/
 func (p *modbusPoint) ParseValue(bf *bytes.Buffer) {
 	switch p.Type {
 	case trcb.Uint16:

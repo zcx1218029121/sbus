@@ -279,19 +279,44 @@ func (d *deviceModel) ReadLoop() error {
 			// 采集等待时间
 			time.Sleep(time.Duration(d.Interval) * time.Millisecond)
 			resp, err := d.ReadAll()
+
+			prev, _ := d.Get(d.Model.ID)
+
 			if err != nil {
+				// 读取失败：保留最后已知值，只把模型状态标成离线。
+				// 绝不写入空快照，否则看板上的点位会凭空消失。
+				if snap := offlineModel(d.Model.ID, d.Name, d.Meta, prev); snap != nil {
+					d.Set(snap)
+				}
 				return
 			}
-			var stats int32 = 0
-			if len(resp.Points) > 0 {
-				stats = 1
+
+			if resp == nil || len(resp.Points) == 0 {
+				// 本轮没有点位到期（都处于慢队列退避）：保持上次快照。
+				// 这里也跳过了计算点求值——没有输入就没有可算的东西。
+				return
 			}
-			if len(resp.Points) == 0 {
-				stats = 1
+
+			// 基值：本轮读数与上次快照合并。
+			//
+			// 驱动并不用 error 表示失败：mb 的 doRead 在读取失败时会把点位
+			// 原样塞回结果集，只是把 Code 置非 0、Value 留成 0。直接使用会把
+			// 看板上的数值清零，所以失败点位沿用上次的已知值。
+			prevPoints := []trcb.Point(nil)
+			if prev != nil {
+				prevPoints = prev.Points
 			}
+			base := mergePoints(prevPoints, resp.Points)
+
+			// 计算点基于基值求值：上游点位失败时用的是它的最后已知值，
+			// 而不是被清零的 0。
 			l.PreloadModule("context", vm.Loader)
-			resp.Points = append(resp.Points, computePoints(l, d.Points, resp.Points)...)
-			//对于超时的模型加入 慢队列 避免 采集离线导致的问题
+			computed := computePoints(l, d.Points, base)
+
+			// 计算点回填；求值失败的点同样保留上次的值
+			points := mergePoints(base, computed)
+
+			// 慢队列 / 影子：只看本轮真实读数，不含计算点
 			for _, resPoint := range resp.Points {
 				if resPoint.Code != 0 {
 					if sp, ok := d.slowPoint[resPoint.ID]; ok {
@@ -333,7 +358,13 @@ func (d *deviceModel) ReadLoop() error {
 				}
 			}
 
-			d.Set(&trcb.Model{ID: d.Model.ID, Meta: d.Meta, Name: d.Name, Points: resp.Points, Status: stats})
+			d.Set(&trcb.Model{
+				ID:     d.Model.ID,
+				Name:   d.Name,
+				Meta:   d.Meta,
+				Points: points,
+				Status: statusOf(resp.Points),
+			})
 		}(d)
 	}
 	return nil
@@ -370,6 +401,7 @@ func computePoints(l *lua.LState, defs []trcb.Point, readings []trcb.Point) []tr
 
 		if err := l.DoString(global.LUA_PATH + Request + p.Ca); err != nil {
 			p.StrValue = err.Error()
+			p.Code = 1 // 标记失败，合并时保留上一次的值
 			out = append(out, p)
 			continue
 		}
@@ -377,6 +409,7 @@ func computePoints(l *lua.LState, defs []trcb.Point, readings []trcb.Point) []tr
 		v, err := strconv.ParseFloat(l.Get(-1).String(), 64)
 		if err != nil {
 			p.StrValue = err.Error()
+			p.Code = 1
 			out = append(out, p)
 			continue
 		}
@@ -386,6 +419,69 @@ func computePoints(l *lua.LState, defs []trcb.Point, readings []trcb.Point) []tr
 
 		// 即时写回，允许后面的计算点引用它
 		dm.RawSetString(p.ID, lua.LNumber(v))
+	}
+	return out
+}
+
+// 采集任务状态。
+const (
+	statusOnline  int32 = 1 // 本轮采到了数据
+	statusOffline int32 = 0 // 本轮全部失败
+)
+
+// offlineModel 读取失败（驱动真的返回 error）时的快照：
+// 保留上一次的整份取值，只把状态标成离线。
+//
+// prev 为 nil（从未采到过数据）时返回 nil，让看板维持
+// "还没有采集到数据"，而不是显示一堆 0。
+func offlineModel(id, name string, meta trcb.Meta, prev *trcb.Model) *trcb.Model {
+	if prev == nil {
+		return nil
+	}
+	return &trcb.Model{ID: id, Name: name, Meta: meta, Points: prev.Points, Status: statusOffline}
+}
+
+// statusOf 根据本轮真实读数判断模型状态。
+func statusOf(readings []trcb.Point) int32 {
+	if len(readings) == 0 {
+		return statusOffline
+	}
+	for _, r := range readings {
+		if r.Code == 0 {
+			return statusOnline
+		}
+	}
+	return statusOffline
+}
+
+// mergePoints 以上次快照为底，用本轮读数逐点覆盖。
+//
+//   - 成功读到的点位（Code == 0）：整体替换
+//   - 失败的点位（Code != 0）：保留上次的数值，只更新错误码与错误信息
+//   - 本轮未涉及的点位（处于慢队列退避）：原样保留
+//
+// 效果是看板始终显示"最后已知值 + 当前状态"：设备一掉线，
+// 数值不会变成 0，点位也不会从列表里消失。
+func mergePoints(prev, readings []trcb.Point) []trcb.Point {
+	out := make([]trcb.Point, len(prev))
+	copy(out, prev)
+
+	idx := make(map[string]int, len(out))
+	for i, p := range out {
+		idx[p.ID] = i
+	}
+
+	for _, r := range readings {
+		i, ok := idx[r.ID]
+		if !ok {
+			out = append(out, r)
+			idx[r.ID] = len(out) - 1
+			continue
+		}
+		if r.Code != 0 {
+			r.Value = out[i].Value // 失败时保留上次的数值
+		}
+		out[i] = r
 	}
 	return out
 }

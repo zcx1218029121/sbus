@@ -55,6 +55,9 @@ func ReportOnChange() {
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	if global.GVA_CONFIG.Mqtt.Interval <= 0 {
+		return
+	}
 	ticker := time.NewTicker(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
 	defer ticker.Stop()
 	for {
@@ -67,12 +70,11 @@ func ReportOnChange() {
 				wg.Add(1)
 				go func(shouldReport []*trcb.Model) {
 					defer wg.Done()
-					r := cleaning(shouldReport)
-					if r.Data != nil {
-						if err := report(cleaning(shouldReport)); err != nil {
-							Log.Printf("Error reporting data: %v", err)
-						}
+
+					if err := report(shouldReport); err != nil {
+						Log.Printf("Error reporting data: %v", err)
 					}
+
 				}(shouldReport)
 			}
 		}
@@ -91,6 +93,7 @@ func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {
 	}
 	return global.Barriers.Filter(shouldReport)
 }
+
 func report(res any) error {
 	req, err := json.Marshal(res)
 	if err != nil {

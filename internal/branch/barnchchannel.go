@@ -111,9 +111,26 @@ type HttpBranchChannel struct {
 	cli      *resty.Client
 }
 
+/**
+
+func report(res any) error {
+	req, err := json.Marshal(res)
+	if err != nil {
+		return err
+	}
+	return global.GVA_APP.Send(&trcb.LogicFrame{Cmd: trcb.Report, PayLoad: string(req)})
+
+}
+**/
+
 // Publish implements trcb.BranchChannel.
-func (c *HttpBranchChannel) Publish(any) error {
-	return nil
+func (c *HttpBranchChannel) Publish(res any) error {
+	req, err := json.Marshal(res)
+	if err != nil {
+		return err
+	}
+	return c.Notice(req)
+
 }
 
 func NewHttpBranchChannel(callBack string) trcb.BranchChannel {

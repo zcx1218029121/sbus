@@ -190,6 +190,8 @@ func reapplyNorth(ctx *gin.Context) {
 	}
 	_ = global.ApplyNorthConfig(conf.North{
 		Type:         nc.Type,
+		TCPAddr:      nc.TCPAddr,
+		TCPCodec:     nc.TCPCodec,
 		CallBack:     nc.CallBack,
 		Broker:       nc.Broker,
 		Username:     nc.Username,

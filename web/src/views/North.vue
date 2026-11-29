@@ -16,6 +16,8 @@ const dialogVisible = ref(false)
 
 const cfg = reactive({
   type: 'http',
+  tcpAddr: '',
+  tcpCodec: 'line',
   callBack: '',
   broker: '',
   username: '',
@@ -101,6 +103,8 @@ async function load() {
     const c = r.config || {}
     Object.assign(cfg, {
       type: c.type || 'http',
+      tcpAddr: c.tcpAddr || '',
+      tcpCodec: c.tcpCodec || 'line',
       callBack: c.callBack || '',
       broker: c.broker || '',
       username: c.username || '',
@@ -387,8 +391,16 @@ onBeforeUnmount(() => {
     <el-card shadow="never">
       <template #header><strong>当前配置</strong></template>
       <el-descriptions :column="2" border size="small">
-        <el-descriptions-item label="传输方式">{{ cfg.type === 'mqtt' ? 'MQTT' : 'HTTP 回调' }}</el-descriptions-item>
-        <el-descriptions-item v-if="cfg.type !== 'mqtt'" label="回调地址">
+        <el-descriptions-item label="传输方式">
+          {{ cfg.type === 'mqtt' ? 'MQTT' : cfg.type === 'tcp' ? '裸 TCP' : 'HTTP 回调' }}
+        </el-descriptions-item>
+        <el-descriptions-item v-if="cfg.type === 'tcp'" label="对端地址">
+          <span class="mono">{{ cfg.tcpAddr || '-' }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="cfg.type === 'tcp'" label="解析协议">
+          <span class="mono">{{ cfg.tcpCodec || 'line' }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="cfg.type === 'http'" label="回调地址">
           <span class="mono">{{ cfg.callBack || '-' }}</span>
         </el-descriptions-item>
         <template v-else>
@@ -574,6 +586,7 @@ onBeforeUnmount(() => {
           <el-radio-group v-model="cfg.type">
             <el-radio-button value="http">HTTP 回调</el-radio-button>
             <el-radio-button value="mqtt">MQTT</el-radio-button>
+            <el-radio-button value="tcp">裸 TCP</el-radio-button>
           </el-radio-group>
           <div class="hint">
             HTTP：平台提供回调地址，设备主动 POST<br />
@@ -581,7 +594,22 @@ onBeforeUnmount(() => {
           </div>
         </el-form-item>
 
-        <template v-if="cfg.type !== 'mqtt'">
+        <el-form-item v-if="cfg.type === 'tcp'" label="对端地址" required>
+          <el-input v-model="cfg.tcpAddr" placeholder="如 192.168.1.20:9000" />
+        </el-form-item>
+
+        <el-form-item v-if="cfg.type === 'tcp'" label="解析协议">
+          <el-select v-model="cfg.tcpCodec" style="width: 260px">
+            <el-option label="line · 行分隔 JSON" value="line" />
+            <el-option label="len4 · 4 字节长度前缀" value="len4" />
+          </el-select>
+          <div class="hint">
+            裸 TCP 只负责连接，分帧由解析协议决定；私有协议在
+            <code class="mono">internal/north/codec.go</code> 注册后即可在此选用
+          </div>
+        </el-form-item>
+
+        <template v-if="cfg.type !== 'mqtt' && cfg.type !== 'tcp'">
           <el-form-item label="回调地址" required>
             <el-input v-model="cfg.callBack" placeholder="如 http://192.168.1.20:8080/report" />
             <div class="hint">上报数据与分支通知都发往这个地址</div>

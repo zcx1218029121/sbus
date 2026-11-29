@@ -140,8 +140,12 @@ func (BusConfig) TableName() string { return "cfg_bus" }
 
 // NorthConfig 北向连接层配置。单行表，ID 固定为 1。
 type NorthConfig struct {
-	ID           uint `gorm:"primaryKey"`
-	Type         string
+	ID   uint `gorm:"primaryKey"`
+	Type string
+	// TCPAddr 裸 TCP 对端地址，如 192.168.1.10:9000
+	TCPAddr string
+	// TCPCodec 解析协议名
+	TCPCodec     string
 	CallBack     string
 	Broker       string
 	Username     string

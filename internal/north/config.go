@@ -23,7 +23,15 @@ func ValidateConfig(cfg conf.North) error {
 			return errors.New("MQTT 模式必须配置上报主题（ReportTopic）")
 		}
 		return nil
+	case "tcp":
+		if strings.TrimSpace(cfg.TCPAddr) == "" {
+			return errors.New("TCP 模式必须配置对端地址（tcpAddr）")
+		}
+		if _, err := CodecByName(cfg.TCPCodec); err != nil {
+			return err
+		}
+		return nil
 	default:
-		return errors.New("传输类型只能是 http 或 mqtt")
+		return errors.New("传输类型只能是 http / mqtt / tcp")
 	}
 }

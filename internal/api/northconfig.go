@@ -25,6 +25,8 @@ func currentNorth(cfg *conf.North) (hasPassword bool) {
 	}
 	*cfg = conf.North{
 		Type:         nc.Type,
+		TCPAddr:      nc.TCPAddr,
+		TCPCodec:     nc.TCPCodec,
 		CallBack:     nc.CallBack,
 		Broker:       nc.Broker,
 		Username:     nc.Username,
@@ -69,6 +71,8 @@ func (a *NorthConfigApi) Get(ctx *gin.Context) {
 func (a *NorthConfigApi) Update(ctx *gin.Context) {
 	var req struct {
 		Type         string  `json:"type"`
+		TCPAddr      string  `json:"tcpAddr"`
+		TCPCodec     string  `json:"tcpCodec"`
 		CallBack     string  `json:"callBack"`
 		Broker       string  `json:"broker"`
 		Username     string  `json:"username"`
@@ -85,6 +89,8 @@ func (a *NorthConfigApi) Update(ctx *gin.Context) {
 
 	cfg := conf.North{
 		Type:         req.Type,
+		TCPAddr:      req.TCPAddr,
+		TCPCodec:     req.TCPCodec,
 		CallBack:     req.CallBack,
 		Broker:       req.Broker,
 		Username:     req.Username,
@@ -109,6 +115,8 @@ func (a *NorthConfigApi) Update(ctx *gin.Context) {
 
 	if err := global.GVA_CFGSTORE.SaveNorthConfig(cfgsql.NorthConfig{
 		Type:         cfg.Type,
+		TCPAddr:      cfg.TCPAddr,
+		TCPCodec:     cfg.TCPCodec,
 		CallBack:     cfg.CallBack,
 		Broker:       cfg.Broker,
 		Username:     cfg.Username,

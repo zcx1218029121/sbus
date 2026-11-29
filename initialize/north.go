@@ -49,6 +49,8 @@ func loadNorthConfig() conf.North {
 	if err == nil {
 		return conf.North{
 			Type:         nc.Type,
+			TCPAddr:      nc.TCPAddr,
+			TCPCodec:     nc.TCPCodec,
 			CallBack:     nc.CallBack,
 			Broker:       nc.Broker,
 			Username:     nc.Username,
@@ -98,6 +100,8 @@ func saveNorthConfig(cfg conf.North) error {
 	}
 	return global.GVA_CFGSTORE.SaveNorthConfig(cfgsql.NorthConfig{
 		Type:         cfg.Type,
+		TCPAddr:      cfg.TCPAddr,
+		TCPCodec:     cfg.TCPCodec,
 		CallBack:     cfg.CallBack,
 		Broker:       cfg.Broker,
 		Username:     cfg.Username,
@@ -153,6 +157,14 @@ func ApplyNorthConfig(cfg conf.North) error {
 
 	var link north.Link
 	switch typ {
+	case "tcp":
+		// 裸 TCP：只负责连接，分帧与解析挂在 codec 上。
+		// ReceiveTopic 在这里当"逻辑通道名"用，入站规则按它匹配。
+		tcpLink, err := north.NewTCPLink(cfg.TCPAddr, cfg.ReceiveTopic, cfg.TCPCodec, onInbound)
+		if err != nil {
+			return err
+		}
+		link = tcpLink
 	case "mqtt":
 		link = north.NewMQTTLink(conf.Mqtt{
 			Broker:       cfg.Broker,

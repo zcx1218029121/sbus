@@ -44,6 +44,11 @@ type North struct {
 	// CallBack HTTP 回调地址
 	CallBack string `json:"callBack"`
 
+	// TCP 裸连接
+	TCPAddr string `json:"tcpAddr"`
+	// TCPCodec 解析协议名（line / len4 / 自行注册的）
+	TCPCodec string `json:"tcpCodec"`
+
 	// MQTT
 	Broker       string `json:"broker"`
 	Username     string `json:"username"`

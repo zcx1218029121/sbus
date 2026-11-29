@@ -27,7 +27,7 @@ type ReportBatch struct {
 // CommandSource 是北向指令的入向。
 type CommandSource interface {
 	// Commands 返回指令流。返回的 channel 关闭表示入向不可用。
-	Commands(ctx context.Context) (<-chan domain.Envelope, error)
+	Commands(ctx context.Context) (<-chan domain.Message, error)
 }
 
 // LinkState 传输层连接状态。会话层（Gateway）用它驱动重连与离线缓冲。
@@ -61,7 +61,7 @@ func (s LinkState) String() string {
 type Link interface {
 	Name() string
 	State() LinkState
-	Send(ctx context.Context, env domain.Envelope) error
-	Recv() <-chan domain.Envelope
+	Send(ctx context.Context, env domain.Message) error
+	Recv() <-chan domain.Message
 	Close(ctx context.Context) error
 }

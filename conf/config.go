@@ -18,14 +18,35 @@ type Config struct {
 	Model map[string]trcb.Model
 	// 分支管理器 默认采用mqtt 分支管理器
 	BranchMannager BranchMannager
-	CallBack       string
-	PostPath       string
+	// 局域内多机协同总线
+	Bus      Bus
+	CallBack string
+	PostPath string
 	// 需要全量上送的
 	Full Full
 }
 type Full struct {
 	Model    []string
 	Interval uint
+}
+
+// Bus 局域内多机协同。
+//
+// 拓扑固定为 master / slave：master 跑编排、派发步骤、汇总数据并统一北向；
+// slave 只做南向，主动出站连 master，不监听任何端口（不使用 Listen）。
+type Bus struct {
+	// Role: master / slave / standalone（默认 standalone，保持旧行为）
+	Role string
+	// NodeID 节点标识，默认取 local.Number
+	NodeID string
+	// MasterAddr slave 要连的 master，如 192.168.1.10:9999（复用 HTTP 端口）
+	MasterAddr string
+	// Secret 总线内共享密钥
+	Secret string
+	// HeartbeatSec 心跳周期，默认 5
+	HeartbeatSec int
+	// TelemetrySec slave 上报采集数据的周期，默认 1
+	TelemetrySec int
 }
 
 type BranchMannager struct {

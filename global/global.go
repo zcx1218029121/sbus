@@ -7,6 +7,7 @@ import (
 	"trcb/conf"
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configsvc"
+	"trcb/internal/bus"
 	"trcb/model"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -22,14 +23,16 @@ var (
 	//GVA_VP  viper 全局配置文件
 	GVA_VP *viper.Viper
 	// 全局设备状态 缓存
-	GVA_STORE    trcb.StatusStorage
-	GVA_DMS      trcb.DeviceModels
-	GVA_DS       trcb.Devices
-	GVA_PARAMS   model.ParamModel
+	GVA_STORE  trcb.StatusStorage
+	GVA_DMS    trcb.DeviceModels
+	GVA_DS     trcb.Devices
+	GVA_PARAMS model.ParamModel
 	// GVA_CFGSTORE 物模型配置库（权威源）
 	GVA_CFGSTORE *cfgsvc.Store
 	// GVA_CFGSVC 配置写入服务（校验 -> 落库 -> 热应用）
 	GVA_CFGSVC *configsvc.Service
+	// GVA_BUS 局域内多机协同总线（master / slave）
+	GVA_BUS      bus.Bus
 	GVA_DB       *gorm.DB
 	GVA_Branchdb *gorm.DB
 

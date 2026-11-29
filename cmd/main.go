@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -68,6 +69,11 @@ func main() {
 			fmt.Println("进程级配置已重新加载；物模型配置以数据库为准，未重建采集任务")
 		}
 	})
+	// 局域多机协同总线（master 调度 / slave 执行 / standalone 保持单机）
+	busCtx, busCancel := context.WithCancel(context.Background())
+	defer busCancel()
+	initialize.Bus(busCtx)
+
 	initialize.Run()
 	go initialize.HttpServices()
 	signal.Notify(global.Exit, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)

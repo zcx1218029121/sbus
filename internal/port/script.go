@@ -28,7 +28,7 @@ type ScriptHost interface {
 	Invoke(ctx context.Context, op domain.Operation) (domain.Result, error)
 
 	// ---- 北向 ----
-	Publish(ctx context.Context, env domain.Envelope) error
+	Publish(ctx context.Context, env domain.Message) error
 
 	// ---- 参数 ----
 	GetParam(key string) (string, bool)

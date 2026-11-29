@@ -5,6 +5,7 @@ type RouterGroup struct {
 	WriteRouter
 	SysRouter
 	ConfigRouter
+	BusRouter
 }
 
 var RouterGroupApp = new(RouterGroup)

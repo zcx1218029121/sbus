@@ -7,6 +7,7 @@ type ApiGroup struct {
 	InitDefaultApi
 	ConfigApi
 	LiveApi
+	BusApi
 }
 
 var ApiGroupApp = new(ApiGroup)

@@ -29,6 +29,7 @@ func Routers() *gin.Engine {
 		router.RouterGroupApp.WriteRouter.Init(api)
 		router.RouterGroupApp.SysRouter.Init(api)
 		router.RouterGroupApp.ConfigRouter.Init(api)
+		router.RouterGroupApp.BusRouter.Init(api)
 	}
 
 	mountWeb(Router)

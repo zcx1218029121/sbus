@@ -20,6 +20,8 @@ type Config struct {
 	BranchMannager BranchMannager
 	// 登录认证
 	Auth Auth
+	// 北向连接层
+	North North
 	// 局域内多机协同总线
 	Bus      Bus
 	CallBack string
@@ -30,6 +32,26 @@ type Config struct {
 type Full struct {
 	Model    []string
 	Interval uint
+}
+
+// North 北向连接层配置。
+//
+// 原来散在 [BranchMannager] Type、顶层 CallBack 与 [Mqtt] 里；
+// 现在收敛成一个结构，存库并支持页面修改。
+type North struct {
+	// Type 传输：http / mqtt
+	Type string `json:"type"`
+	// CallBack HTTP 回调地址
+	CallBack string `json:"callBack"`
+
+	// MQTT
+	Broker       string `json:"broker"`
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	ReportTopic  string `json:"reportTopic"`
+	SendTopic    string `json:"sendTopic"`
+	ReceiveTopic string `json:"receiveTopic"`
+	ClientID     string `json:"clientId"`
 }
 
 // Auth 控制台登录。

@@ -40,6 +40,7 @@ var (
 	GVA_JOBSTORE *jobs.Store
 	GVA_JOBSCHED *jobs.Scheduler
 	// GVA_NORTH 北向连接层（队列 / 重试 / 幂等）
+	northMu   sync.RWMutex
 	GVA_NORTH *north.Gateway
 	// busMu 保护 GVA_BUS：总线配置可在运行时修改，需要热切换
 	busMu sync.RWMutex
@@ -85,3 +86,20 @@ func GetBus() bus.Bus {
 // 用函数注入而不是直接 import initialize，是为了避免
 // api → initialize → core → router → api 的循环依赖。
 var ApplyBusConfig func(ctx context.Context, cfg conf.Bus) error
+
+// SetNorth 替换当前北向连接层实例（热切换时使用）。
+func SetNorth(g *north.Gateway) {
+	northMu.Lock()
+	GVA_NORTH = g
+	northMu.Unlock()
+}
+
+// GetNorth 取当前北向连接层；未启用时为 nil。
+func GetNorth() *north.Gateway {
+	northMu.RLock()
+	defer northMu.RUnlock()
+	return GVA_NORTH
+}
+
+// ApplyNorthConfig 由装配层注入：保存北向配置后立即应用（关闭旧连接并重建）。
+var ApplyNorthConfig func(cfg conf.North) error

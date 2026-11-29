@@ -24,12 +24,16 @@ type Channel struct {
 	recv chan *model.MainBranch
 }
 
-// NewChannel 创建适配器。recv 容量与旧实现一致（5）。
-func NewChannel(sendTopic, reportTopic string) *Channel {
+// NewChannel 创建适配器。recv 由外部提供（Switchable 持有稳定通道），
+// 这样热切换通道实现时，引擎侧持有的接收通道不会变。recv 为 nil 时自建。
+func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch) *Channel {
+	if recv == nil {
+		recv = make(chan *model.MainBranch, 5)
+	}
 	return &Channel{
 		sendTopic:   sendTopic,
 		reportTopic: reportTopic,
-		recv:        make(chan *model.MainBranch, 5),
+		recv:        recv,
 	}
 }
 

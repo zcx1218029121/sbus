@@ -120,6 +120,9 @@ export const api = {
   runJob: (id) => request(`/jobs/${id}/run`, { method: 'POST' }),
 
   // 局域协同
+  getNorthConfig: () => request('/north/config'),
+  saveNorthConfig: (cfg) =>
+    request('/north/config', { method: 'PUT', body: JSON.stringify(cfg) }),
   getBusConfig: () => request('/bus/config'),
   saveBusConfig: (cfg) =>
     request('/bus/config', { method: 'PUT', body: JSON.stringify(cfg) }),

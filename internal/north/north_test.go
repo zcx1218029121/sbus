@@ -205,7 +205,7 @@ func TestChannelRoutesTopics(t *testing.T) {
 	link := &fakeLink{}
 	g := newTestGateway(t, link, 16)
 
-	ch := NewChannel("send-topic", "report-topic")
+	ch := NewChannel("send-topic", "report-topic", nil)
 	ch.SetGateway(g)
 
 	if err := ch.Publish([]byte(`{"v":1}`)); err != nil {
@@ -228,7 +228,7 @@ func TestChannelRoutesTopics(t *testing.T) {
 
 // TestChannelInboundDispatches 北向下发消息应进入接收通道。
 func TestChannelInboundDispatches(t *testing.T) {
-	ch := NewChannel("s", "r")
+	ch := NewChannel("s", "r", nil)
 
 	ch.Inbound([]byte(`{"Seq":"down-1","MaxRetry":1}`))
 

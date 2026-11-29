@@ -266,4 +266,7 @@ go build -o sbus ./cmd
 
 ## 许可
 
-内部项目，未附带开源许可证。使用前请与作者确认。
+[MIT License](LICENSE) —— 可自由使用、修改、分发与商用，只需保留版权与许可声明。
+
+欢迎提 Issue 与 Pull Request。提交前请确保 `go build ./...`、`go vet ./...`
+与 `go test ./...` 均通过。

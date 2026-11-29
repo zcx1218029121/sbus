@@ -11,6 +11,7 @@ type ApiGroup struct {
 	BranchApi
 	NorthApi
 	JobApi
+	AuthApi
 }
 
 var ApiGroupApp = new(ApiGroup)

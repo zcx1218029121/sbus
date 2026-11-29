@@ -14,6 +14,11 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	group.GET("/bus/ws", api.ApiGroupApp.BusApi.WS)
 
 	v1 := group.Group("/v1")
+	// 登录（在认证中间件白名单内）
+	v1.POST("/login", api.ApiGroupApp.AuthApi.Login)
+	v1.POST("/logout", api.ApiGroupApp.AuthApi.Logout)
+	v1.GET("/me", api.ApiGroupApp.AuthApi.Me)
+
 	v1.GET("/bus/peers", api.ApiGroupApp.BusApi.Peers)
 	v1.POST("/bus/dispatch", api.ApiGroupApp.BusApi.Dispatch)
 

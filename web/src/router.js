@@ -1,11 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { checkSession } from './api'
+
 import Models from './views/Models.vue'
 import ModelEdit from './views/ModelEdit.vue'
 import Channels from './views/Channels.vue'
 import Live from './views/Live.vue'
 import Bus from './views/Bus.vue'
 import Jobs from './views/Jobs.vue'
+import Login from './views/Login.vue'
 
 const routes = [
   { path: '/', redirect: '/models' },
@@ -16,8 +19,23 @@ const routes = [
   { path: '/channels', name: 'channels', component: Channels, meta: { title: '通道' } },
   { path: '/bus', name: 'bus', component: Bus, meta: { title: '协同' } },
   { path: '/jobs', name: 'jobs', component: Jobs, meta: { title: '任务' } },
+  { path: '/login', name: 'login', component: Login, meta: { title: '登录', public: true } },
   { path: '/:pathMatch(.*)*', redirect: '/models' },
 ]
 
 // 使用 history 模式：服务端已配置 SPA fallback（NoRoute -> index.html）
-export default createRouter({ history: createWebHistory(), routes })
+const router = createRouter({ history: createWebHistory(), routes })
+
+// 未登录则跳登录页；回跳地址带上原路径
+router.beforeEach(async (to) => {
+  if (to.meta.public) return true
+
+  const s = await checkSession()
+  if (s.authEnabled === false) return true
+  if (!s.authed) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  return true
+})
+
+export default router

@@ -18,6 +18,8 @@ type Config struct {
 	Model map[string]trcb.Model
 	// 分支管理器 默认采用mqtt 分支管理器
 	BranchMannager BranchMannager
+	// 登录认证
+	Auth Auth
 	// 局域内多机协同总线
 	Bus      Bus
 	CallBack string
@@ -28,6 +30,18 @@ type Config struct {
 type Full struct {
 	Model    []string
 	Interval uint
+}
+
+// Auth 控制台登录。
+//
+// 只要 Username 与 Password 都非空，认证就生效并作用于 /api 下的接口
+// （login / logout / me / bus-ws / fun 除外）。两者都留空则不启用，
+// 与旧版本行为一致。
+type Auth struct {
+	Username string
+	Password string
+	// SessionHours 会话有效期（小时），默认 12
+	SessionHours int
 }
 
 // Bus 局域内多机协同。

@@ -1,8 +1,43 @@
 <script setup>
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { api, checkSession, resetSessionCache } from './api'
 
 const route = useRoute()
+const router = useRouter()
+
+const isLogin = computed(() => route.path === '/login')
+const user = ref('')
+const authEnabled = ref(false)
+
+async function refreshUser() {
+  const s = await checkSession()
+  authEnabled.value = s.authEnabled !== false
+  user.value = s.user || ''
+}
+
+async function doLogout() {
+  try {
+    await api.logout()
+  } catch {
+    // 忽略：即使失败也要回登录页
+  }
+  resetSessionCache()
+  user.value = ''
+  ElMessage.success('已退出')
+  router.replace('/login')
+}
+
+onMounted(refreshUser)
+
+// 登录成功后是前端路由跳转，App 不会重新挂载，需要跟着路由刷新登录态
+watch(
+  () => route.path,
+  (p) => {
+    if (p !== '/login') refreshUser()
+  },
+)
 
 // 侧边栏高亮：编辑页归属于"物模型"
 const activeMenu = computed(() => {
@@ -14,8 +49,10 @@ const activeMenu = computed(() => {
 </script>
 
 <template>
-  <el-container style="height: 100%">
-    <el-aside width="200px" style="background: #304156">
+  <router-view v-if="isLogin" />
+
+  <el-container v-else style="height: 100%">
+    <el-aside width="200px" style="background: #304156; position: relative">
       <div class="brand">
         <span class="brand-name">SBUS</span>
         <span class="brand-sub">设备总线控制台</span>
@@ -35,6 +72,11 @@ const activeMenu = computed(() => {
         <el-menu-item index="/bus">协同</el-menu-item>
         <el-menu-item index="/jobs">任务</el-menu-item>
       </el-menu>
+
+      <div v-if="authEnabled" class="user-box">
+        <span class="user-name">{{ user || '未登录' }}</span>
+        <el-button link type="primary" size="small" @click="doLogout">退出</el-button>
+      </div>
     </el-aside>
 
     <el-container>
@@ -46,6 +88,27 @@ const activeMenu = computed(() => {
 </template>
 
 <style scoped>
+.user-box {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: #bfcbd9;
+  font-size: 13px;
+}
+
+.user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .brand {
   height: 56px;
   display: flex;

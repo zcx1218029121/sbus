@@ -24,6 +24,8 @@ func Routers() *gin.Engine {
 	}
 
 	api := Router.Group("/api")
+	// 登录会话校验：未启用认证时自动放行，保持旧行为
+	api.Use(router.RequireSession())
 	{
 		router.RouterGroupApp.ReadRouter.Init(api)
 		router.RouterGroupApp.WriteRouter.Init(api)

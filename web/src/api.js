@@ -19,6 +19,17 @@ async function request(path, options = {}) {
     throw new Error('无法连接服务')
   }
 
+  if (res.status === 401) {
+    // 会话失效：回登录页，并记住原来要去哪
+    if (window.location.pathname !== '/login') {
+      const here = window.location.pathname + window.location.search
+      window.location.href = `/login?redirect=${encodeURIComponent(here)}`
+    }
+    const err = new Error('未登录或登录已过期')
+    err.status = 401
+    throw err
+  }
+
   if (!res.ok && res.status !== 200) {
     throw new Error(`HTTP ${res.status}`)
   }
@@ -37,6 +48,31 @@ async function request(path, options = {}) {
     throw err
   }
   return body.data
+}
+
+// 会话状态缓存：避免每次路由跳转都打一次 /me
+let sessionCache = null
+let sessionAt = 0
+const SESSION_TTL = 30 * 1000
+
+// checkSession 返回 {authEnabled, authed, user}
+export async function checkSession(force = false) {
+  const now = Date.now()
+  if (!force && sessionCache && now - sessionAt < SESSION_TTL) {
+    return sessionCache
+  }
+  try {
+    sessionCache = await request('/me')
+  } catch {
+    sessionCache = { authEnabled: true, authed: false }
+  }
+  sessionAt = now
+  return sessionCache
+}
+
+export function resetSessionCache() {
+  sessionCache = null
+  sessionAt = 0
 }
 
 export const api = {
@@ -65,6 +101,12 @@ export const api = {
   listProtocols: () => request('/api/sys/protocols'),
   listProtocolMetas: () => request('/protocols'),
   liveSnapshot: () => request('/live'),
+
+  // 登录
+  me: () => request('/me'),
+  login: (username, password) =>
+    request('/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  logout: () => request('/logout', { method: 'POST' }),
 
   // 任务定义（编排与下发解耦）
   listJobs: () => request('/jobs'),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"sync"
 	"time"
 	"trcb"
@@ -14,6 +15,7 @@ import (
 	"trcb/internal/branch"
 	"trcb/internal/bus"
 	"trcb/internal/host"
+	"trcb/internal/north"
 	"trcb/logger"
 	"trcb/model"
 )
@@ -86,6 +88,12 @@ func ReportPoint() {
 			if !ok {
 				continue
 			}
+			if handled, err := reportWithScript([]*trcb.Model{data}); handled {
+				if err != nil {
+					Log.Error(err.Error())
+				}
+				continue
+			}
 			if err := report(filter([]*trcb.Model{data})); err != nil {
 				Log.Error(err.Error())
 			}
@@ -114,6 +122,40 @@ func waitConfig(seconds uint, pick func(reportcfg.Settings) uint) bool {
 		}
 	}
 	return false
+}
+
+// reportWithScript 配了上报报文脚本时，用脚本从原始采集值组装报文。
+//
+// handled=false 表示没配脚本，调用方走内置的固定格式（cleaning）。
+//
+// 内置格式会把点位 ID 压成序号、丢掉 meta；平台字段一旦不是那个形状，
+// 就只能在出站适配里对着序号猜。脚本拿到的是原始读数，可以直接映射。
+func reportWithScript(models []*trcb.Model) (handled bool, err error) {
+	s := reportSettings()
+	if strings.TrimSpace(s.Script) == "" {
+		return false, nil
+	}
+
+	msgs, err := north.AssembleReport(s.Script, models, global.GVA_CONFIG.Local.Number)
+	if err != nil {
+		return true, err
+	}
+	for _, m := range msgs {
+		if m.Topic != "" {
+			if tp, ok := global.BranchChannel.(interface {
+				PublishTo(string, []byte) error
+			}); ok {
+				if err := tp.PublishTo(m.Topic, m.Payload); err != nil {
+					return true, err
+				}
+				continue
+			}
+		}
+		if err := global.BranchChannel.Publish(m.Payload); err != nil {
+			return true, err
+		}
+	}
+	return true, nil
 }
 
 // reportSettings 当前上报配置；未装配时退回 config.toml。
@@ -165,6 +207,12 @@ func ReportOnChange() {
 		wg.Add(1)
 		go func(list []*trcb.Model) {
 			defer wg.Done()
+			if handled, err := reportWithScript(list); handled {
+				if err != nil {
+					Log.Printf("Error reporting data: %v", err)
+				}
+				return
+			}
 			if err := report(list); err != nil {
 				Log.Printf("Error reporting data: %v", err)
 			}

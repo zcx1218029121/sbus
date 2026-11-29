@@ -60,6 +60,14 @@ func (c *Channel) Publish(res any) error {
 	return c.publish("report", raw)
 }
 
+// PublishTo 发到指定主题。上报报文脚本可以直接指定主题。
+func (c *Channel) PublishTo(topic string, payload []byte) error {
+	if c.gw == nil {
+		return nil
+	}
+	return c.gw.Send(context.Background(), topic, payload, "")
+}
+
 // Notice 分支通知。
 func (c *Channel) Notice(payload []byte) error {
 	if c.gw == nil {

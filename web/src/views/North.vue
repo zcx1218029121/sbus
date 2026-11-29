@@ -49,10 +49,20 @@ return {
 }`,
 }
 
+const REPORT_SCRIPT_DEMO = `-- models: 本轮采集值（含真实点位 ID 与 meta）
+-- gid: 终端编号；now: Unix 秒
+local out = {}
+for _, m in ipairs(models) do
+  for _, p in ipairs(m.points) do
+    out[#out+1] = { code = p.id, value = p.value, grp = p.meta and p.meta.g or "" }
+  end
+end
+return { topic = "platform/report", data = { gid = gid, points = out } }`
+
 let timer = null
 
 // 上报节奏
-const reportCfg = reactive({ fullIntervalSec: 0, changeIntervalSec: 0, fullModels: [] })
+const reportCfg = reactive({ fullIntervalSec: 0, changeIntervalSec: 0, fullModels: [], script: '' })
 const reportSaving = ref(false)
 const allModels = ref([])
 
@@ -144,6 +154,7 @@ async function loadReport() {
       fullIntervalSec: c.fullIntervalSec ?? 0,
       changeIntervalSec: c.changeIntervalSec ?? 0,
       fullModels: c.fullModels || [],
+      script: c.script || '',
     })
     const ms = await api.listModels()
     allModels.value = (ms || []).map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` }))
@@ -159,6 +170,7 @@ async function saveReport() {
       fullIntervalSec: Number(reportCfg.fullIntervalSec) || 0,
       changeIntervalSec: Number(reportCfg.changeIntervalSec) || 0,
       fullModels: reportCfg.fullModels,
+      script: reportCfg.script,
     })
     ElMessage.success('已保存并生效')
   } catch (e) {
@@ -393,6 +405,22 @@ onBeforeUnmount(() => {
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-form-item label="报文脚本">
+          <el-input
+            v-model="reportCfg.script"
+            type="textarea"
+            :rows="8"
+            class="mono"
+            :placeholder="REPORT_SCRIPT_DEMO"
+          />
+          <div class="hint">
+            留空则使用内置格式（按 <code class="mono">meta.type</code> / <code class="mono">meta.device</code> 分组，
+            点位 ID 会被压成序号）。填了脚本就用它从**原始采集值**组装报文<br />
+            入参：<code class="mono">models</code>（模型与点位，含 meta）、<code class="mono">gid</code>、<code class="mono">now</code>；
+            返回 <code class="mono">{topic=..., data=...}</code> 或其数组，返回 nil 表示本轮不发
+          </div>
+        </el-form-item>
 
         <el-form-item label="全量上报模型">
           <el-select v-model="reportCfg.fullModels" multiple filterable allow-create style="width: 100%" placeholder="不选则全部走变化上报">

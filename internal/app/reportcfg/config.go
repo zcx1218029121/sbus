@@ -14,6 +14,8 @@ type Settings struct {
 	FullModels []string `json:"fullModels"`
 	// ChangeIntervalSec 变化上报间隔（秒），0 表示关闭
 	ChangeIntervalSec uint `json:"changeIntervalSec"`
+	// Script 上报报文组装脚本。为空时使用内置的固定报文格式。
+	Script string `json:"script"`
 }
 
 // Clone 复制一份，避免调用方拿到内部切片。

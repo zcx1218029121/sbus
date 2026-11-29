@@ -35,6 +35,7 @@ func ReportConfig() {
 			FullIntervalSec:   rc.FullIntervalSec,
 			FullModels:        models,
 			ChangeIntervalSec: rc.ChangeIntervalSec,
+			Script:            rc.Script,
 		})
 		reportLog.Infof("上报配置已加载：全量 %d 秒（%d 个模型），变化 %d 秒",
 			rc.FullIntervalSec, len(models), rc.ChangeIntervalSec)
@@ -63,6 +64,7 @@ func ApplyReportConfig(s reportcfg.Settings) error {
 			FullIntervalSec:   s.FullIntervalSec,
 			FullModels:        string(raw),
 			ChangeIntervalSec: s.ChangeIntervalSec,
+			Script:            s.Script,
 		}); err != nil {
 			return err
 		}

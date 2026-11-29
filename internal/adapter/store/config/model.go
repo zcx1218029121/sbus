@@ -191,7 +191,9 @@ type ReportConfig struct {
 	FullModels string `gorm:"type:text"`
 	// ChangeIntervalSec 变化上报间隔（秒）
 	ChangeIntervalSec uint
-	UpdatedAt         time.Time
+	// Script 上报报文组装脚本
+	Script    string `gorm:"type:text"`
+	UpdatedAt time.Time
 }
 
 func (ReportConfig) TableName() string { return "cfg_report" }

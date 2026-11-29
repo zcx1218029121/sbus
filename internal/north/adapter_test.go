@@ -180,3 +180,110 @@ func TestTopicMatch(t *testing.T) {
 }
 
 var _ = model.MainBranch{}
+
+// ---- 上报报文组装 ----
+
+type testPoint struct {
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Value    float64           `json:"value"`
+	StrValue string            `json:"strValue"`
+	Meta     map[string]string `json:"meta"`
+}
+
+type testModel struct {
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Points []testPoint `json:"points"`
+}
+
+// TestAssembleReportSeesRawData 脚本能拿到真实点位 ID 与 meta。
+//
+// 内置报文把点位 ID 压成序号、丢掉 meta，平台字段一变就没法映射；
+// 这里验证脚本路径拿到的确实原始数据。
+func TestAssembleReportSeesRawData(t *testing.T) {
+	models := []testModel{{
+		ID:   "battery",
+		Name: "电池组1",
+		Points: []testPoint{
+			{ID: "voltage", Name: "电压", Value: 220.5, Meta: map[string]string{"type": "battery", "g": "单仓"}},
+		},
+	}}
+
+	script := `
+local m = models[1]
+local p = m.points[1]
+return {
+  topic = "platform/report",
+  data = {
+    dev = m.id,
+    code = p.id,                          -- 真实点位 ID
+    v = p.value,
+    grp = p.meta and p.meta.g or "",      -- meta 可用
+  },
+}`
+
+	msgs, err := AssembleReport(script, models, "20000001")
+	if err != nil {
+		t.Fatalf("组装失败: %v", err)
+	}
+	if len(msgs) != 1 {
+		t.Fatalf("应产出 1 条，实际 %d", len(msgs))
+	}
+	if msgs[0].Topic != "platform/report" {
+		t.Fatalf("topic = %q", msgs[0].Topic)
+	}
+
+	var got map[string]any
+	if err := json.Unmarshal(msgs[0].Payload, &got); err != nil {
+		t.Fatalf("产出不是 JSON: %v", err)
+	}
+	if got["code"] != "voltage" {
+		t.Fatalf("code = %v，期望真实点位 ID", got["code"])
+	}
+	if got["grp"] != "单仓" {
+		t.Fatalf("meta 未透传: %v", got["grp"])
+	}
+	if got["v"].(float64) != 220.5 {
+		t.Fatalf("值 = %v", got["v"])
+	}
+}
+
+// TestAssembleReportMultiple 一次可产出多条（比如按主题拆分）。
+func TestAssembleReportMultiple(t *testing.T) {
+	models := []testModel{{ID: "m1", Points: []testPoint{{ID: "p1", Value: 1}}}}
+	script := `
+return {
+  { topic = "t/a", data = { v = models[1].points[1].value } },
+  { topic = "t/b", data = { id = models[1].id } },
+}`
+	msgs, err := AssembleReport(script, models, "g")
+	if err != nil {
+		t.Fatalf("组装失败: %v", err)
+	}
+	if len(msgs) != 2 || msgs[0].Topic != "t/a" || msgs[1].Topic != "t/b" {
+		t.Fatalf("应产出两条不同主题: %+v", msgs)
+	}
+}
+
+// TestAssembleReportNilSkips 返回 nil 表示这轮不发。
+func TestAssembleReportNilSkips(t *testing.T) {
+	msgs, err := AssembleReport(`return nil`, []testModel{}, "g")
+	if err != nil {
+		t.Fatalf("不应报错: %v", err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("应不产出，实际 %d", len(msgs))
+	}
+}
+
+// TestAssembleReportNoTopic 不返回 topic 时由调用方用默认主题。
+func TestAssembleReportNoTopic(t *testing.T) {
+	msgs, err := AssembleReport(`return { data = { a = 1 } }`, []testModel{}, "g")
+	if err != nil {
+		t.Fatalf("组装失败: %v", err)
+	}
+	if len(msgs) != 1 || msgs[0].Topic != "" {
+		t.Fatalf("topic 应为空: %+v", msgs)
+	}
+}

@@ -338,3 +338,59 @@ func mustJSON(v any) []byte {
 	}
 	return b
 }
+
+// AssembleReport 用脚本组装上送报文。
+//
+// 与出站适配的区别：这里拿到的是**原始采集值**（模型 + 点位 + meta），
+// 而不是已经过 cleaning() 压缩过的报文。后者把点位 ID 换成了序号、
+// 丢掉了 meta，平台字段一旦不是那个形状就无从映射。
+//
+// 脚本入参：
+//
+//	models  []{ id, name, points[]{ id, name, des, address, value, strValue,
+//	                                code, er, type, rate, meta } }
+//	gid     终端编号
+//	now     Unix 秒
+//
+// 返回值（与出站适配同构）：
+//
+//	{ topic = "...", data = {...} }   或它的数组；返回 nil 表示这轮不发
+func AssembleReport(script string, models any, gid string) ([]OutMessage, error) {
+	raw, err := json.Marshal(models)
+	if err != nil {
+		return nil, err
+	}
+	var val any
+	if err := json.Unmarshal(raw, &val); err != nil {
+		return nil, err
+	}
+
+	lv, err := runScript(script, map[string]any{
+		"models": val,
+		"gid":    gid,
+		"now":    time.Now().Unix(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("上报报文脚本出错: %w", err)
+	}
+	if lv == nil || lv == lua.LNil || lv == lua.LFalse {
+		return nil, nil
+	}
+
+	var out []OutMessage
+	for _, item := range flatten(lv) {
+		m := fromLuaValue(item)
+		obj, ok := m.(map[string]any)
+		if !ok {
+			out = append(out, OutMessage{Payload: mustJSON(m)})
+			continue
+		}
+		topic, _ := obj["topic"].(string)
+		data, ok := obj["data"]
+		if !ok {
+			data = obj
+		}
+		out = append(out, OutMessage{Topic: topic, Payload: mustJSON(data)})
+	}
+	return out, nil
+}

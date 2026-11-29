@@ -57,6 +57,14 @@ func (s *Switchable) Publish(res any) error {
 	return nil
 }
 
+// PublishTo 发到指定主题。
+func (s *Switchable) PublishTo(topic string, payload []byte) error {
+	if c := s.Current(); c != nil {
+		return c.PublishTo(topic, payload)
+	}
+	return nil
+}
+
 // Notice 分支通知。
 func (s *Switchable) Notice(payload []byte) error {
 	if c := s.Current(); c != nil {

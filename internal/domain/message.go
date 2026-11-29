@@ -134,4 +134,7 @@ type TelemetryPoint struct {
 	Code     uint    `json:"code"`
 	Er       bool    `json:"er"`
 	Type     uint    `json:"type"`
+	// Meta 点位元数据。少了它，master 侧的分组（meta.type / meta.device /
+	// meta.g）与报文脚本里的 meta 取值对从机点位全是空的。
+	Meta map[string]string `json:"meta,omitempty"`
 }

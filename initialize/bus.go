@@ -218,6 +218,7 @@ func applyTelemetry(tp domain.TelemetryPayload) {
 			Code:     p.Code,
 			Er:       p.Er,
 			Type:     trcb.Type(p.Type),
+			Meta:     p.Meta,
 		})
 	}
 	global.GVA_STORE.Set(&trcb.Model{
@@ -497,6 +498,7 @@ func toTelemetry(m *trcb.Model) domain.TelemetryPayload {
 			ID: p.ID, Name: p.Name, Des: p.Des, Symbol: p.Symbol,
 			Address: p.Address, Value: p.Value, StrValue: p.StrValue,
 			Code: p.Code, Er: p.Er, Type: uint(p.Type),
+			Meta: p.Meta,
 		})
 	}
 	return tp

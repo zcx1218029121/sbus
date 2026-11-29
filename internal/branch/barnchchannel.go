@@ -126,12 +126,17 @@ func report(res any) error {
 
 // Publish implements trcb.BranchChannel.
 func (c *HttpBranchChannel) Publish(res any) error {
+	// 调用方（report）已经 marshal 过，传给这里的是 []byte。
+	// 再 json.Marshal 一次会把它变成 base64 字符串，平台侧收到的不再是对象。
+	if raw, ok := res.([]byte); ok {
+		return c.Notice(raw)
+	}
+
 	req, err := json.Marshal(res)
 	if err != nil {
 		return err
 	}
 	return c.Notice(req)
-
 }
 
 func NewHttpBranchChannel(callBack string) trcb.BranchChannel {

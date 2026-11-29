@@ -123,6 +123,8 @@ export const api = {
   getNorthConfig: () => request('/north/config'),
   saveNorthConfig: (cfg) =>
     request('/north/config', { method: 'PUT', body: JSON.stringify(cfg) }),
+  testReportScript: (script, sample = '') =>
+    request('/report/script/test', { method: 'POST', body: JSON.stringify({ script, sample }) }),
   getReportConfig: () => request('/report/config'),
   saveReportConfig: (c) =>
     request('/report/config', { method: 'PUT', body: JSON.stringify(c) }),

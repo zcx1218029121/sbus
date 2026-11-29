@@ -64,6 +64,8 @@ let timer = null
 // 上报节奏
 const reportCfg = reactive({ fullIntervalSec: 0, changeIntervalSec: 0, fullModels: [], script: '' })
 const reportSaving = ref(false)
+const reportTesting = ref(false)
+const reportTestResult = ref(null)
 const allModels = ref([])
 
 // 主题适配
@@ -160,6 +162,22 @@ async function loadReport() {
     allModels.value = (ms || []).map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` }))
   } catch (e) {
     ElMessage.error(e.message)
+  }
+}
+
+async function testReportScript() {
+  if (!reportCfg.script.trim()) {
+    ElMessage.warning('请先填写报文脚本')
+    return
+  }
+  reportTesting.value = true
+  reportTestResult.value = null
+  try {
+    reportTestResult.value = await api.testReportScript(reportCfg.script)
+  } catch (e) {
+    reportTestResult.value = { error: e.message }
+  } finally {
+    reportTesting.value = false
   }
 }
 
@@ -420,6 +438,15 @@ onBeforeUnmount(() => {
             入参：<code class="mono">models</code>（模型与点位，含 meta）、<code class="mono">gid</code>、<code class="mono">now</code>；
             返回 <code class="mono">{topic=..., data=...}</code> 或其数组，返回 nil 表示本轮不发
           </div>
+
+          <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px">
+            <el-button size="small" :loading="reportTesting" @click="testReportScript">
+              试运行（用当前实时值）
+            </el-button>
+            <span class="hint">不写入设备、不真的发送，只看组出来的报文</span>
+          </div>
+
+          <pre v-if="reportTestResult" class="test-out mono">{{ JSON.stringify(reportTestResult, null, 2) }}</pre>
         </el-form-item>
 
         <el-form-item label="全量上报模型">

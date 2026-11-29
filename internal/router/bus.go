@@ -29,6 +29,7 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	// 上报节奏与范围（热生效）
 	v1.GET("/report/config", api.ApiGroupApp.ReportApi.Get)
 	v1.PUT("/report/config", api.ApiGroupApp.ReportApi.Update)
+	v1.POST("/report/script/test", api.ApiGroupApp.ReportApi.TestScript)
 	v1.GET("/north/config", api.ApiGroupApp.NorthConfigApi.Get)
 	v1.PUT("/north/config", api.ApiGroupApp.NorthConfigApi.Update)
 

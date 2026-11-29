@@ -4,10 +4,20 @@ import (
 	"context"
 	"encoding/json"
 
+	"trcb/internal/domain"
 	"trcb/model"
 
 	"github.com/gin-gonic/gin"
 )
+
+// Transformer 出站转换端口。
+//
+// app 层（uplink）实现它；传输层只负责把结果发出去。
+type Transformer interface {
+	// Apply 把标准报文转成要发送的报文；返回空表示不作转换，
+	// 由调用方走默认主题。
+	Apply(kind string, standard []byte) ([]domain.OutMessage, error)
+}
 
 // Channel 把北向连接层适配成 trcb.BranchChannel。
 //
@@ -21,22 +31,25 @@ type Channel struct {
 	sendTopic   string
 	reportTopic string
 
-	// adapter 出站适配：发出去之前按规则改主题/改报文。可为 nil。
-	adapter *OutAdapter
+	// transform 出站转换：发出去之前按规则改主题/改报文。可为 nil。
+	//
+	// 只声明端口，具体规则在 internal/app/uplink —— 传输层不该知道
+	// 报文怎么改，只该知道"改完的发这里"。
+	transform Transformer
 
 	recv chan *model.MainBranch
 }
 
 // NewChannel 创建适配器。recv 由外部提供（Switchable 持有稳定通道），
 // 这样热切换通道实现时，引擎侧持有的接收通道不会变。recv 为 nil 时自建。
-func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch, ad *OutAdapter) *Channel {
+func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch, tr Transformer) *Channel {
 	if recv == nil {
 		recv = make(chan *model.MainBranch, 5)
 	}
 	return &Channel{
 		sendTopic:   sendTopic,
 		reportTopic: reportTopic,
-		adapter:     ad,
+		transform:   tr,
 		recv:        recv,
 	}
 }
@@ -105,8 +118,8 @@ func (c *Channel) publish(kind string, raw []byte) error {
 		return nil
 	}
 
-	if c.adapter != nil {
-		msgs, err := c.adapter.Outbound(kind, raw)
+	if c.transform != nil {
+		msgs, err := c.transform.Apply(kind, raw)
 		if err != nil {
 			gwLog.Errorf("北向报文适配失败 kind=%s: %v", kind, err)
 		}

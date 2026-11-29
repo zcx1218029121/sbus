@@ -138,3 +138,12 @@ type TelemetryPoint struct {
 	// meta.g）与报文脚本里的 meta 取值对从机点位全是空的。
 	Meta map[string]string `json:"meta,omitempty"`
 }
+
+// OutMessage 一条待发送的报文。
+//
+// 传输层与应用层共用的最小词汇：app 层决定"发什么、发到哪个主题"，
+// 传输层负责把它送出去。放在 domain 里，两边都不必依赖对方。
+type OutMessage struct {
+	Topic   string
+	Payload []byte
+}

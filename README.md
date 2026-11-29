@@ -227,7 +227,7 @@ initialize/         启动装配：日志、数据库、采集、编排、北向
 internal/
   domain/           纯模型（Reading / Message / Operation …）
   app/
-    uplink/         上行数据面：触发、组装、选通道
+    uplink/         上行数据面：触发、组装、出站规则、选通道
     ingress/        控制接入：平台报文 → 标准任务
     workflow/       编排引擎：调度、重试退避、跳转、崩溃隔离
     jobs/           任务定义、cron、动作模板、步骤编译

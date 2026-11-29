@@ -182,7 +182,7 @@ func ApplyNorthConfig(cfg conf.North) error {
 // loadTopics 读取主题适配规则，构建适配器与订阅列表。
 //
 // 没配任何入站规则时，退回 config.toml 里的 ReceiveTopic（旧行为）。
-func loadTopics(defaultReceive string) (*ingress.Ingress, *north.OutAdapter, []string) {
+func loadTopics(defaultReceive string) (*ingress.Ingress, *uplink.OutRules, []string) {
 	emptyIn := ingress.New(nil)
 
 	if global.GVA_CFGSTORE == nil {
@@ -198,12 +198,12 @@ func loadTopics(defaultReceive string) (*ingress.Ingress, *north.OutAdapter, []s
 	}
 
 	var inRules []ingress.Rule
-	var outRules []north.Rule
+	var outRules []uplink.OutRule
 	for _, r := range rows {
 		if r.Direction == cfgsql.TopicIn {
 			inRules = append(inRules, ingress.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
 		} else {
-			outRules = append(outRules, north.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
+			outRules = append(outRules, uplink.OutRule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
 		}
 	}
 
@@ -222,7 +222,7 @@ func loadTopics(defaultReceive string) (*ingress.Ingress, *north.OutAdapter, []s
 
 	northLog.Infof("主题适配已加载：入站 %d 条（订阅 %d 个主题），出站 %d 条",
 		len(inRules), len(subs), len(outRules))
-	return ing, north.NewOutAdapter(outRules), subs
+	return ing, uplink.NewOutRules(outRules), subs
 }
 
 // branchSink 把北向通道适配成上行数据面的通道端口。

@@ -7,7 +7,7 @@ import (
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/app/ingress"
-	"trcb/internal/north"
+	"trcb/internal/app/uplink"
 	"trcb/response"
 
 	"github.com/gin-gonic/gin"
@@ -151,11 +151,9 @@ func (a *NorthTopicApi) Test(ctx *gin.Context) {
 		return
 	}
 
-	rule := north.Rule{Topic: req.Topic, Script: req.Script, Enabled: true}
-
 	if req.Direction == cfgsql.TopicOut {
-		ad := north.NewOutAdapter([]north.Rule{rule})
-		msgs, err := ad.Outbound("report", []byte(req.Sample))
+		ad := uplink.NewOutRules([]uplink.OutRule{{Topic: req.Topic, Script: req.Script, Enabled: true}})
+		msgs, err := ad.Apply("report", []byte(req.Sample))
 		if err != nil {
 			response.FailWithMessage(err.Error(), ctx)
 			return

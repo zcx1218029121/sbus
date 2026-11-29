@@ -21,8 +21,12 @@ type Job struct {
 	gorm.Model
 	// Name 任务名，唯一；运行的 Seq 以 job-<name>- 开头，便于查历史
 	Name string `gorm:"uniqueIndex"`
-	// Steps 步骤定义（JSON），元素为 JobStep
+	// Steps 编译后的平铺步骤（JSON），引擎据此执行
 	Steps string
+	// Source 原始步骤树（JSON，含条件/循环嵌套）。
+	// 编译会展开成跳转脚本，展开后无法还原结构，所以原始树必须单独保留，
+	// 前端编辑时读它。
+	Source string
 	// Trigger manual / interval / cron
 	Trigger string
 	// IntervalSec TriggerInterval 时的间隔秒数
@@ -55,6 +59,10 @@ type JobStep struct {
 	Args map[string]string `json:"args,omitempty"`
 	// Script Lua 脚本（渲染结果或手写内容）
 	Script string `json:"script"`
+	// Children 子步骤：loop 的循环体、if 的"成立"分支
+	Children []JobStep `json:"children,omitempty"`
+	// Else 子步骤：if 的"不成立"分支
+	Else []JobStep `json:"else,omitempty"`
 	// Params 步骤级入参（JSON 字符串）
 	Params string `json:"params"`
 }

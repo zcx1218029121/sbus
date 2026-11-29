@@ -295,3 +295,127 @@ func TestRenderUnknownAction(t *testing.T) {
 		t.Fatal("未知动作应报错")
 	}
 }
+
+// ---- 嵌套步骤编译 ----
+
+func mustCompile(t *testing.T, steps []model.JobStep, name string) []model.JobStep {
+	t.Helper()
+	flat, err := Compile(steps, name)
+	if err != nil {
+		t.Fatalf("编译失败: %v", err)
+	}
+	return flat
+}
+
+// TestCompileLoopIndices 循环展开成 计数初始化 → 判断 → 循环体 → 自增回跳。
+func TestCompileLoopIndices(t *testing.T) {
+	flat := mustCompile(t, []model.JobStep{
+		{
+			Action: "loop",
+			Args:   map[string]string{"times": "3"},
+			Children: []model.JobStep{
+				{Action: "wait", Args: map[string]string{"ms": "10"}},
+			},
+		},
+	}, "demo")
+
+	if len(flat) != 4 {
+		t.Fatalf("展开后应 4 步，实际 %d", len(flat))
+	}
+
+	// step0 置零
+	if !strings.Contains(flat[0].Script, `ctx.set("job:demo:loop:1", "0")`) {
+		t.Fatalf("step0 应是计数器置零:\n%s", flat[0].Script)
+	}
+	// step1 判断：到 3 次跳到末尾 4
+	if !strings.Contains(flat[1].Script, "c >= 3") || !strings.Contains(flat[1].Script, "resp.go(4)") {
+		t.Fatalf("step1 判断应跳到 4:\n%s", flat[1].Script)
+	}
+	// step2 循环体
+	if !strings.Contains(flat[2].Script, "ctx.wait(10)") {
+		t.Fatalf("step2 应是循环体:\n%s", flat[2].Script)
+	}
+	// step3 自增并回跳到 1
+	if !strings.Contains(flat[3].Script, "c + 1") || !strings.Contains(flat[3].Script, "resp.go(1)") {
+		t.Fatalf("step3 应自增并回跳:\n%s", flat[3].Script)
+	}
+}
+
+// TestCompileIfIndices 条件展开成 判断 → 则分支 → 跳过否则 → 否则分支。
+func TestCompileIfIndices(t *testing.T) {
+	flat := mustCompile(t, []model.JobStep{
+		{Action: "set", Args: map[string]string{"key": "flag", "value": "a"}},
+		{
+			Action: "if",
+			Args:   map[string]string{"key": "flag", "op": "eq", "value": "a"},
+			Children: []model.JobStep{
+				{Action: "set", Args: map[string]string{"key": "flag", "value": "b"}},
+			},
+			Else: []model.JobStep{
+				{Action: "fail", Args: map[string]string{"msg": "不该走到这里"}},
+			},
+		},
+	}, "demo")
+
+	// 0:set 1:if判断 2:then 3:跳过 4:else
+	if len(flat) != 5 {
+		t.Fatalf("展开后应 5 步，实际 %d", len(flat))
+	}
+	if !strings.Contains(flat[1].Script, "resp.go(2)") || !strings.Contains(flat[1].Script, "resp.go(4)") {
+		t.Fatalf("条件应跳 2 或 4:\n%s", flat[1].Script)
+	}
+	if !strings.Contains(flat[3].Script, "resp.go(5)") {
+		t.Fatalf("then 末尾应跳到 5（末尾）:\n%s", flat[3].Script)
+	}
+}
+
+// TestCompileNested 条件与循环可以互相嵌套。
+func TestCompileNested(t *testing.T) {
+	flat := mustCompile(t, []model.JobStep{
+		{
+			Action: "loop",
+			Args:   map[string]string{"times": "2"},
+			Children: []model.JobStep{
+				{
+					Action:   "if",
+					Args:     map[string]string{"key": "k", "op": "neq", "value": "x"},
+					Children: []model.JobStep{{Action: "wait", Args: map[string]string{"ms": "1"}}},
+				},
+			},
+		},
+	}, "demo")
+
+	// 0 循环置零、1 循环判断、2 条件判断、3 则分支、4 跳过否则、5 自增
+	// （否则分支为空，不占步）
+	if len(flat) != 6 {
+		t.Fatalf("展开后应 6 步，实际 %d:\n%+v", len(flat), flat)
+	}
+	// 条件不成立时跳 5（空否则位置 = 自增步）
+	if !strings.Contains(flat[2].Script, "resp.go(5)") {
+		t.Fatalf("条件应跳到 5:\n%s", flat[2].Script)
+	}
+	// 循环判断到次数跳 6（末尾，直接结束）
+	if !strings.Contains(flat[1].Script, "resp.go(6)") {
+		t.Fatalf("循环判断应跳到 6:\n%s", flat[1].Script)
+	}
+}
+
+// TestCompileRejectsBadLoop 非法循环次数要报错。
+func TestCompileRejectsBadLoop(t *testing.T) {
+	for _, times := range []string{"0", "-1", "abc", ""} {
+		_, err := Compile([]model.JobStep{
+			{Action: "loop", Args: map[string]string{"times": times},
+				Children: []model.JobStep{{Action: "wait", Args: map[string]string{"ms": "1"}}}},
+		}, "demo")
+		if err == nil {
+			t.Fatalf("times=%q 应被拒绝", times)
+		}
+	}
+}
+
+// TestCompileRejectsEmptyStep 空步骤要报错。
+func TestCompileRejectsEmptyStep(t *testing.T) {
+	if _, err := Compile([]model.JobStep{{}}, "demo"); err == nil {
+		t.Fatal("空步骤应被拒绝")
+	}
+}

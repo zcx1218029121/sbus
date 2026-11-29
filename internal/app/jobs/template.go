@@ -27,6 +27,8 @@ type StepTemplate struct {
 	Description string          `json:"description"`
 	Fields      []TemplateField `json:"fields"`
 	Template    string          `json:"template"`
+	// Nested 嵌套能力："" 无 / "children" 只有子步骤 / "both" 子步骤 + 否则分支
+	Nested string `json:"nested,omitempty"`
 }
 
 // StepTemplates 动作目录。与 Lua 侧 ctx / resp 的能力一一对应。
@@ -102,6 +104,30 @@ return resp.ok()`,
 				{Key: "stage", Label: "目标步骤号", Type: "int", Required: true, Default: "0"},
 			},
 			Template: `return resp.go({stage})`,
+		},
+		{
+			ID:          "if",
+			Name:        "条件判断",
+			Description: "比较一个流程变量；成立走「则」分支，否则走「否则」分支。",
+			Nested:      "both",
+			Fields: []TemplateField{
+				{Key: "key", Label: "变量名", Type: "text", Required: true},
+				{
+					Key: "op", Label: "比较方式", Type: "select", Required: true, Default: "eq",
+					Options: []string{"eq", "neq", "gt", "ge", "lt", "le"},
+					Hint:    "eq 等于 / neq 不等于 / gt 大于 / ge 大于等于 / lt 小于 / le 小于等于",
+				},
+				{Key: "value", Label: "比较值", Type: "text", Required: true},
+			},
+		},
+		{
+			ID:          "loop",
+			Name:        "循环",
+			Description: "把「循环体」重复执行指定次数。",
+			Nested:      "children",
+			Fields: []TemplateField{
+				{Key: "times", Label: "循环次数", Type: "int", Required: true, Default: "3", Hint: "1-1000"},
+			},
 		},
 		{
 			ID:          "script",

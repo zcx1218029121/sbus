@@ -2,14 +2,12 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
+import StepList from '../components/StepList.vue'
 
 // 任务定义：描述"做什么、什么时候做"。
 //
-// 步骤有两种编辑方式：
-//   低手模式  选动作 + 填表单，后端按模板生成 Lua
-//   高手模式  直接写 Lua（动作选「自定义脚本」）
-//
-// 触发时调度器直接生成一次执行写进编排库，不经过北向下发通道。
+// 步骤用 StepList 递归编辑：普通动作填表单，条件/循环可嵌套子步骤。
+// 保存时由后端把"步骤树"编译成平铺的跳转脚本，引擎只需要顺序执行。
 
 const loading = ref(false)
 const jobs = ref([])
@@ -30,16 +28,10 @@ function templateOf(action) {
   return templates.value.find((t) => t.id === action) || null
 }
 
-function emptyStep() {
-  return { des: 'local', action: 'write', args: {}, script: '', params: '' }
-}
-
-function defaultArgs(tpl) {
-  const out = {}
-  for (const f of (tpl && tpl.fields) || []) {
-    out[f.key] = f.default || ''
-  }
-  return out
+function makeStep() {
+  const init = {}
+  for (const f of (templateOf('write') || {}).fields || []) init[f.key] = f.default || ''
+  return { des: 'local', action: 'write', args: init, script: '', children: [], else: [], params: '' }
 }
 
 function emptyJob() {
@@ -51,41 +43,12 @@ function emptyJob() {
     maxRetry: 2,
     params: '',
     enabled: true,
-    steps: [emptyStep()],
+    steps: [makeStep()],
   }
 }
 
 const form = reactive(emptyJob())
 const title = computed(() => (editing.value ? `编辑任务 ${form.name}` : '新建任务'))
-
-const modelOptions = computed(() =>
-  models.value.map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` })),
-)
-
-function pointOptions(step) {
-  const m = models.value.find((x) => x.id === step.args.model)
-  return ((m && m.points) || []).map((p) => ({
-    value: p.id,
-    label: `${p.id}${p.name ? ' · ' + p.name : ''}`,
-  }))
-}
-
-// previewScript 本地拼一份预览；保存时以后端渲染为准
-function previewScript(step) {
-  const tpl = templateOf(step.action)
-  if (!tpl || step.action === 'script') return step.script || ''
-
-  let out = tpl.template
-  for (const f of tpl.fields || []) {
-    const raw = (step.args[f.key] ?? '').toString().trim() || f.default || ''
-    let lit = raw
-    if (f.type === 'text') {
-      lit = raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-    }
-    out = out.split(`{${f.key}}`).join(lit)
-  }
-  return out
-}
 
 async function load() {
   loading.value = true
@@ -103,24 +66,22 @@ async function load() {
 
 function openCreate() {
   Object.assign(form, emptyJob())
-  form.steps[0].args = defaultArgs(templateOf('write'))
   editing.value = null
   showScript.value = false
   dialogVisible.value = true
 }
 
 function openEdit(row) {
-  const steps = (row.steps || []).map((s) => {
-    const action = s.action || 'script'
-    return {
-      des: s.des || 'local',
-      action,
-      args: s.args || defaultArgs(templateOf(action)),
-      script: s.script || '',
-      params: s.params || '',
-    }
-  })
-  if (!steps.length) steps.push(emptyStep())
+  const steps = (row.steps || []).map((s) => ({
+    des: s.des || 'local',
+    action: s.action || 'script',
+    args: s.args || {},
+    script: s.script || '',
+    children: s.children || [],
+    else: s.else || [],
+    params: s.params || '',
+  }))
+  if (!steps.length) steps.push(makeStep())
 
   Object.assign(form, emptyJob(), {
     name: row.name,
@@ -137,23 +98,36 @@ function openEdit(row) {
   dialogVisible.value = true
 }
 
-function onActionChange(step) {
-  const tpl = templateOf(step.action)
-  step.args = defaultArgs(tpl)
-}
+// validateSteps 递归校验步骤树。返回错误信息，空串表示通过。
+function validateSteps(steps, path = '') {
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i]
+    const where = `${path}#${i + 1}`
 
-function onModelChange(step) {
-  step.args.point = ''
-}
+    if (s.action === 'script') {
+      if (!s.script || !s.script.trim()) return `${where}：请输入脚本`
+      continue
+    }
 
-function addStep() {
-  const s = emptyStep()
-  s.args = defaultArgs(templateOf('write'))
-  form.steps.push(s)
-}
+    const tpl = templateOf(s.action)
+    if (!tpl) return `${where}：未选择动作`
 
-function removeStep(i) {
-  form.steps.splice(i, 1)
+    for (const f of tpl.fields || []) {
+      const v = (s.args[f.key] ?? '').toString().trim()
+      if (f.required && !v) return `${where}：请填写「${f.label}」`
+    }
+
+    if (tpl.nested === 'children' || tpl.nested === 'both') {
+      if (!(s.children || []).length) return `${where}：「${tpl.name}」里至少要有一个步骤`
+      const err = validateSteps(s.children, where + '.')
+      if (err) return err
+    }
+    if (tpl.nested === 'both' && (s.else || []).length) {
+      const err = validateSteps(s.else, where + '.否则')
+      if (err) return err
+    }
+  }
+  return ''
 }
 
 async function save() {
@@ -161,36 +135,17 @@ async function save() {
     ElMessage.warning('请填写任务名')
     return
   }
-  for (let i = 0; i < form.steps.length; i++) {
-    const s = form.steps[i]
-    const tpl = templateOf(s.action)
-    if (s.action === 'script') {
-      if (!s.script.trim()) {
-        ElMessage.warning(`第 ${i + 1} 步：请输入脚本`)
-        return
-      }
-      continue
-    }
-    for (const f of (tpl && tpl.fields) || []) {
-      const v = (s.args[f.key] ?? '').toString().trim()
-      if (f.required && !v) {
-        ElMessage.warning(`第 ${i + 1} 步：请填写「${f.label}」`)
-        return
-      }
-    }
+  const err = validateSteps(form.steps)
+  if (err) {
+    ElMessage.warning(err)
+    return
   }
 
   saving.value = true
   try {
     const payload = {
       name: form.name.trim(),
-      steps: form.steps.map((s) => ({
-        des: s.des,
-        action: s.action,
-        args: s.action === 'script' ? {} : s.args,
-        script: s.action === 'script' ? s.script : '',
-        params: s.params || '',
-      })),
+      steps: JSON.parse(JSON.stringify(form.steps)),
       trigger: form.trigger,
       intervalSec: Number(form.intervalSec) || 0,
       cron: form.cron || '',
@@ -248,9 +203,20 @@ function triggerLabel(row) {
   return '手动'
 }
 
-function stepLabel(s) {
-  const tpl = templateOf(s.action)
-  return tpl ? tpl.name : '自定义脚本'
+// 列表里展示"做了什么"，按动作名（递归展开嵌套）
+function actionNames(steps, out = []) {
+  for (const s of steps || []) {
+    const tpl = templateOf(s.action)
+    out.push(tpl ? tpl.name : '自定义脚本')
+    if (s.children && s.children.length) actionNames(s.children, out)
+    if (s.else && s.else.length) actionNames(s.else, out)
+  }
+  return out
+}
+
+function summary(row) {
+  const names = actionNames(row.steps)
+  return names.slice(0, 4).join(' → ') + (names.length > 4 ? ` 等 ${names.length} 步` : '')
 }
 
 function fmt(ts) {
@@ -268,7 +234,7 @@ onMounted(load)
     <div class="page-head">
       <h2>
         任务
-        <span class="sub">选动作、填参数即可；触发时直接生成一次执行，不经过北向下发</span>
+        <span class="sub">选动作填参数即可；支持条件判断与循环，触发时直接生成一次执行</span>
       </h2>
       <div>
         <el-button :loading="loading" @click="load">刷新</el-button>
@@ -277,25 +243,17 @@ onMounted(load)
     </div>
 
     <el-table v-loading="loading" :data="jobs" border stripe empty-text="还没有任务定义">
-      <el-table-column prop="name" label="任务名" min-width="150">
+      <el-table-column prop="name" label="任务名" min-width="140">
         <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
       </el-table-column>
 
-      <el-table-column label="做了什么" min-width="240">
+      <el-table-column label="做了什么" min-width="280">
         <template #default="{ row }">
-          <el-tag
-            v-for="(s, i) in row.steps || []"
-            :key="i"
-            size="small"
-            effect="plain"
-            style="margin-right: 4px"
-          >
-            {{ stepLabel(s) }}
-          </el-tag>
+          <span class="hint">{{ summary(row) }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="触发" min-width="150">
+      <el-table-column label="触发" min-width="140">
         <template #default="{ row }">{{ triggerLabel(row) }}</template>
       </el-table-column>
 
@@ -328,7 +286,7 @@ onMounted(load)
       执行进度在「协同」页查看；执行标识为 <code class="mono">job-&lt;任务名&gt;-&lt;时间戳&gt;</code>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="title" width="820px" top="6vh">
+    <el-dialog v-model="dialogVisible" :title="title" width="860px" top="5vh">
       <el-form :model="form" label-width="110px">
         <el-row :gutter="12">
           <el-col :span="10">
@@ -370,6 +328,10 @@ onMounted(load)
           </div>
         </el-form-item>
 
+        <el-form-item label="任务入参">
+          <el-input v-model="form.params" placeholder='JSON 字符串，可留空，如 {"cabinet":"1"}' />
+        </el-form-item>
+
         <el-divider content-position="left">
           步骤
           <el-switch
@@ -380,101 +342,13 @@ onMounted(load)
           />
         </el-divider>
 
-        <div v-for="(s, i) in form.steps" :key="i" class="step-card">
-          <div class="step-head">
-            <span class="step-no">#{{ i + 1 }}</span>
-            <el-select
-              v-model="s.action"
-              size="small"
-              style="width: 210px"
-              @change="onActionChange(s)"
-            >
-              <el-option
-                v-for="t in templates"
-                :key="t.id"
-                :label="t.name"
-                :value="t.id"
-              >
-                <span>{{ t.name }}</span>
-                <span class="hint" style="margin-left: 8px">{{ t.description }}</span>
-              </el-option>
-            </el-select>
-
-            <el-input
-              v-model="s.des"
-              size="small"
-              style="width: 190px"
-              placeholder="在哪执行：local / node:S1"
-            />
-
-            <el-button
-              link
-              type="danger"
-              size="small"
-              :disabled="form.steps.length === 1"
-              @click="removeStep(i)"
-            >
-              删除
-            </el-button>
-          </div>
-
-          <div v-if="s.action !== 'script'" class="step-fields">
-            <div v-for="f in (templateOf(s.action) || {}).fields || []" :key="f.key" class="field-row">
-              <label class="field-label" :class="{ req: f.required }">{{ f.label }}</label>
-
-              <el-select
-                v-if="f.key === 'model'"
-                v-model="s.args.model"
-                size="small"
-                filterable
-                allow-create
-                placeholder="选择模型"
-                style="width: 260px"
-                @change="onModelChange(s)"
-              >
-                <el-option v-for="o in modelOptions" :key="o.value" :label="o.label" :value="o.value" />
-              </el-select>
-
-              <el-select
-                v-else-if="f.key === 'point'"
-                v-model="s.args.point"
-                size="small"
-                filterable
-                allow-create
-                placeholder="选择点位"
-                style="width: 260px"
-              >
-                <el-option v-for="o in pointOptions(s)" :key="o.value" :label="o.label" :value="o.value" />
-              </el-select>
-
-              <el-input
-                v-else
-                v-model="s.args[f.key]"
-                size="small"
-                :placeholder="f.default || ''"
-                style="width: 260px"
-              />
-
-              <span v-if="f.hint" class="hint">{{ f.hint }}</span>
-            </div>
-          </div>
-
-          <div v-else class="step-fields">
-            <el-input
-              v-model="s.script"
-              type="textarea"
-              :rows="4"
-              placeholder="直接写 Lua，按 resp.lua 契约返回，如 return resp.ok()"
-            />
-          </div>
-
-          <div v-if="showScript && s.action !== 'script'" class="script-preview">
-            <div class="hint">将生成：</div>
-            <pre class="mono">{{ previewScript(s) }}</pre>
-          </div>
-        </div>
-
-        <el-button size="small" @click="addStep">添加步骤</el-button>
+        <StepList
+          :steps="form.steps"
+          :templates="templates"
+          :models="models"
+          :show-script="showScript"
+          :depth="0"
+        />
       </el-form>
 
       <template #footer>
@@ -484,59 +358,3 @@ onMounted(load)
     </el-dialog>
   </div>
 </template>
-
-<style scoped>
-.step-card {
-  border: 1px solid #ebeef5;
-  border-radius: 4px;
-  padding: 10px;
-  margin-bottom: 10px;
-  background: #fafbfc;
-}
-
-.step-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.step-no {
-  font-family: monospace;
-  color: #909399;
-  width: 26px;
-}
-
-.field-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.field-label {
-  width: 110px;
-  text-align: right;
-  font-size: 13px;
-  color: #606266;
-}
-
-.field-label.req::before {
-  content: '*';
-  color: #f56c6c;
-  margin-right: 2px;
-}
-
-.script-preview {
-  margin-top: 8px;
-}
-
-.script-preview pre {
-  background: #f5f7fa;
-  border-radius: 4px;
-  padding: 8px;
-  margin: 4px 0 0;
-  font-size: 12px;
-  white-space: pre-wrap;
-}
-</style>

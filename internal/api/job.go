@@ -32,26 +32,26 @@ type JobReq struct {
 }
 
 func toJob(req JobReq) (*model.Job, error) {
-	// 低手模式：按动作渲染脚本；高手模式保持原样
-	for i := range req.Steps {
-		st := &req.Steps[i]
-		if st.Action == "" || st.Action == "script" {
-			continue
-		}
-		script, err := jobs.Render(st.Action, st.Args)
-		if err != nil {
-			return nil, fmt.Errorf("第 %d 步: %w", i, err)
-		}
-		st.Script = script
+	// 原始树留存：编译会展开成跳转脚本，展开后无法还原嵌套结构
+	source, err := json.Marshal(req.Steps)
+	if err != nil {
+		return nil, err
 	}
 
-	raw, err := json.Marshal(req.Steps)
+	// 编译：动作渲染 + 条件/循环展开成跳转
+	flat, err := jobs.Compile(req.Steps, req.Name)
+	if err != nil {
+		return nil, fmt.Errorf("步骤编译失败: %w", err)
+	}
+
+	raw, err := json.Marshal(flat)
 	if err != nil {
 		return nil, err
 	}
 	return &model.Job{
 		Name:        req.Name,
 		Steps:       string(raw),
+		Source:      string(source),
 		Trigger:     req.Trigger,
 		IntervalSec: req.IntervalSec,
 		Cron:        req.Cron,
@@ -62,9 +62,14 @@ func toJob(req JobReq) (*model.Job, error) {
 }
 
 func jobView(j model.Job) gin.H {
+	// 优先返回原始步骤树（供编辑）；老数据没有 Source 时退回编译结果
 	var steps []model.JobStep
-	if j.Steps != "" {
-		_ = json.Unmarshal([]byte(j.Steps), &steps)
+	raw := j.Source
+	if raw == "" {
+		raw = j.Steps
+	}
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &steps)
 	}
 	return gin.H{
 		"id":          j.ID,

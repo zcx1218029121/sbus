@@ -154,3 +154,30 @@ type NorthConfig struct {
 }
 
 func (NorthConfig) TableName() string { return "cfg_north" }
+
+// 北向适配方向。
+const (
+	TopicIn  = "in"  // 平台下发 → 标准报文
+	TopicOut = "out" // 标准报文 → 平台格式
+)
+
+// NorthTopic 一条北向主题适配规则。
+//
+// 平台各有各的主题与报文格式；这里把「主题 + 转换脚本」注册进库，
+// 新平台只需加一条规则，不用改代码、不用重启。
+type NorthTopic struct {
+	ID uint `gorm:"primaryKey"`
+	// Direction in / out
+	Direction string `gorm:"size:8;index"`
+	// Topic 主题；out 方向留空表示"所有出站消息都用这条规则"
+	Topic string `gorm:"size:255"`
+	// Script Lua 转换脚本
+	Script string `gorm:"type:text"`
+	// Note 备注，给人看的
+	Note string `gorm:"size:255"`
+	// Enabled 是否启用
+	Enabled   bool
+	UpdatedAt time.Time
+}
+
+func (NorthTopic) TableName() string { return "cfg_north_topic" }

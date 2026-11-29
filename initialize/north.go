@@ -126,7 +126,10 @@ func ApplyNorthConfig(cfg conf.North) error {
 		typ = "http"
 	}
 
-	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv())
+	// 主题适配规则：新平台只需在页面加一条规则，不用改代码
+	ad, subs := loadTopics(cfg.ReceiveTopic)
+
+	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv(), ad)
 
 	var link north.Link
 	switch typ {
@@ -139,7 +142,7 @@ func ApplyNorthConfig(cfg conf.North) error {
 			SendTopic:    cfg.SendTopic,
 			ReceiveTopic: cfg.ReceiveTopic,
 			Client:       cfg.ClientID,
-		}, northSwitch.Inbound)
+		}, subs, northSwitch.Inbound)
 	default:
 		link = north.NewHTTPLink(cfg.CallBack)
 	}
@@ -154,4 +157,48 @@ func ApplyNorthConfig(cfg conf.North) error {
 	global.SetNorth(gw)
 	northLog.Infof("北向连接层已就绪：传输=%s", typ)
 	return nil
+}
+
+// loadTopics 读取主题适配规则，构建适配器与订阅列表。
+//
+// 没配任何入站规则时，退回 config.toml 里的 ReceiveTopic（旧行为）。
+func loadTopics(defaultReceive string) (*north.Adapter, []string) {
+	if global.GVA_CFGSTORE == nil {
+		if defaultReceive == "" {
+			return nil, nil
+		}
+		return nil, []string{defaultReceive}
+	}
+
+	rows, err := global.GVA_CFGSTORE.NorthTopics()
+	if err != nil {
+		northLog.Errorf("读取主题适配规则失败: %v", err)
+	}
+
+	var inRules, outRules []north.Rule
+	for _, r := range rows {
+		rule := north.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled}
+		if r.Direction == cfgsql.TopicIn {
+			inRules = append(inRules, rule)
+		} else {
+			outRules = append(outRules, rule)
+		}
+	}
+
+	if len(inRules) == 0 && len(outRules) == 0 {
+		if defaultReceive == "" {
+			return nil, nil
+		}
+		return nil, []string{defaultReceive}
+	}
+
+	ad := north.NewAdapter(inRules, outRules)
+	subs := ad.InboundTopics()
+	if len(subs) == 0 && defaultReceive != "" {
+		subs = []string{defaultReceive}
+	}
+
+	northLog.Infof("主题适配已加载：入站 %d 条（订阅 %d 个主题），出站 %d 条",
+		len(inRules), len(subs), len(outRules))
+	return ad, subs
 }

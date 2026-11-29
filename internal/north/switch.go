@@ -1,7 +1,6 @@
 package north
 
 import (
-	"encoding/json"
 	"sync"
 
 	"trcb/model"
@@ -86,11 +85,8 @@ func (s *Switchable) Mount(ctx *gin.Context) {
 }
 
 // Inbound 传输层收到北向消息时调用（MQTT 订阅）。
-func (s *Switchable) Inbound(payload []byte) {
-	var mb model.MainBranch
-	if err := json.Unmarshal(payload, &mb); err != nil {
-		gwLog.Errorf("北向下发消息解析失败: %v", err)
-		return
+func (s *Switchable) Inbound(topic string, payload []byte) {
+	if c := s.Current(); c != nil {
+		c.Inbound(topic, payload)
 	}
-	s.Exec(&mb)
 }

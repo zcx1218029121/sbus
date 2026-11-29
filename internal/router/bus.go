@@ -28,4 +28,11 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	v1.GET("/north", api.ApiGroupApp.NorthApi.Stats)
 	v1.GET("/north/config", api.ApiGroupApp.NorthConfigApi.Get)
 	v1.PUT("/north/config", api.ApiGroupApp.NorthConfigApi.Update)
+
+	// 主题适配规则：新平台加一条规则即可，不用改代码
+	v1.GET("/north/topics", api.ApiGroupApp.NorthTopicApi.List)
+	v1.POST("/north/topics", api.ApiGroupApp.NorthTopicApi.Create)
+	v1.PUT("/north/topics/:id", api.ApiGroupApp.NorthTopicApi.Update)
+	v1.DELETE("/north/topics/:id", api.ApiGroupApp.NorthTopicApi.Delete)
+	v1.POST("/north/topics/test", api.ApiGroupApp.NorthTopicApi.Test)
 }

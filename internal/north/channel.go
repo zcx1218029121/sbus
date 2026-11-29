@@ -21,18 +21,22 @@ type Channel struct {
 	sendTopic   string
 	reportTopic string
 
+	// adapter 报文适配：把平台格式转成标准报文，反之亦然。可为 nil。
+	adapter *Adapter
+
 	recv chan *model.MainBranch
 }
 
 // NewChannel 创建适配器。recv 由外部提供（Switchable 持有稳定通道），
 // 这样热切换通道实现时，引擎侧持有的接收通道不会变。recv 为 nil 时自建。
-func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch) *Channel {
+func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch, ad *Adapter) *Channel {
 	if recv == nil {
 		recv = make(chan *model.MainBranch, 5)
 	}
 	return &Channel{
 		sendTopic:   sendTopic,
 		reportTopic: reportTopic,
+		adapter:     ad,
 		recv:        recv,
 	}
 }
@@ -53,7 +57,7 @@ func (c *Channel) Publish(res any) error {
 			return err
 		}
 	}
-	return c.gw.Send(context.Background(), c.reportTopic, raw, "")
+	return c.publish("report", raw)
 }
 
 // Notice 分支通知。
@@ -61,7 +65,7 @@ func (c *Channel) Notice(payload []byte) error {
 	if c.gw == nil {
 		return nil
 	}
-	return c.gw.Send(context.Background(), c.sendTopic, payload, "")
+	return c.publish("notice", payload)
 }
 
 // ReciveChan 北向下发的任务流。
@@ -88,11 +92,55 @@ func (c *Channel) Mount(ctx *gin.Context) {
 }
 
 // Inbound 传输层收到北向消息时调用（MQTT 订阅）。
-func (c *Channel) Inbound(payload []byte) {
+//
+// 配了适配规则时，先把平台报文转换成标准任务；没配则按旧行为直接解析。
+func (c *Channel) Inbound(topic string, payload []byte) {
+	if c.adapter != nil {
+		mb, ok, err := c.adapter.Inbound(topic, payload)
+		if err != nil {
+			gwLog.Errorf("北向报文适配失败 topic=%s: %v（原文前 200 字节: %.200s）", topic, err, payload)
+			return
+		}
+		if !ok {
+			gwLog.Warnf("北向报文被适配规则丢弃 topic=%s", topic)
+			return
+		}
+		c.Exec(mb)
+		return
+	}
+
 	var mb model.MainBranch
 	if err := json.Unmarshal(payload, &mb); err != nil {
 		gwLog.Errorf("北向下发消息解析失败: %v", err)
 		return
 	}
 	c.Exec(&mb)
+}
+
+// publish 出站统一入口：先尝试适配规则，没有产出则回退到默认主题。
+func (c *Channel) publish(kind string, raw []byte) error {
+	if c.gw == nil {
+		return nil
+	}
+
+	if c.adapter != nil {
+		msgs, err := c.adapter.Outbound(kind, raw)
+		if err != nil {
+			gwLog.Errorf("北向报文适配失败 kind=%s: %v", kind, err)
+		}
+		for _, m := range msgs {
+			if err := c.gw.Send(context.Background(), m.Topic, m.Payload, ""); err != nil {
+				return err
+			}
+		}
+		if len(msgs) > 0 {
+			return nil
+		}
+	}
+
+	topic := c.reportTopic
+	if kind == "notice" {
+		topic = c.sendTopic
+	}
+	return c.gw.Send(context.Background(), topic, raw, "")
 }

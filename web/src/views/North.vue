@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
 
 // 北向连接层：传输状态 + 配置。
@@ -26,7 +26,46 @@ const cfg = reactive({
   clientId: '',
 })
 
+const DEMO_SCRIPTS = {
+  in: `-- msg: 平台报文（已 JSON 解码）；topic: 实际主题
+-- 返回标准任务表；返回 nil 表示不处理这条消息
+return {
+  Seq = msg.orderNo,
+  Opt = 0,
+  MaxRetry = 2,
+  Params = '{}',
+  Branch = {
+    { Index = 0, Des = "local", Script = "return resp.ok()" },
+  },
+}`,
+  out: `-- msg: 标准报文；kind: report（采集上报）/ notice（分支通知）
+-- 返回 { topic=..., data=... }，或它的数组；返回 nil 表示不发
+return {
+  topic = "platform/report",
+  data = {
+    orderNo = msg.Seq,
+    payload = msg.Branch,
+  },
+}`,
+}
+
 let timer = null
+
+// 主题适配
+const topics = ref([])
+const topicVisible = ref(false)
+const topicSaving = ref(false)
+const topicTesting = ref(false)
+const editingTopic = ref(null)
+const testSample = ref('')
+const testResult = ref(null)
+const topicForm = reactive({
+  direction: 'in',
+  topic: '',
+  script: '',
+  note: '',
+  enabled: true,
+})
 
 const stateTag = computed(() => {
   const s = stats.value.state
@@ -93,8 +132,112 @@ async function save() {
   }
 }
 
+async function loadTopics() {
+  try {
+    const r = await api.listNorthTopics()
+    topics.value = (r && r.items) || []
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+function openTopicCreate() {
+  editingTopic.value = null
+  Object.assign(topicForm, {
+    direction: 'in',
+    topic: '',
+    script: DEMO_SCRIPTS.in,
+    note: '',
+    enabled: true,
+  })
+  testSample.value = ''
+  testResult.value = null
+  topicVisible.value = true
+}
+
+function openTopicEdit(row) {
+  editingTopic.value = row
+  Object.assign(topicForm, {
+    direction: row.direction,
+    topic: row.topic,
+    script: row.script,
+    note: row.note,
+    enabled: row.enabled,
+  })
+  testSample.value = ''
+  testResult.value = null
+  topicVisible.value = true
+}
+
+function onDirectionChange() {
+  topicForm.script = DEMO_SCRIPTS[topicForm.direction] || ''
+  testResult.value = null
+}
+
+async function saveTopic() {
+  topicSaving.value = true
+  try {
+    const payload = {
+      direction: topicForm.direction,
+      topic: topicForm.topic,
+      script: topicForm.script,
+      note: topicForm.note,
+      enabled: topicForm.enabled,
+    }
+    if (editingTopic.value) {
+      await api.updateNorthTopic(editingTopic.value.id, payload)
+    } else {
+      await api.createNorthTopic(payload)
+    }
+    topicVisible.value = false
+    ElMessage.success('已保存并生效')
+    await loadTopics()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    topicSaving.value = false
+  }
+}
+
+async function removeTopic(row) {
+  try {
+    await ElMessageBox.confirm(`确定删除这条适配规则？`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await api.deleteNorthTopic(row.id)
+    ElMessage.success('已删除')
+    await loadTopics()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+async function runTest() {
+  topicTesting.value = true
+  testResult.value = null
+  try {
+    testResult.value = await api.testNorthTopic({
+      direction: topicForm.direction,
+      topic: topicForm.topic,
+      script: topicForm.script,
+      sample: testSample.value,
+    })
+  } catch (e) {
+    testResult.value = { error: e.message }
+  } finally {
+    topicTesting.value = false
+  }
+}
+
 onMounted(() => {
   load()
+  loadTopics()
   timer = setInterval(() => {
     if (auto.value) load()
   }, 3000)
@@ -185,6 +328,111 @@ onBeforeUnmount(() => {
       </el-descriptions>
     </el-card>
 
+    <el-card shadow="never" style="margin-top: 16px">
+      <template #header>
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <strong>主题适配</strong>
+            <span class="hint">平台报文 ↔ 标准报文；新平台加一条规则即可，不用改代码</span>
+          </div>
+          <el-button size="small" type="primary" @click="openTopicCreate">新增规则</el-button>
+        </div>
+      </template>
+
+      <el-table :data="topics" size="small" empty-text="还没有适配规则，入站按标准报文解析、出站走默认主题">
+        <el-table-column label="方向" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.direction === 'in' ? 'success' : 'warning'" size="small" effect="plain">
+              {{ row.direction === 'in' ? '入站' : '出站' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="主题" min-width="200">
+          <template #default="{ row }">
+            <span class="mono">{{ row.topic || '（所有出站消息）' }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="note" label="说明" min-width="160" />
+
+        <el-table-column label="启用" width="70" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
+              {{ row.enabled ? '是' : '否' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="130" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openTopicEdit(row)">编辑</el-button>
+            <el-button link type="danger" @click="removeTopic(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-dialog v-model="topicVisible" :title="editingTopic ? '编辑适配规则' : '新增适配规则'" width="760px" top="6vh">
+      <el-form label-width="100px">
+        <el-form-item label="方向">
+          <el-radio-group v-model="topicForm.direction" @change="onDirectionChange">
+            <el-radio-button value="in">入站（平台 → 标准）</el-radio-button>
+            <el-radio-button value="out">出站（标准 → 平台）</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item :label="topicForm.direction === 'in' ? '订阅主题' : '目标主题'">
+          <el-input
+            v-model="topicForm.topic"
+            :placeholder="topicForm.direction === 'in' ? '如 platform/+/cmd，支持 + 与 # 通配' : '留空则沿用脚本返回的 topic'"
+          />
+        </el-form-item>
+
+        <el-form-item label="说明">
+          <el-input v-model="topicForm.note" placeholder="如 新平台 V2 关单指令" />
+        </el-form-item>
+
+        <el-form-item label="转换脚本">
+          <el-input v-model="topicForm.script" type="textarea" :rows="10" class="mono" />
+          <div class="hint">
+            入站：<code class="mono">msg</code> 是平台报文，返回标准任务表；返回 nil 表示丢弃<br />
+            出站：<code class="mono">msg</code> 是标准报文、<code class="mono">kind</code> 是 report/notice；
+            返回 <code class="mono">{topic=..., data=...}</code> 或其数组
+          </div>
+        </el-form-item>
+
+        <el-form-item label="启用">
+          <el-switch v-model="topicForm.enabled" />
+        </el-form-item>
+
+        <el-divider content-position="left">试运行</el-divider>
+
+        <el-form-item label="样例报文">
+          <el-input
+            v-model="testSample"
+            type="textarea"
+            :rows="6"
+            class="mono"
+            placeholder='粘贴一段平台报文，如 {"orderNo":"A1","action":"close"}'
+          />
+        </el-form-item>
+
+        <el-form-item label=" ">
+          <el-button :loading="topicTesting" @click="runTest">运行</el-button>
+        </el-form-item>
+
+        <el-form-item v-if="testResult" label="结果">
+          <pre class="test-out mono">{{ JSON.stringify(testResult, null, 2) }}</pre>
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="topicVisible = false">取消</el-button>
+        <el-button type="primary" :loading="topicSaving" @click="saveTopic">保存并生效</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="dialogVisible" title="北向配置" width="640px">
       <el-form label-width="120px">
         <el-form-item label="传输方式" required>
@@ -263,6 +511,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.test-out {
+  background: #f5f7fa;
+  border-radius: 4px;
+  padding: 8px;
+  width: 100%;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  margin: 0;
+}
+
 .stat {
   text-align: center;
 }

@@ -24,20 +24,20 @@ func errBadStatus(code int) error {
 
 // MQTTLink 用 MQTT 发布/订阅。
 type MQTTLink struct {
-	cli          mqtt.Client
-	receiveTopic string
-	onInbound    func([]byte)
+	cli       mqtt.Client
+	topics    []string
+	onInbound func(topic string, payload []byte)
 
 	mu    sync.RWMutex
 	state State
 }
 
 // NewMQTTLink 创建 MQTT 传输。onInbound 收到北向下发的消息时回调。
-func NewMQTTLink(c conf.Mqtt, onInbound func([]byte)) *MQTTLink {
+func NewMQTTLink(c conf.Mqtt, topics []string, onInbound func(topic string, payload []byte)) *MQTTLink {
 	l := &MQTTLink{
-		receiveTopic: c.ReceiveTopic,
-		onInbound:    onInbound,
-		state:        StateConnecting,
+		topics:    topics,
+		onInbound: onInbound,
+		state:     StateConnecting,
 	}
 
 	opts := mqtt.NewClientOptions().
@@ -55,14 +55,17 @@ func NewMQTTLink(c conf.Mqtt, onInbound func([]byte)) *MQTTLink {
 	}
 	opts.OnConnect = func(cli mqtt.Client) {
 		l.setState(StateOnline)
-		if l.receiveTopic == "" {
-			return
-		}
-		cli.Subscribe(l.receiveTopic, 1, func(_ mqtt.Client, m mqtt.Message) {
-			if l.onInbound != nil {
-				l.onInbound(m.Payload())
+		for _, topic := range l.topics {
+			if topic == "" {
+				continue
 			}
-		})
+			t := topic
+			cli.Subscribe(t, 1, func(_ mqtt.Client, m mqtt.Message) {
+				if l.onInbound != nil {
+					l.onInbound(m.Topic(), m.Payload())
+				}
+			})
+		}
 	}
 
 	l.cli = mqtt.NewClient(opts)

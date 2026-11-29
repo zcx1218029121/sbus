@@ -123,6 +123,14 @@ export const api = {
   getNorthConfig: () => request('/north/config'),
   saveNorthConfig: (cfg) =>
     request('/north/config', { method: 'PUT', body: JSON.stringify(cfg) }),
+  listNorthTopics: () => request('/north/topics'),
+  createNorthTopic: (t) =>
+    request('/north/topics', { method: 'POST', body: JSON.stringify(t) }),
+  updateNorthTopic: (id, t) =>
+    request(`/north/topics/${id}`, { method: 'PUT', body: JSON.stringify(t) }),
+  deleteNorthTopic: (id) => request(`/north/topics/${id}`, { method: 'DELETE' }),
+  testNorthTopic: (t) =>
+    request('/north/topics/test', { method: 'POST', body: JSON.stringify(t) }),
   getBusConfig: () => request('/bus/config'),
   saveBusConfig: (cfg) =>
     request('/bus/config', { method: 'PUT', body: JSON.stringify(cfg) }),

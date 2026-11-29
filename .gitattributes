@@ -1,0 +1,31 @@
+# 统一换行为 LF。
+#
+# 背景：仓库里存的是 LF，但工作区曾被整体转成 CRLF，
+# 导致 172 个文件全部显示为"已修改"（20993 增 / 20973 删），
+# 真实改动被埋在约 28 倍的噪音里，review / blame / CI 全部失效。
+#
+# 规则：提交时一律转 LF；检出时也写 LF（跨平台一致，Go 工具链友好）。
+
+* text=auto eol=lf
+
+# 二进制：禁止任何换行转换
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.tar   binary
+*.exe   binary
+*.so    binary
+*.dylib binary
+*.db    binary
+*.db-shm binary
+*.db-wal binary
+
+# Windows 脚本保持 CRLF（避免部分 Windows 工具的解析问题）
+*.bat   text eol=crlf
+*.cmd   text eol=crlf

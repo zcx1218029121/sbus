@@ -10,6 +10,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
   point: { type: Object, default: () => ({}) },
   schema: { type: Object, default: null },
+  metaSchema: { type: Object, default: null },
   protocol: { type: String, default: '' },
 })
 const emit = defineEmits(['update:visible', 'save'])
@@ -116,7 +117,7 @@ function save() {
         元数据<span v-if="metaCount" class="hint"> （{{ metaCount }} 项）</span>
       </el-divider>
 
-      <MetaEditor v-model="form.meta" />
+      <MetaEditor v-model="form.meta" :schema="metaSchema" />
     </el-form>
 
     <template #footer>

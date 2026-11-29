@@ -21,6 +21,8 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 
 	// 协议自描述：地址格式等，供前端渲染点位配置表单
 	v1.GET("/protocols", api.ApiGroupApp.ConfigApi.ListProtocolMetas)
+	// 元数据"已知键"的语义，供前端渲染元数据编辑器
+	v1.GET("/meta-schema", api.ApiGroupApp.ConfigApi.MetaSchema)
 
 	// 运行时只读视图：当前值快照，不触发采集
 	v1.GET("/live", api.ApiGroupApp.LiveApi.Snapshot)

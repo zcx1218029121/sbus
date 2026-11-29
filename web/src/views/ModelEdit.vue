@@ -19,6 +19,8 @@ const dirty = ref(false)
 
 // 协议自描述（地址结构），用于点位地址的结构化表单
 const protocolMetas = ref({})
+// 元数据已知键的语义（模型 / 点位各一套）
+const metaSchemas = ref({})
 const pointDialog = ref(false)
 const editingIndex = ref(-1)
 const editingPoint = ref({})
@@ -66,6 +68,12 @@ async function load() {
       protocolMetas.value = (pm && pm.metas) || {}
     } catch {
       protocolMetas.value = {}
+    }
+
+    try {
+      metaSchemas.value = (await api.listMetaSchema()) || {}
+    } catch {
+      metaSchemas.value = {}
     }
 
     if (!isNew.value) {
@@ -400,6 +408,7 @@ onMounted(load)
       v-model:visible="pointDialog"
       :point="editingPoint"
       :schema="addressSchema"
+      :meta-schema="metaSchemas.point"
       :protocol="currentProtocol"
       @save="onPointSave"
     />
@@ -408,7 +417,7 @@ onMounted(load)
       <div class="hint" style="margin-bottom: 12px">
         元数据会原样透传给驱动与上报逻辑（例如 type / g / device / model）。
       </div>
-      <MetaEditor v-model="form.meta" />
+      <MetaEditor v-model="form.meta" :schema="metaSchemas.model" />
       <template #footer>
         <el-button type="primary" @click="modelMetaDialog = false">完成</el-button>
       </template>

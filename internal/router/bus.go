@@ -20,6 +20,8 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	v1.GET("/me", api.ApiGroupApp.AuthApi.Me)
 
 	v1.GET("/bus/peers", api.ApiGroupApp.BusApi.Peers)
+	v1.GET("/bus/config", api.ApiGroupApp.BusConfigApi.Get)
+	v1.PUT("/bus/config", api.ApiGroupApp.BusConfigApi.Update)
 	v1.POST("/bus/dispatch", api.ApiGroupApp.BusApi.Dispatch)
 
 	// 北向连接层状态（队列深度 / 投递计数）

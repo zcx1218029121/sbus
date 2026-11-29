@@ -120,6 +120,9 @@ export const api = {
   runJob: (id) => request(`/jobs/${id}/run`, { method: 'POST' }),
 
   // 局域协同
+  getBusConfig: () => request('/bus/config'),
+  saveBusConfig: (cfg) =>
+    request('/bus/config', { method: 'PUT', body: JSON.stringify(cfg) }),
   busPeers: () => request('/bus/peers'),
   listBranches: (limit = 50, job = '') =>
     request(`/branch?limit=${limit}${job ? `&job=${encodeURIComponent(job)}` : ''}`),

@@ -50,20 +50,20 @@ type Auth struct {
 // slave 只做南向，主动出站连 master，不监听任何端口（不使用 Listen）。
 type Bus struct {
 	// Role: master / slave / standalone（默认 standalone，保持旧行为）
-	Role string
+	Role string `json:"role"`
 	// NodeID 节点标识，默认取 local.Number
-	NodeID string
+	NodeID string `json:"nodeId"`
 	// MasterAddr slave 要连的 master，如 192.168.1.10:9999（复用 HTTP 端口）
-	MasterAddr string
+	MasterAddr string `json:"masterAddr"`
 	// Secret 总线内共享密钥
-	Secret string
+	Secret string `json:"secret"`
 	// HeartbeatSec 心跳周期，默认 5
-	HeartbeatSec int
+	HeartbeatSec int `json:"heartbeatSec"`
 	// TelemetrySec slave 上报采集数据的周期，默认 1
-	TelemetrySec int
+	TelemetrySec int `json:"telemetrySec"`
 	// OfflineQueue slave 断线期间暂存的采集快照条数上限，默认 256。
 	// 超限丢弃最旧的（保最新），丢弃计数会写日志。
-	OfflineQueue int
+	OfflineQueue int `json:"offlineQueue"`
 }
 
 type BranchMannager struct {

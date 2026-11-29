@@ -230,6 +230,13 @@ func (a *Agent) Role() Role { return RoleSlave }
 // Messages 入站消息流。
 func (a *Agent) Messages() <-chan domain.Message { return a.in }
 
+// Connected 当前是否与 master 保持连接。
+func (a *Agent) Connected() bool {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.conn != nil
+}
+
 // Peers slave 侧没有成员表。
 func (a *Agent) Peers() []Peer { return nil }
 

@@ -3,12 +3,15 @@ package initialize
 import (
 	"context"
 	"encoding/json"
-	"strings"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"trcb"
+	"trcb/conf"
 	"trcb/global"
+	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/branch"
 	"trcb/internal/bus"
 	"trcb/internal/domain"
@@ -17,36 +20,95 @@ import (
 
 var busLog = logger.WithField("Bus🚌", "装配")
 
-// Bus 按配置装配总线。
-//
-//   - master：起 hub，接收 slave 连接；把 slave 上报的 telemetry 写进本地
-//     状态存储，交给既有的北向上报循环统一上送。
-//   - slave：只做南向。起 agent 出站连 master，把本地采集结果按周期上报，
-//     并执行 master 派发的 Lua 步骤。
-//   - standalone：什么都不做，保持旧行为。
+// Bus 装配总线。配置以数据库为准；库里没有时用 config.toml 播种一次。
 func Bus(ctx context.Context) {
 	if global.GVA_CONFIG == nil {
 		busLog.Warnf("配置未加载，总线不启动")
 		return
 	}
-	cfg := global.GVA_CONFIG.Bus
 
+	// 供接口层调用：配置改完即时生效，不必重启进程
+	global.ApplyBusConfig = ApplyBusConfig
+
+	cfg := loadBusConfig()
+	if err := ApplyBusConfig(ctx, cfg); err != nil {
+		busLog.Errorf("总线未启动: %v", err)
+	}
+}
+
+// loadBusConfig 读数据库里的总线配置；没有则从 config.toml 播种。
+func loadBusConfig() conf.Bus {
+	fallback := global.GVA_CONFIG.Bus
+
+	if global.GVA_CFGSTORE == nil {
+		return fallback
+	}
+
+	bc, err := global.GVA_CFGSTORE.BusConfig()
+	if err == nil {
+		return conf.Bus{
+			Role:         bc.Role,
+			NodeID:       bc.NodeID,
+			MasterAddr:   bc.MasterAddr,
+			Secret:       bc.Secret,
+			HeartbeatSec: bc.HeartbeatSec,
+			TelemetrySec: bc.TelemetrySec,
+			OfflineQueue: bc.OfflineQueue,
+		}
+	}
+	if !errors.Is(err, cfgsql.ErrBusConfigNotFound) {
+		busLog.Errorf("读取总线配置失败，改用 config.toml: %v", err)
+		return fallback
+	}
+
+	// 首次启动：把 config.toml 的 [Bus] 播种进库，之后就以库为准
+	if err := saveBusConfig(fallback); err != nil {
+		busLog.Errorf("播种总线配置失败: %v", err)
+	} else {
+		busLog.Infof("总线配置已从 config.toml 播种到数据库")
+	}
+	return fallback
+}
+
+func saveBusConfig(cfg conf.Bus) error {
+	if global.GVA_CFGSTORE == nil {
+		return errors.New("配置库不可用")
+	}
+	return global.GVA_CFGSTORE.SaveBusConfig(cfgsql.BusConfig{
+		Role:         cfg.Role,
+		NodeID:       cfg.NodeID,
+		MasterAddr:   cfg.MasterAddr,
+		Secret:       cfg.Secret,
+		HeartbeatSec: cfg.HeartbeatSec,
+		TelemetrySec: cfg.TelemetrySec,
+		OfflineQueue: cfg.OfflineQueue,
+	})
+}
+
+// ApplyBusConfig 应用总线配置：先关掉旧实例，再按新配置重建。
+//
+// 运行时改配置需要重启总线（角色换了、密钥换了都得重新握手），
+// 所以这里是"关闭 → 重建"。
+func ApplyBusConfig(ctx context.Context, cfg conf.Bus) error {
+	if err := bus.ValidateConfig(cfg); err != nil {
+		return err
+	}
+
+	// fail-closed：开总线就必须配密钥，否则局域网内任何程序都能冒充从机接入
 	role := bus.Role(cfg.Role)
 	if role == "" {
 		role = bus.RoleStandalone
 	}
-	if role == bus.RoleStandalone {
-		busLog.Infof("总线未启用（role=standalone）")
-		return
+
+	old := global.GetBus()
+	if old != nil {
+		_ = old.Close()
+		global.SetBus(nil)
 	}
 
-	// fail-closed：开总线就必须配密钥。空密钥意味着局域网内任何人都能
-	// 冒充从机接入并下发 dispatch（执行任意 Lua）。
-	// 这里不 panic —— 边缘设备不该因为配置疏漏连采集都停掉；
-	// 但不启动总线，并在日志里说明清楚。
-	if strings.TrimSpace(cfg.Secret) == "" {
-		busLog.Errorf("总线未启动：role=%s 但 Bus.Secret 为空。请在 config.toml 的 [Bus] 配置 Secret 后重启", role)
-		return
+	if role == bus.RoleStandalone {
+		busLog.Infof("总线未启用（role=standalone）")
+		return nil
 	}
 
 	nodeID := domain.NodeID(cfg.NodeID)
@@ -60,40 +122,37 @@ func Bus(ctx context.Context) {
 		MasterAddr:   cfg.MasterAddr,
 		Secret:       cfg.Secret,
 		HeartbeatSec: cfg.HeartbeatSec,
+		QueueSize:    cfg.OfflineQueue,
 	}
 
 	switch role {
 	case bus.RoleMaster:
 		h := bus.NewHub(opt)
-		global.GVA_BUS = h
 		if err := h.Start(ctx); err != nil {
-			busLog.Errorf("master 启动失败: %v", err)
-			return
+			return fmt.Errorf("master 启动失败: %w", err)
 		}
+		global.SetBus(h)
 		go consumeFromSlaves(ctx, h)
 
 	case bus.RoleSlave:
 		a := bus.NewAgent(opt)
 		a.SetInventory(inventoryFunc())
-		global.GVA_BUS = a
 		if err := a.Start(ctx); err != nil {
-			busLog.Errorf("slave 启动失败: %v", err)
-			return
+			return fmt.Errorf("slave 启动失败: %w", err)
 		}
+		global.SetBus(a)
 		go handleDispatch(ctx, a)
+
 		pump := newTelemetryPump(a, cfg.TelemetrySec, cfg.OfflineQueue)
-		// 一握手成功就补发离线队列，并重置去重状态：
-		// master 可能重启过（状态存储是空的），这时必须重发当前全量快照，
-		// 否则要等到下一次取值变化看板才有数据。
 		a.SetOnConnect(func() {
 			pump.resetLast()
 			pump.flush(ctx)
 		})
 		go pump.run(ctx)
-
-	default:
-		busLog.Errorf("未知的 Bus.Role=%q，总线不启动", cfg.Role)
 	}
+
+	busLog.Infof("总线已启动：role=%s node=%s", role, nodeID)
+	return nil
 }
 
 // inventoryFunc 上报本节点持有的模型清单，master 据此建路由表。

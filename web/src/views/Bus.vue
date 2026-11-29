@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
 
@@ -17,6 +17,21 @@ const auto = ref(true)
 const now = ref(Date.now())
 
 let timer = null
+
+// 总线配置
+const cfgVisible = ref(false)
+const cfgSaving = ref(false)
+const hasSecret = ref(false)
+const defaultNodeID = ref('')
+const cfg = reactive({
+  role: 'standalone',
+  nodeId: '',
+  masterAddr: '',
+  secret: '',
+  heartbeatSec: 5,
+  telemetrySec: 1,
+  offlineQueue: 256,
+})
 
 const roleText = computed(() => {
   switch (role.value) {
@@ -67,6 +82,51 @@ function stepState(s) {
   return s.status === 0 ? { label: '正常', type: 'success' } : { label: '异常', type: 'danger' }
 }
 
+async function openConfig() {
+  try {
+    const r = await api.getBusConfig()
+    hasSecret.value = !!r.hasSecret
+    defaultNodeID.value = r.defaultNodeId || ''
+    Object.assign(cfg, {
+      role: r.config?.role || 'standalone',
+      nodeId: r.config?.nodeId || '',
+      masterAddr: r.config?.masterAddr || '',
+      secret: '',
+      heartbeatSec: r.config?.heartbeatSec || 5,
+      telemetrySec: r.config?.telemetrySec || 1,
+      offlineQueue: r.config?.offlineQueue || 256,
+    })
+    cfgVisible.value = true
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+async function saveConfig() {
+  cfgSaving.value = true
+  try {
+    const payload = {
+      role: cfg.role,
+      nodeId: cfg.nodeId,
+      masterAddr: cfg.masterAddr,
+      heartbeatSec: Number(cfg.heartbeatSec) || 0,
+      telemetrySec: Number(cfg.telemetrySec) || 0,
+      offlineQueue: Number(cfg.offlineQueue) || 0,
+    }
+    // 留空表示沿用原密钥
+    if (cfg.secret !== '') payload.secret = cfg.secret
+
+    await api.saveBusConfig(payload)
+    cfgVisible.value = false
+    ElMessage.success('已保存并生效')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    cfgSaving.value = false
+  }
+}
+
 onMounted(() => {
   load()
   timer = setInterval(() => {
@@ -92,6 +152,7 @@ onBeforeUnmount(() => {
       <div>
         <el-switch v-model="auto" active-text="自动刷新" style="margin-right: 12px" />
         <el-button :loading="loading" @click="load">刷新</el-button>
+        <el-button type="primary" @click="openConfig">配置</el-button>
       </div>
     </div>
 
@@ -220,5 +281,72 @@ onBeforeUnmount(() => {
         </el-table-column>
       </el-table>
     </el-card>
+
+    <el-dialog v-model="cfgVisible" title="协同配置" width="620px">
+      <el-form label-width="120px">
+        <el-form-item label="角色">
+          <el-radio-group v-model="cfg.role">
+            <el-radio-button value="standalone">单机</el-radio-button>
+            <el-radio-button value="master">调度器</el-radio-button>
+            <el-radio-button value="slave">执行器</el-radio-button>
+          </el-radio-group>
+          <div class="hint">
+            单机 = 不参与总线，编排在本机执行<br />
+            调度器 = 跑编排，向执行器派发步骤，汇总数据统一北向<br />
+            执行器 = 只做南向采集与执行，主动连调度器
+          </div>
+        </el-form-item>
+
+        <el-form-item label="节点 ID">
+          <el-input v-model="cfg.nodeId" :placeholder="defaultNodeID || '默认取柜编号'" />
+          <div class="hint">留空则使用柜编号（{{ defaultNodeID || '未配置' }}）</div>
+        </el-form-item>
+
+        <el-form-item v-if="cfg.role === 'slave'" label="调度器地址">
+          <el-input v-model="cfg.masterAddr" placeholder="如 192.168.1.10:9999" />
+          <div class="hint">调度器的 HTTP 端口，总线复用该端口</div>
+        </el-form-item>
+
+        <el-form-item v-if="cfg.role !== 'standalone'" label="总线密钥">
+          <el-input
+            v-model="cfg.secret"
+            type="password"
+            show-password
+            :placeholder="hasSecret ? '已配置，留空则不修改' : '必填'"
+          />
+          <div class="hint">所有节点必须一致；为空则总线无法启动</div>
+        </el-form-item>
+
+        <el-row :gutter="12">
+          <el-col :span="8">
+            <el-form-item label="心跳(秒)">
+              <el-input-number v-model="cfg.heartbeatSec" :min="1" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="上报(秒)">
+              <el-input-number v-model="cfg.telemetrySec" :min="1" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="离线队列">
+              <el-input-number v-model="cfg.offlineQueue" :min="16" :step="64" controls-position="right" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="保存后总线会立即按新配置重建：已经建立的连接会断开并由执行器自动重连。"
+      />
+
+      <template #footer>
+        <el-button @click="cfgVisible = false">取消</el-button>
+        <el-button type="primary" :loading="cfgSaving" @click="saveConfig">保存并生效</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>

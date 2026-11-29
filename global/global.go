@@ -1,13 +1,16 @@
 package global
 
 import (
+	"context"
 	"os"
+	"sync"
 	"time"
 	"trcb"
 	"trcb/conf"
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configsvc"
 	"trcb/internal/app/jobs"
+
 	"trcb/internal/bus"
 	"trcb/internal/north"
 	"trcb/model"
@@ -38,6 +41,8 @@ var (
 	GVA_JOBSCHED *jobs.Scheduler
 	// GVA_NORTH 北向连接层（队列 / 重试 / 幂等）
 	GVA_NORTH *north.Gateway
+	// busMu 保护 GVA_BUS：总线配置可在运行时修改，需要热切换
+	busMu sync.RWMutex
 	// GVA_BUS 局域内多机协同总线（master / slave）
 	GVA_BUS      bus.Bus
 	GVA_DB       *gorm.DB
@@ -60,3 +65,23 @@ var (
 	BranchChannel trcb.BranchChannel
 	Exit          chan os.Signal
 )
+
+// SetBus 替换当前总线实例（热切换时使用）。
+func SetBus(b bus.Bus) {
+	busMu.Lock()
+	GVA_BUS = b
+	busMu.Unlock()
+}
+
+// GetBus 取当前总线实例；未启用时为 nil。
+func GetBus() bus.Bus {
+	busMu.RLock()
+	defer busMu.RUnlock()
+	return GVA_BUS
+}
+
+// ApplyBusConfig 由装配层注入：保存总线配置后立即应用（关闭旧实例并重建）。
+//
+// 用函数注入而不是直接 import initialize，是为了避免
+// api → initialize → core → router → api 的循环依赖。
+var ApplyBusConfig func(ctx context.Context, cfg conf.Bus) error

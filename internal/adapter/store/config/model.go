@@ -120,3 +120,20 @@ const (
 	// metaSchemaVersion 表结构版本，便于将来迁移
 	metaSchemaVersion = "schema_version"
 )
+
+// BusConfig 局域协同配置。单行表，ID 固定为 1。
+//
+// 原来只能改 config.toml 再重启；现在数据库是权威源，页面改完即时生效。
+type BusConfig struct {
+	ID           uint `gorm:"primaryKey"`
+	Role         string
+	NodeID       string
+	MasterAddr   string
+	Secret       string
+	HeartbeatSec int
+	TelemetrySec int
+	OfflineQueue int
+	UpdatedAt    time.Time
+}
+
+func (BusConfig) TableName() string { return "cfg_bus" }

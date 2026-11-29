@@ -26,7 +26,7 @@ func Run() {
 	// slave / standalone 仍然直接本地执行。
 	exec := global.Execution
 
-	switch b := global.GVA_BUS.(type) {
+	switch b := global.GetBus().(type) {
 	case *bus.Hub:
 		// 总线模式下本地步骤一律进程内执行：
 		// BranchMannager.Type 是旧的"本地 / 远端"全局开关，已被总线的

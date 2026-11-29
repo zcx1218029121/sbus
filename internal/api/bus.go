@@ -17,13 +17,14 @@ type BusApi struct{}
 
 // Peers 成员表。master 返回在线节点；slave 返回空。
 func (a *BusApi) Peers(ctx *gin.Context) {
-	if global.GVA_BUS == nil {
+	b := global.GetBus()
+	if b == nil {
 		response.OkWithData(gin.H{"role": string(bus.RoleStandalone), "peers": []bus.Peer{}}, ctx)
 		return
 	}
 	response.OkWithData(gin.H{
-		"role":  string(global.GVA_BUS.Role()),
-		"peers": global.GVA_BUS.Peers(),
+		"role":  string(b.Role()),
+		"peers": b.Peers(),
 	}, ctx)
 }
 
@@ -31,11 +32,12 @@ func (a *BusApi) Peers(ctx *gin.Context) {
 //
 // slave 主动连进来，因此这里不校验来源 IP，鉴权靠 hello 里的共享密钥。
 func (a *BusApi) WS(ctx *gin.Context) {
-	if global.GVA_BUS == nil {
+	b := global.GetBus()
+	if b == nil {
 		ctx.Status(http.StatusNotFound)
 		return
 	}
-	up, ok := global.GVA_BUS.(bus.Upgrader)
+	up, ok := b.(bus.Upgrader)
 	if !ok {
 		ctx.Status(http.StatusNotFound)
 		return
@@ -64,7 +66,7 @@ func (a *BusApi) Dispatch(ctx *gin.Context) {
 		return
 	}
 
-	h, ok := global.GVA_BUS.(*bus.Hub)
+	h, ok := global.GetBus().(*bus.Hub)
 	if !ok {
 		response.FailWithMessage("当前节点不是 master（或总线未启用）", ctx)
 		return

@@ -56,6 +56,8 @@ func main() {
 	}
 	global.GVA_DS = core.BuildDevices(cfgChannels)
 	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, cfgModels, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
+	// 配置写入服务：校验 -> 落库 -> 只重建受影响的模型
+	initialize.ConfigService()
 	global.GVA_VP.WatchConfig()
 	global.GVA_VP.OnConfigChange(func(e fsnotify.Event) {
 		fmt.Println("config file changed:", e.Name)

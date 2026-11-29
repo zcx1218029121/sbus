@@ -298,3 +298,87 @@ func countDuplicates(models map[string]trcb.Model) int {
 	}
 	return n
 }
+
+// ---- 写路径 ----
+
+func TestSaveModelCreateAndUpdate(t *testing.T) {
+	s := openStore(t)
+	// 先有通道，否则模型引用不到
+	if _, err := s.Seed(&conf.Config{
+		Devices: map[string]conf.Device{"1": {P: "modbus", Rtu: conf.Rtu{Name: "/dev/ttyS0"}}},
+	}); err != nil {
+		t.Fatalf("播种通道: %v", err)
+	}
+
+	m := trcb.Model{
+		ID: "m1", Device: "1", Name: "第一版",
+		Points: []trcb.Point{
+			{ID: "p1", Name: "a", Address: "1!400001!B!16"},
+			{ID: "p2", Name: "b", Address: "1!400002!B!16"},
+		},
+	}
+	if err := s.SaveModel(m); err != nil {
+		t.Fatalf("创建: %v", err)
+	}
+
+	got, err := s.GetModel("m1")
+	if err != nil {
+		t.Fatalf("读取: %v", err)
+	}
+	if got.Name != "第一版" || len(got.Points) != 2 {
+		t.Fatalf("创建后内容不对: name=%q points=%d", got.Name, len(got.Points))
+	}
+
+	// 更新：改名 + 点位整体替换
+	m.Name = "第二版"
+	m.Points = []trcb.Point{{ID: "p3", Name: "c", Address: "1!400003!B!16"}}
+	if err := s.SaveModel(m); err != nil {
+		t.Fatalf("更新: %v", err)
+	}
+
+	got, err = s.GetModel("m1")
+	if err != nil {
+		t.Fatalf("更新后读取: %v", err)
+	}
+	if got.Name != "第二版" {
+		t.Fatalf("名称未更新: %q", got.Name)
+	}
+	if len(got.Points) != 1 || got.Points[0].ID != "p3" {
+		t.Fatalf("点位未被整体替换: %+v", got.Points)
+	}
+}
+
+func TestSaveModelRejectsEmptyID(t *testing.T) {
+	s := openStore(t)
+	if err := s.SaveModel(trcb.Model{}); err == nil {
+		t.Fatal("空模型 ID 应报错")
+	}
+}
+
+func TestDeleteModel(t *testing.T) {
+	s := openStore(t)
+	if _, err := s.Seed(&conf.Config{
+		Devices: map[string]conf.Device{"1": {P: "modbus"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveModel(trcb.Model{
+		ID: "m1", Device: "1",
+		Points: []trcb.Point{{ID: "p1", Address: "1!400001!B!16"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.DeleteModel("m1"); err != nil {
+		t.Fatalf("删除: %v", err)
+	}
+	if _, err := s.GetModel("m1"); err == nil {
+		t.Fatal("删除后仍能读到")
+	}
+
+	// 点位也应一并清掉
+	_, m, p, _ := s.Stats()
+	if m != 0 || p != 0 {
+		t.Fatalf("残留: %d 模型 / %d 点位", m, p)
+	}
+}

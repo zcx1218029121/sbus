@@ -1,0 +1,24 @@
+package router
+
+import (
+	"trcb/internal/api"
+
+	"github.com/gin-gonic/gin"
+)
+
+// ConfigRouter 物模型配置接口（v1）。
+type ConfigRouter struct{}
+
+func (s *ConfigRouter) Init(group *gin.RouterGroup) {
+	v1 := group.Group("/v1")
+
+	// 物模型
+	v1.GET("/models", api.ApiGroupApp.ConfigApi.ListModels)
+	v1.POST("/models/validate", api.ApiGroupApp.ConfigApi.ValidateModel)
+	v1.GET("/models/:id", api.ApiGroupApp.ConfigApi.GetModel)
+	v1.PUT("/models/:id", api.ApiGroupApp.ConfigApi.PutModel)
+	v1.DELETE("/models/:id", api.ApiGroupApp.ConfigApi.DeleteModel)
+
+	// 通道（只读）
+	v1.GET("/channels", api.ApiGroupApp.ConfigApi.ListChannels)
+}

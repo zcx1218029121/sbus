@@ -193,8 +193,10 @@ type Point struct {
 	Must    bool    `json:"ms"`
 	Default float64 `json:"default"`
 	Des     string  `json:"des"`
-	Ca      string  `json:"-"`
-	Per     string  `json:"-"`
+	// Ca / Per 参与 JSON：配置编辑器需要读写计算点表达式。
+	// 上报路径不经过 trcb.Point（走 model.PArrys），因此不影响 MQTT 报文。
+	Ca  string `json:"ca"`
+	Per string `json:"per"`
 	// 点位采集间隔 优先级 点位>配置>默认 默认指为 200ms
 	Interval uint16 `json:"interval"`
 

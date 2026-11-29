@@ -6,14 +6,15 @@ import (
 	"os"
 	"strings"
 
+	"trcb"
 	"trcb/conf"
+	"trcb/core"
 	"trcb/global"
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configcheck"
+	"trcb/internal/app/configsvc"
 	"trcb/logger"
 
-	"github.com/glebarez/sqlite"
-	"gorm.io/gorm"
 	glogger "gorm.io/gorm/logger"
 )
 
@@ -42,17 +43,9 @@ func ConfigStore() {
 		glogger.Config{IgnoreRecordNotFoundError: true},
 	)
 
-	db, err := gorm.Open(sqlite.Open("sqldb/config.db"), &gorm.Config{Logger: newLogger})
-	if err != nil {
-		panic(fmt.Errorf("打开物模型配置库失败: %w", err))
-	}
-	// 配置库会被写接口与后台任务同时访问，必须开 WAL
-	if err := db.Exec("PRAGMA journal_mode=WAL;").Error; err != nil {
-		cfgLog.Warnf("开启 WAL 失败，并发写可能锁库: %v", err)
-	}
-	if err := db.Exec("PRAGMA busy_timeout = 5000;").Error; err != nil {
-		cfgLog.Warnf("设置 busy_timeout 失败: %v", err)
-	}
+	// 独立的数据库文件：与流程引擎的 branch.db 分开，
+	// 避免配置写入和编排引擎的高频写入抢同一把 SQLite 写锁。
+	db := openSQLite(dbPathConfig, newLogger)
 
 	store, err := cfgsvc.Open(db)
 	if err != nil {
@@ -191,4 +184,19 @@ func (e *invalidConfigError) Error() string {
 	fmt.Fprintf(&b, "  明细接口: GET /api/sys/validate\n")
 	fmt.Fprintf(&b, "  紧急逃生: %s=1 可跳过本次校验\n", skipCheckEnv)
 	return b.String()
+}
+
+// ConfigService 装配配置写入服务。
+//
+// 必须在 GVA_DS / GVA_DMS 构建完成之后调用：热应用需要操作运行中的
+// 采集任务注册表。Build 闭包注入 core.BuildDeviceModel，使 configsvc
+// 不必反向依赖 core（否则会形成 import cycle）。
+func ConfigService() {
+	global.GVA_CFGSVC = configsvc.New(global.GVA_CFGSTORE, &configsvc.Runtime{
+		DMS: global.GVA_DMS,
+		Build: func(m trcb.Model) (trcb.DeviceModel, bool) {
+			return core.BuildDeviceModel(m, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
+		},
+	})
+	cfgLog.Infof("配置写入服务已就绪")
 }

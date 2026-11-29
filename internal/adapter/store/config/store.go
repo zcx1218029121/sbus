@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -166,20 +167,7 @@ func (s *Store) insertModels(tx *gorm.DB, models map[string]trcb.Model) error {
 	if err := tx.Create(&defs).Error; err != nil {
 		return err
 	}
-	if len(points) > 0 {
-		// 分批插入，避免 SQLite 变量上限
-		const batch = 200
-		for i := 0; i < len(points); i += batch {
-			end := i + batch
-			if end > len(points) {
-				end = len(points)
-			}
-			if err := tx.Create(points[i:end]).Error; err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return insertPoints(tx, points)
 }
 
 // Channels 读取全部通道，返回可直接交给 core.BuildDevices 的形态。
@@ -235,6 +223,93 @@ func (s *Store) Models() (map[string]trcb.Model, error) {
 	}
 	return out, nil
 }
+
+// GetModel 读取单个物模型（含点位，按 Sort 升序）。
+// 不存在时返回 gorm.ErrRecordNotFound。
+func (s *Store) GetModel(id string) (trcb.Model, error) {
+	var def DeviceModel
+	if err := s.db.Where("id = ?", id).First(&def).Error; err != nil {
+		return trcb.Model{}, err
+	}
+
+	var rows []Point
+	if err := s.db.Where("model_id = ?", id).Order("sort asc").Find(&rows).Error; err != nil {
+		return trcb.Model{}, err
+	}
+
+	m := modelToTRCB(def)
+	for _, r := range rows {
+		p, err := pointToTRCB(r)
+		if err != nil {
+			return trcb.Model{}, fmt.Errorf("点位 %s: %w", r.PointID, err)
+		}
+		m.Points = append(m.Points, p)
+	}
+	return m, nil
+}
+
+// SaveModel 全量写入一个模型及其点位（已存在则覆盖，点位整体替换）。
+//
+// 单事务完成，避免"模型更新了、点位没更新"的中间态。
+func (s *Store) SaveModel(m trcb.Model) error {
+	if m.ID == "" {
+		return errors.New("config: 模型 ID 不能为空")
+	}
+
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		def := modelFromTRCB(m, 0)
+		def.Enabled = true
+
+		var existing DeviceModel
+		err := tx.Where("id = ?", m.ID).First(&existing).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			if err := tx.Create(&def).Error; err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			def.CreatedAt = existing.CreatedAt // 保留创建时间
+			if err := tx.Save(&def).Error; err != nil {
+				return err
+			}
+		}
+
+		// 点位整体替换：先删后插，保证顺序与内容完全一致
+		if err := tx.Where("model_id = ?", m.ID).Delete(&Point{}).Error; err != nil {
+			return err
+		}
+		return insertPoints(tx, pointsFromTRCB(m.ID, m.Points))
+	})
+}
+
+// DeleteModel 删除模型及其点位。
+func (s *Store) DeleteModel(id string) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("model_id = ?", id).Delete(&Point{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ?", id).Delete(&DeviceModel{}).Error
+	})
+}
+
+// insertPoints 分批插入，避免 SQLite 变量上限。
+func insertPoints(tx *gorm.DB, points []Point) error {
+	const batch = 200
+	for i := 0; i < len(points); i += batch {
+		end := i + batch
+		if end > len(points) {
+			end = len(points)
+		}
+		if err := tx.Create(points[i:end]).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Stats 统计规模，供启动日志与诊断使用。
 
 // Stats 统计规模，供启动日志与诊断使用。
 func (s *Store) Stats() (channels, models, points int, err error) {

@@ -5,6 +5,7 @@ type ApiGroup struct {
 	ReadApi
 	SysApi
 	InitDefaultApi
+	ConfigApi
 }
 
 var ApiGroupApp = new(ApiGroup)

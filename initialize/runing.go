@@ -20,9 +20,18 @@ import (
 	"trcb/model"
 )
 
+// 运行期可取消的上下文：进程退出时用它通知各循环停手。
+var (
+	runCtx    context.Context
+	runCancel context.CancelFunc
+	runEngine *workflow.Engine
+)
+
 var Log = logger.WithField("Runing🤵", "协程管理器")
 
 func Run() {
+	runCtx, runCancel = context.WithCancel(context.Background())
+
 	// 编排运行时：只负责把 Lua 流程跑起来，不承载业务序列
 	//
 	// 步骤执行器：master 走总线路由（Des 决定本地还是远端节点），
@@ -50,7 +59,7 @@ func Run() {
 
 	// 任务调度：按任务定义的触发方式生成执行记录（不经过北向下发通道）
 	if global.GVA_JOBSCHED != nil {
-		global.GVA_JOBSCHED.Start(context.Background())
+		global.GVA_JOBSCHED.Start(runCtx)
 	}
 
 	engine := workflow.NewEngine(global.GVA_Branchdb, global.BranchChannel, exec, workflow.Options{
@@ -62,10 +71,11 @@ func Run() {
 	})
 	// 让 Lua 的 getBachAll 看到在途任务，替代原来的 global.GVA_BACH
 	host.BindActiveRuns(engine.ActiveRuns)
+	runEngine = engine
 
 	runWithName(map[string]func(){
 		"充电检查  ": core.ChargeCheck,
-		"分支调度器 ": func() { engine.Start(context.Background()) },
+		"分支调度器 ": func() { engine.Start(runCtx) },
 		"全量数据上报": ReportPoint,
 		"数据变动上送": ReportOnChange,
 	})
@@ -319,4 +329,21 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 		}
 	}
 	return result
+}
+
+// Stop 停止编排：不再接新任务，并在上限内等待在途任务跑完。
+//
+// 退出时直接 return 会把执行到一半的流程硬切断——写点位只写了一半、
+// 或者结果没来得及落库，重启后状态就对不上。这里给在途任务一个收尾窗口。
+func Stop() {
+	if runCancel != nil {
+		runCancel()
+	}
+	if runEngine != nil {
+		if runEngine.WaitTimeout(10 * time.Second) {
+			Log.Infof("在途任务已全部结束，可以退出")
+		} else {
+			Log.Warnf("仍有在途任务未结束，超时退出")
+		}
+	}
 }

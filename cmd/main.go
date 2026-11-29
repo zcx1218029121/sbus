@@ -84,6 +84,9 @@ func main() {
 	go initialize.HttpServices()
 	signal.Notify(global.Exit, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
 	<-global.Exit
+
+	// 通知编排停止并在上限内等待在途任务，避免把执行到一半的流程切断
+	initialize.Stop()
 	fmt.Println("shutdown")
 
 }

@@ -232,6 +232,7 @@ func applyTelemetry(tp domain.TelemetryPayload) {
 func handleDispatch(ctx context.Context, a *bus.Agent) {
 	// 总线场景下步骤一定在本地执行，与 BranchMannager.Type 无关
 	exec := branch.NewExecution(0, global.Timeout)
+	cache := newDispatchCache(1024)
 
 	for {
 		select {
@@ -248,38 +249,115 @@ func handleDispatch(ctx context.Context, a *bus.Agent) {
 					return
 				}
 
-				start := time.Now()
-				busLog.Infof("执行派发步骤 from=%s corr=%s", msg.From, msg.CorrID)
-
-				ok, result, stage, err := exec.Exec("", dp.Script, dp.Params)
-				busLog.Infof("派发步骤结束 corr=%s ok=%v err=%v 耗时=%s",
-					msg.CorrID, ok, err, time.Since(start))
-
-				// 必须原样保留 lua/resp.lua 的契约，否则 resp.go / resp.abort
-				// 经过一次总线往返就会退化成普通失败。
-				res := domain.ResultPayload{ElapsedMS: time.Since(start).Milliseconds()}
-				switch {
-				case err != nil:
-					if err.Error() == "abort" {
-						res.Status = -100
-					} else {
-						res.Status, res.Msg = -1, err.Error()
-					}
-				case !ok:
-					res.Status, res.Msg = 1, "脚本返回失败"
-				case stage >= 0:
-					res.Status, res.Stage = -200, stage
-				default:
-					res.Status = 0
-				}
-				if result != "" {
-					res.Payload = json.RawMessage(result)
-				}
+				// 幂等：同一步骤的重试只执行一次。
+				// 从机执行完、结果在回程丢了，master 会重试；
+				// 没有这层去重，写点位/合闸这类动作会被执行两次。
+				res := cache.Do(dp.IdemKey, func() domain.ResultPayload {
+					return runDispatch(exec, msg, dp)
+				})
 
 				_ = a.Send(ctx, msg.From, busMsg(domain.KindResult, res, msg.CorrID))
 			}(m)
 		}
 	}
+}
+
+// runDispatch 执行一步并转换结果。
+//
+// 必须原样保留 lua/resp.lua 的契约，否则 resp.go / resp.abort
+// 经过一次总线往返就会退化成普通失败。
+func runDispatch(exec trcb.Execution, msg domain.Message, dp domain.DispatchPayload) domain.ResultPayload {
+	start := time.Now()
+	busLog.Infof("执行派发步骤 from=%s corr=%s idem=%s", msg.From, msg.CorrID, dp.IdemKey)
+
+	ok, result, stage, err := exec.Exec("", dp.Script, dp.Params)
+	busLog.Infof("派发步骤结束 corr=%s ok=%v err=%v 耗时=%s",
+		msg.CorrID, ok, err, time.Since(start))
+
+	res := domain.ResultPayload{ElapsedMS: time.Since(start).Milliseconds()}
+	switch {
+	case err != nil:
+		if err.Error() == "abort" {
+			res.Status = -100
+		} else {
+			res.Status, res.Msg = -1, err.Error()
+		}
+	case !ok:
+		res.Status, res.Msg = 1, "脚本返回失败"
+	case stage >= 0:
+		res.Status, res.Stage = -200, stage
+	default:
+		res.Status = 0
+	}
+	if result != "" {
+		res.Payload = json.RawMessage(result)
+	}
+	return res
+}
+
+// dispatchCache 按幂等键缓存步骤执行结果。
+//
+// 三种情况都要覆盖：
+//
+//	重复请求在首次执行完之后到达 → 回缓存
+//	重复请求在首次执行途中到达   → 等同一次执行的结果，而不是各跑一遍
+//	键为空（老版本 master）      → 不退化为缓存，照常执行
+type dispatchCache struct {
+	mu       sync.Mutex
+	max      int
+	order    []string
+	results  map[string]domain.ResultPayload
+	inflight map[string]chan struct{}
+}
+
+func newDispatchCache(max int) *dispatchCache {
+	if max <= 0 {
+		max = 1024
+	}
+	return &dispatchCache{
+		max:      max,
+		results:  make(map[string]domain.ResultPayload),
+		inflight: make(map[string]chan struct{}),
+	}
+}
+
+// Do 同一个 key 只会真正执行一次。
+func (c *dispatchCache) Do(key string, fn func() domain.ResultPayload) domain.ResultPayload {
+	if key == "" {
+		return fn()
+	}
+
+	c.mu.Lock()
+	if r, ok := c.results[key]; ok {
+		c.mu.Unlock()
+		return r
+	}
+	if ch, ok := c.inflight[key]; ok {
+		c.mu.Unlock()
+		<-ch // 等首次执行的结果，避免并发重跑
+		c.mu.Lock()
+		r := c.results[key]
+		c.mu.Unlock()
+		return r
+	}
+	ch := make(chan struct{})
+	c.inflight[key] = ch
+	c.mu.Unlock()
+
+	r := fn()
+
+	c.mu.Lock()
+	c.results[key] = r
+	c.order = append(c.order, key)
+	for len(c.order) > c.max {
+		delete(c.results, c.order[0])
+		c.order = c.order[1:]
+	}
+	delete(c.inflight, key)
+	close(ch)
+	c.mu.Unlock()
+
+	return r
 }
 
 // telemetryPump slave 侧采集上报，带离线队列。

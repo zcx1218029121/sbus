@@ -60,6 +60,8 @@ type Options struct {
 	ScanInterval time.Duration
 	// GCInterval 清理已完成任务的间隔，默认 48h。
 	GCInterval time.Duration
+	// DrainTimeout 退出时等待在途任务的上限，默认 10s。
+	DrainTimeout time.Duration
 	// MaxConcurrent 同时执行的 Run 数量，默认 1（保持原有串行语义）。
 	// 调大之前请确认 SQLite 已开启 WAL，否则并发写会锁库。
 	MaxConcurrent int
@@ -95,6 +97,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.HistoryTTL <= 0 {
 		o.HistoryTTL = 24 * time.Hour
+	}
+	if o.DrainTimeout <= 0 {
+		o.DrainTimeout = 10 * time.Second
 	}
 	if o.MaxConcurrent <= 0 {
 		o.MaxConcurrent = 1
@@ -154,6 +159,11 @@ func (e *Engine) Start(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			// 退出前等在途任务跑完，别把执行到一半的流程硬切断。
+			// 等不到就放弃（进程要能退），日志说清楚还剩几条。
+			if !e.WaitTimeout(e.opt.DrainTimeout) {
+				log.Warnf("退出时仍有 %d 个任务未完成，已超时放弃", e.inflightCount())
+			}
 			return
 
 		case req, ok := <-recv:
@@ -172,6 +182,33 @@ func (e *Engine) Start(ctx context.Context) {
 			e.gc()
 		}
 	}
+}
+
+// WaitTimeout 等待在途任务结束，最多等 d。
+//
+// 返回 true 表示全部结束，false 表示超时。
+func (e *Engine) WaitTimeout(d time.Duration) bool {
+	if d <= 0 {
+		d = 10 * time.Second
+	}
+	done := make(chan struct{})
+	go func() {
+		e.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// inflightCount 当前在途任务数。
+func (e *Engine) inflightCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.inflight)
 }
 
 // RunOnce 扫描并推进一轮待执行任务。导出供测试与运维手动触发。
@@ -274,6 +311,7 @@ func (e *Engine) advance(ctx context.Context, run *model.MainBranch) {
 				log.Errorf("任务 seq=%s 跳过步骤失败: %v", run.Seq, err)
 				return
 			}
+			e.notice(run) // 每一步完成都要通知北向，与改造前一致
 			continue
 		}
 
@@ -281,6 +319,9 @@ func (e *Engine) advance(ctx context.Context, run *model.MainBranch) {
 			"mainParms": run.Params,
 			"preResult": preResult,
 			"curParms":  step.Params,
+			// 幂等键：同一任务同一步骤的所有重试都用同一个值。
+			// 路由器会把它取走当 DispatchPayload.IdemKey，不透传给脚本。
+			stepKeyParam: fmt.Sprintf("%s#%d", run.Seq, step.Index),
 		}
 		if params["mainParms"] == "" {
 			params["mainParms"] = "{}"
@@ -312,6 +353,8 @@ func (e *Engine) advance(ctx context.Context, run *model.MainBranch) {
 			log.Errorf("任务 seq=%s 记录步骤结果失败: %v", run.Seq, err)
 			return
 		}
+		// 逐步通知：北向系统依赖步骤级的进度更新判断超时/进度
+		e.notice(run)
 	}
 
 	// 所有步骤走完
@@ -346,7 +389,10 @@ func (e *Engine) gotoStep(run *model.MainBranch, step *model.ForkBranch, result 
 		if err := tx.Model(step).Update("result", result).Error; err != nil {
 			return err
 		}
-		return tx.Model(run).Update("stage", stage).Error
+		return tx.Model(run).Updates(map[string]any{
+			"stage":       stage,
+			"next_try_ts": 0, // 跳转成功即算有进展，清掉旧的退避
+		}).Error
 	})
 	if err != nil {
 		return err
@@ -359,6 +405,15 @@ func (e *Engine) gotoStep(run *model.MainBranch, step *model.ForkBranch, result 
 // failStep 记录一次真实失败，并按 MaxRetry 决定是否放弃。
 //
 // 缺陷 1 的修复点：计数只在失败时 +1，不再每轮扫描都 +1。
+// stepKeyParam 引擎与路由器之间的内部参数：步骤幂等键。
+//
+// 用 __ 前缀避开脚本可见的常规入参；路由器取走后会删掉，
+// 不会出现在 Lua 的 params 里。
+const stepKeyParam = "__stepKey"
+
+// maxHardRetries 单步重试的硬上限（MaxRetry=0 时生效）。
+const maxHardRetries = 20
+
 // retryDelay 指数退避：2s、4s、8s… 上限 RetryMax。
 func (e *Engine) retryDelay(retry uint) time.Duration {
 	if retry <= 1 {
@@ -376,7 +431,10 @@ func (e *Engine) retryDelay(retry uint) time.Duration {
 
 func (e *Engine) failStep(run *model.MainBranch, step *model.ForkBranch, reason string) {
 	run.Retry++
-	exhausted := run.MaxRetry > 0 && run.Retry > run.MaxRetry
+	// MaxRetry=0 表示"不限次数"，但仍要有个硬上限：
+	// 万一目标是写错的（虽然配置错误已经按永久错误处理），
+	// 也不能让一条任务无限重试下去。
+	exhausted := (run.MaxRetry > 0 && run.Retry > run.MaxRetry) || run.Retry >= maxHardRetries
 
 	var nextTry int64
 	if !exhausted {

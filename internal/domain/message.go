@@ -96,6 +96,12 @@ type DispatchPayload struct {
 	Params map[string]string `json:"params,omitempty"`
 	// DeadlineMS 相对超时（毫秒）。<=0 表示用节点默认。
 	DeadlineMS int64 `json:"deadlineMs,omitempty"`
+	// IdemKey 幂等键。同一步骤重试时保持不变，从机据此去重：
+	// 已执行过就直接回结果，不再执行第二遍。
+	//
+	// 没有它的话，"从机执行完但结果在回程丢了"会触发重试，
+	// 写点位、合闸这类动作就会被执行两次。
+	IdemKey string `json:"idemKey,omitempty"`
 }
 
 // ResultPayload 一步的执行结果。

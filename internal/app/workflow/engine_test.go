@@ -493,3 +493,81 @@ func TestGCKeepsRecentHistory(t *testing.T) {
 		t.Fatal("保留期内的任务不应被清理")
 	}
 }
+
+// ---- 代码评审提出的 5 个问题：回归用例 ----
+
+// TestNoticePerStep 每一步完成都要通知北向。
+//
+// 改造后曾经只在"全部完成"时通知一次，依赖步骤级进度的平台会误判超时。
+func TestNoticePerStep(t *testing.T) {
+	db := openDB(t)
+	ch := newFakeChannel()
+	exec := newFakeExec()
+	eng := workflow.NewEngine(db, ch, exec, testOptions())
+
+	run := newRun("notice-1", 3, "s1", "s2", "s3")
+	seed(t, db, run)
+
+	eng.RunOnce(context.Background())
+	eng.Wait()
+
+	if !reload(t, db, run.ID).Done {
+		t.Fatal("应先跑完")
+	}
+	// 3 步各一次 + 最终完成一次
+	if got := ch.noticeCount(); got < 3 {
+		t.Fatalf("每一步都应有通知，实际 %d 次（3 步至少 3 次）", got)
+	}
+}
+
+// TestGotoClearsBackoff 跳转成功要清掉上一轮的退避时间。
+//
+// 否则跳转已经成功，任务还要等旧的 next_try_ts 到点才继续，
+// 最长会被拖住一个退避上限（60 秒）。
+func TestGotoClearsBackoff(t *testing.T) {
+	db := openDB(t)
+	exec := newFakeExec()
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
+
+	run := newRun("goto-1", 3, "s1", "s2", "s3")
+	// 模拟"这一步刚重试过、带着退避时间"，但已经到点可以跑
+	run.NextTryTs = time.Now().Add(-time.Second).Unix()
+	run.Retry = 1
+	seed(t, db, run)
+
+	exec.on("s1", stepResult{ok: true, stage: 2}) // resp.go(2)
+
+	eng.RunOnce(context.Background())
+	eng.Wait()
+
+	got := reload(t, db, run.ID)
+	if got.NextTryTs != 0 {
+		t.Fatalf("跳转成功后 next_try_ts 应清零，实际 %d", got.NextTryTs)
+	}
+}
+
+// TestWaitTimeout 退出时等得到在途任务，等不到也要能返回。
+func TestWaitTimeout(t *testing.T) {
+	db := openDB(t)
+	exec := newFakeExec()
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
+
+	block := make(chan struct{})
+	exec.on("slow", stepResult{ok: true, stage: -1, block: block})
+
+	run := newRun("drain-1", 3, "slow")
+	seed(t, db, run)
+
+	eng.RunOnce(context.Background())
+
+	// 还在执行：超时返回 false
+	if eng.WaitTimeout(50 * time.Millisecond) {
+		t.Fatal("任务仍在执行时不应报告已完成")
+	}
+
+	// 放行后应真正等到结束
+	close(block)
+	if !eng.WaitTimeout(2 * time.Second) {
+		t.Fatal("任务结束后应报告已完成")
+	}
+}

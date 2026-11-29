@@ -3,6 +3,7 @@ package bus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -250,6 +251,11 @@ func TestRouterByModel(t *testing.T) {
 }
 
 // TestRouterUnknown 未知目标立即失败，不静默本地执行。
+//
+// 这里要区分两类：
+//
+//	临时不可达（node: 指定的从机还没连上来）→ 可重试，不判死
+//	配置写错（裸字符串、node: 后为空）  → 永久错误，立刻暴露
 func TestRouterUnknown(t *testing.T) {
 	h, _, _ := startPair(t, "s3cret", "s3cret")
 	if !waitPeer(t, h, "S1") {
@@ -259,22 +265,36 @@ func TestRouterUnknown(t *testing.T) {
 	local := &fakeLocal{}
 	r := NewRouter(local, h, time.Second)
 
-	// 目标不可达按"可重试的失败"返回（ok=false, err=nil），
-	// 而不是 Abort —— 从机重启不该让整个流程立刻判死。
-	for _, des := range []string{"node:NOPE", "随便一个字符串"} {
+	// 临时不可达：从机重启、还没连上来，按可重试的失败返回
+	for _, des := range []string{"node:NOPE", "model:nope"} {
 		ok, reason, _, err := r.Exec(des, "s", nil)
 		if err != nil {
-			t.Fatalf("des=%q 不应返回 Abort 错误: %v", des, err)
+			t.Fatalf("des=%q 属临时不可达，不应 Abort: %v", des, err)
 		}
-		if ok {
-			t.Fatalf("des=%q 不应成功", des)
-		}
-		if reason == "" {
-			t.Fatalf("des=%q 应给出失败原因", des)
+		if ok || reason == "" {
+			t.Fatalf("des=%q 应失败并给出原因, ok=%v", des, ok)
 		}
 	}
+
+	// 配置写错：重试多久都不会好，必须返回错误让引擎立刻判死
+	for _, des := range []string{"随便一个字符串", "node:"} {
+		_, _, _, err := r.Exec(des, "s", nil)
+		if err == nil {
+			t.Fatalf("des=%q 属配置错误，应返回 Abort 错误", des)
+		}
+		if !errors.Is(err, ErrPermanentTarget) {
+			t.Fatalf("des=%q 应标记为永久错误: %v", des, err)
+		}
+	}
+
 	if local.calls != 0 {
 		t.Fatal("未知目标不应落到本地执行")
+	}
+
+	// 空目标按约定就是本地执行
+	ok, _, _, err := r.Exec("", "s", nil)
+	if err != nil || !ok {
+		t.Fatalf("空目标应在本地执行: ok=%v err=%v", ok, err)
 	}
 }
 

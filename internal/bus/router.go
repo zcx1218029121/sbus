@@ -15,6 +15,13 @@ type Executor interface {
 	Exec(des string, payload string, params map[string]string) (bool, string, int, error)
 }
 
+// stepKeyParam 与 workflow 包的约定一致：params 里的步骤幂等键。
+// 两处都是内部常量，不对外暴露。
+const stepKeyParam = "__stepKey"
+
+// ErrPermanentTarget 目标写法本身错误（配置问题），重试无意义。
+var ErrPermanentTarget = errors.New("bus: 步骤目标配置错误")
+
 // Router 把编排步骤路由到本地或远端节点。
 //
 // 它实现的是与 trcb.Execution 完全相同的签名，因此可以直接替换掉引擎
@@ -42,11 +49,24 @@ func NewRouter(local Executor, hub *Hub, timeout time.Duration) *Router {
 func (r *Router) Exec(des, payload string, params map[string]string) (bool, string, int, error) {
 	target, remote, err := r.Resolve(des)
 	if err != nil {
-		// 目标找不到属于"这一步没成功"，不是"整个流程该终止"。
-		// 从机重启、网络抖动都会走到这里；按可重试的失败返回，
-		// 让引擎的退避机制有机会等它回来，而不是立刻把任务判死。
+		// 配置写错（node: 后面为空、未知选择器、非法写法）属于永久错误：
+		// 重试多久都不会好，必须立刻暴露。
+		if errors.Is(err, ErrPermanentTarget) {
+			return false, "", -1, err
+		}
+		// 目标暂时不可达（从机重启、还没连上来）按可重试失败处理，
+		// 让引擎的退避机制等它回来。
 		return false, err.Error(), -1, nil
 	}
+	// 幂等键由引擎放在 params 里；取走后不再传给脚本
+	idem := ""
+	if params != nil {
+		if v, ok := params[stepKeyParam]; ok {
+			idem = v
+			delete(params, stepKeyParam)
+		}
+	}
+
 	if !remote {
 		return r.local.Exec(des, payload, params)
 	}
@@ -56,8 +76,9 @@ func (r *Router) Exec(des, payload string, params map[string]string) (bool, stri
 	defer cancel()
 
 	rp, err := r.hub.Call(ctx, target, domain.DispatchPayload{
-		Script: payload,
-		Params: params,
+		Script:  payload,
+		Params:  params,
+		IdemKey: idem,
 	}, r.timeout)
 	if err != nil {
 		// 同上：派发失败是可重试的步骤失败，不是 Abort
@@ -103,7 +124,7 @@ func (r *Router) Resolve(des string) (target domain.NodeID, remote bool, err err
 	case strings.HasPrefix(d, "node:"):
 		id := domain.NodeID(strings.TrimPrefix(d, "node:"))
 		if id == "" {
-			return "", false, errors.New("node: 后缺少节点名")
+			return "", false, fmt.Errorf("%w: node: 后缺少节点名", ErrPermanentTarget)
 		}
 		return id, true, nil
 
@@ -116,14 +137,10 @@ func (r *Router) Resolve(des string) (target domain.NodeID, remote bool, err err
 		return node, true, nil
 
 	default:
-		// 裸字符串按节点 ID 处理：存在就派发，不存在就报错，不静默本地执行
-		id := domain.NodeID(d)
-		for _, p := range r.hub.Peers() {
-			if p.ID == id {
-				return id, true, nil
-			}
-		}
-		return "", false, fmt.Errorf("未知的步骤目标 %q（节点不在线，也没有 local / node: / model: 前缀）", d)
+		// 裸字符串不再当作节点 ID：写法本身就错了，按永久错误处理，
+		// 免得一个拼错的目标一直重试到重试耗尽。
+		return "", false, fmt.Errorf("%w: 未知的步骤目标 %q（应写 local / node:<节点> / model:<模型>）",
+			ErrPermanentTarget, d)
 	}
 }
 

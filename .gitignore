@@ -67,3 +67,8 @@ web/.vite/
 
 # macOS 目录元数据
 .DS_Store
+
+# SQLite 运行期副产物（-shm/-wal 也要忽略，曾误提交过）
+*.db-shm
+*.db-wal
+cmd/sqldb/

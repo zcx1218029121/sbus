@@ -15,6 +15,8 @@ const now = ref(Date.now())
 
 // 每个点位最近一次变化：key = 模型ID|点位ID
 const changedAt = new Map()
+// 每个模型最后一次成功采集的时间（status==1）
+const okAt = new Map()
 let primed = false // 首轮不做高亮，避免一屏全闪
 
 let pollTimer = null
@@ -41,6 +43,13 @@ function keyOf(modelID, pointID) {
   return `${modelID}|${pointID}`
 }
 
+function trackStatus(list) {
+  const t = Date.now()
+  for (const m of list) {
+    if (m.status === 1) okAt.set(m.id, t)
+  }
+}
+
 function trackChanges(list) {
   const t = Date.now()
   for (const m of list) {
@@ -59,6 +68,7 @@ async function load() {
   loading.value = true
   try {
     const data = (await api.liveSnapshot()) || []
+    trackStatus(data)
     trackChanges(data)
     models.value = data
 
@@ -77,6 +87,20 @@ async function load() {
     loading.value = false
   }
 }
+
+// 当前模型是否离线（一轮下来没有任何点位成功）
+const offline = computed(() => !!currentModel.value && currentModel.value.status === 0)
+
+// 距离最后一次成功采集过去了多久
+const staleText = computed(() => {
+  if (!currentModel.value) return ''
+  const at = okAt.get(currentModel.value.id)
+  if (!at) return '尚未采集到任何数据'
+  const s = Math.max(0, Math.round((now.value - at) / 1000))
+  if (s < 60) return `最后一次成功采集在 ${s} 秒前`
+  if (s < 3600) return `最后一次成功采集在 ${Math.floor(s / 60)} 分钟前`
+  return `最后一次成功采集在 ${Math.floor(s / 3600)} 小时前`
+})
 
 function isFresh(modelID, pointID) {
   if (!primed) return false
@@ -159,6 +183,16 @@ onUnmounted(() => {
     />
 
     <template v-else>
+      <el-alert
+        v-if="offline"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="设备离线"
+        :description="`当前显示的是最后一次成功采集的值，${staleText}。点位值不会清零，但可能已经过期。`"
+        style="margin-bottom: 12px"
+      />
+
       <div class="toolbar">
         <el-select v-model="selected" style="width: 260px">
           <el-option
@@ -168,6 +202,10 @@ onUnmounted(() => {
             :value="m.id"
           />
         </el-select>
+
+        <el-tag :type="offline ? 'danger' : 'success'" effect="plain">
+          {{ offline ? '离线' : '在线' }}
+        </el-tag>
 
         <el-input
           v-model="keyword"

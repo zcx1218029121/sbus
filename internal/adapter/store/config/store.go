@@ -267,8 +267,11 @@ func (s *Store) DeleteChannel(id string) error {
 // 通道热更新时需要先停掉这些模型的采集循环，重建设备后再拉起。
 func (s *Store) ModelIDsByChannel(channelID string) ([]string, error) {
 	var ids []string
+	// 显式排序：SQLite 不保证无 ORDER BY 的返回顺序，
+	// 上层按这个顺序重建采集任务，顺序不稳会让行为不可复现。
 	err := s.db.Model(&DeviceModel{}).
 		Where("channel_id = ?", channelID).
+		Order("id asc").
 		Pluck("id", &ids).Error
 	return ids, err
 }

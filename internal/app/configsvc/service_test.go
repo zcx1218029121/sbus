@@ -3,6 +3,7 @@ package configsvc_test
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -316,6 +317,8 @@ func TestSaveChannelAppliesBoundModels(t *testing.T) {
 	if got.id != "1" {
 		t.Fatalf("通道 ID = %s", got.id)
 	}
+	// 不依赖返回顺序：只要两个模型都带上即可
+	sort.Strings(got.models)
 	if len(got.models) != 2 || got.models[0] != "m1" || got.models[1] != "m2" {
 		t.Fatalf("应带上该通道的 2 个模型, 实际 %v", got.models)
 	}

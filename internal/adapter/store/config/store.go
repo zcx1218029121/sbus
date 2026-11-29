@@ -46,7 +46,7 @@ func Open(db *gorm.DB) (*Store, error) {
 
 // Migrate 建表 / 升级表结构。
 func (s *Store) Migrate() error {
-	return s.db.AutoMigrate(&Channel{}, &DeviceModel{}, &Point{}, &MetaKV{}, &BusConfig{}, &NorthConfig{}, &NorthTopic{})
+	return s.db.AutoMigrate(&Channel{}, &DeviceModel{}, &Point{}, &MetaKV{}, &BusConfig{}, &NorthConfig{}, &NorthTopic{}, &ReportConfig{})
 }
 
 // DB 暴露底层连接，供需要事务的调用方使用。

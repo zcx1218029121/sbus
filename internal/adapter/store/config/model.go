@@ -181,3 +181,17 @@ type NorthTopic struct {
 }
 
 func (NorthTopic) TableName() string { return "cfg_north_topic" }
+
+// ReportConfig 北向上报节奏与范围。单行表，ID 固定为 1。
+type ReportConfig struct {
+	ID uint `gorm:"primaryKey"`
+	// FullIntervalSec 全量上报间隔（秒）
+	FullIntervalSec uint
+	// FullModels JSON 数组，需要全量上报的模型 ID
+	FullModels string `gorm:"type:text"`
+	// ChangeIntervalSec 变化上报间隔（秒）
+	ChangeIntervalSec uint
+	UpdatedAt         time.Time
+}
+
+func (ReportConfig) TableName() string { return "cfg_report" }

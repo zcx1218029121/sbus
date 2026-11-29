@@ -15,6 +15,7 @@ type ApiGroup struct {
 	BusConfigApi
 	NorthConfigApi
 	NorthTopicApi
+	ReportApi
 }
 
 var ApiGroupApp = new(ApiGroup)

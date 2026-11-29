@@ -51,6 +51,11 @@ return {
 
 let timer = null
 
+// 上报节奏
+const reportCfg = reactive({ fullIntervalSec: 0, changeIntervalSec: 0, fullModels: [] })
+const reportSaving = ref(false)
+const allModels = ref([])
+
 // 主题适配
 const topics = ref([])
 const topicVisible = ref(false)
@@ -129,6 +134,37 @@ async function save() {
     ElMessage.error(e.message)
   } finally {
     saving.value = false
+  }
+}
+
+async function loadReport() {
+  try {
+    const c = await api.getReportConfig()
+    Object.assign(reportCfg, {
+      fullIntervalSec: c.fullIntervalSec ?? 0,
+      changeIntervalSec: c.changeIntervalSec ?? 0,
+      fullModels: c.fullModels || [],
+    })
+    const ms = await api.listModels()
+    allModels.value = (ms || []).map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` }))
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+async function saveReport() {
+  reportSaving.value = true
+  try {
+    await api.saveReportConfig({
+      fullIntervalSec: Number(reportCfg.fullIntervalSec) || 0,
+      changeIntervalSec: Number(reportCfg.changeIntervalSec) || 0,
+      fullModels: reportCfg.fullModels,
+    })
+    ElMessage.success('已保存并生效')
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    reportSaving.value = false
   }
 }
 
@@ -238,6 +274,7 @@ async function runTest() {
 onMounted(() => {
   load()
   loadTopics()
+  loadReport()
   timer = setInterval(() => {
     if (auto.value) load()
   }, 3000)
@@ -326,6 +363,44 @@ onBeforeUnmount(() => {
           <el-descriptions-item label="接收主题"><span class="mono">{{ cfg.receiveTopic || '-' }}</span></el-descriptions-item>
         </template>
       </el-descriptions>
+    </el-card>
+
+    <el-card shadow="never" style="margin-top: 16px">
+      <template #header>
+        <div style="display: flex; align-items: center; gap: 12px">
+          <strong>上报节奏</strong>
+          <span class="hint">改完立即生效，不用重启</span>
+        </div>
+      </template>
+
+      <el-form label-width="130px">
+        <el-row :gutter="12">
+          <el-col :span="8">
+            <el-form-item label="全量上报间隔">
+              <el-input-number v-model="reportCfg.fullIntervalSec" :min="0" :step="5" controls-position="right" style="width: 100%" />
+              <div class="hint">秒；0 表示暂停全量上报</div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="变化上报间隔">
+              <el-input-number v-model="reportCfg.changeIntervalSec" :min="0" :step="1" controls-position="right" style="width: 100%" />
+              <div class="hint">秒；0 表示关闭变化上报</div>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label=" ">
+              <el-button type="primary" :loading="reportSaving" @click="saveReport">保存</el-button>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item label="全量上报模型">
+          <el-select v-model="reportCfg.fullModels" multiple filterable allow-create style="width: 100%" placeholder="不选则全部走变化上报">
+            <el-option v-for="m in allModels" :key="m.value" :label="m.label" :value="m.value" />
+          </el-select>
+          <div class="hint">这里选中的模型按固定间隔整包上报；其余模型只在数据变化时上报</div>
+        </el-form-item>
+      </el-form>
     </el-card>
 
     <el-card shadow="never" style="margin-top: 16px">

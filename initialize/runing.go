@@ -9,6 +9,7 @@ import (
 	"trcb"
 	"trcb/core"
 	"trcb/global"
+	"trcb/internal/app/reportcfg"
 	"trcb/internal/app/workflow"
 	"trcb/internal/branch"
 	"trcb/internal/bus"
@@ -77,51 +78,97 @@ func runWithName(workTabel map[string]func()) {
 
 func ReportPoint() {
 	for {
-		for _, id := range global.GVA_CONFIG.Full.Model {
+		// 每轮重读配置：页面改了间隔或模型范围，下一轮就生效
+		s := reportSettings()
+
+		for _, id := range s.FullModels {
 			data, ok := global.GVA_STORE.Get(id)
-			if ok {
-				err := report(filter([]*trcb.Model{data}))
-				if err != nil {
-					Log.Error(err.Error())
-				}
+			if !ok {
+				continue
+			}
+			if err := report(filter([]*trcb.Model{data})); err != nil {
+				Log.Error(err.Error())
 			}
 		}
-		time.Sleep(time.Duration(global.GVA_CONFIG.Full.Interval) * time.Second)
+
+		// 0 表示暂停全量上报，但仍要定期检查配置是否被打开
+		interval := s.FullIntervalSec
+		if interval == 0 {
+			interval = 1
+		}
+		waitConfig(interval, func(x reportcfg.Settings) uint { return x.FullIntervalSec })
+	}
+}
+
+// waitConfig 等待 seconds 秒，期间每秒检查一次配置。
+//
+// 直接 time.Sleep 的问题：把间隔从 60 秒改小之后要等满 60 秒才生效，
+// 页面上的"改完立即生效"就成了空话。分片等待让改动立刻打断本轮。
+//
+// 返回 true 表示等待期间配置变了（调用方应重新开始本轮）。
+func waitConfig(seconds uint, pick func(reportcfg.Settings) uint) bool {
+	for elapsed := uint(0); elapsed < seconds; elapsed++ {
+		time.Sleep(time.Second)
+		if pick(reportSettings()) != seconds {
+			return true
+		}
+	}
+	return false
+}
+
+// reportSettings 当前上报配置；未装配时退回 config.toml。
+func reportSettings() reportcfg.Settings {
+	if global.GVA_REPORTCFG != nil {
+		return global.GVA_REPORTCFG.Get()
+	}
+	return reportcfg.Settings{
+		FullIntervalSec:   global.GVA_CONFIG.Full.Interval,
+		FullModels:        global.GVA_CONFIG.Full.Model,
+		ChangeIntervalSec: global.GVA_CONFIG.Mqtt.Interval,
 	}
 }
 
 func ReportOnChange() {
-	// 使用map存储忽略的采集点ID以优化查找性能
-	ignoreMap := make(map[string]bool)
-	for _, p := range global.GVA_CONFIG.Full.Model {
-		ignoreMap[p] = true
-	}
 	var wg sync.WaitGroup
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if global.GVA_CONFIG.Mqtt.Interval <= 0 {
-		return
-	}
-	ticker := time.NewTicker(time.Duration(global.GVA_CONFIG.Mqtt.Interval) * time.Second)
-	defer ticker.Stop()
+
 	for {
+		s := reportSettings()
+		if s.ChangeIntervalSec == 0 {
+			// 关闭变化上报：低频检查配置，避免空转
+			time.Sleep(time.Second)
+			continue
+		}
+
+		// 配置在等待期间被改过就重新开始，否则到点上报
+		if waitConfig(s.ChangeIntervalSec, func(x reportcfg.Settings) uint { return x.ChangeIntervalSec }) {
+			continue
+		}
+
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			shouldReport := filterAndCleanData(ignoreMap)
-			if len(shouldReport) > 0 {
-				wg.Add(1)
-				go func(shouldReport []*trcb.Model) {
-					defer wg.Done()
-
-					if err := report(shouldReport); err != nil {
-						Log.Printf("Error reporting data: %v", err)
-					}
-
-				}(shouldReport)
-			}
+		default:
 		}
+
+		// 全量上报的模型不参与变化上报，避免重复
+		ignoreMap := make(map[string]bool, len(s.FullModels))
+		for _, p := range s.FullModels {
+			ignoreMap[p] = true
+		}
+
+		shouldReport := filterAndCleanData(ignoreMap)
+		if len(shouldReport) == 0 {
+			continue
+		}
+		wg.Add(1)
+		go func(list []*trcb.Model) {
+			defer wg.Done()
+			if err := report(list); err != nil {
+				Log.Printf("Error reporting data: %v", err)
+			}
+		}(shouldReport)
 	}
 }
 func filterAndCleanData(ignoreMap map[string]bool) []*trcb.Model {

@@ -26,6 +26,9 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 
 	// 北向连接层状态（队列深度 / 投递计数）
 	v1.GET("/north", api.ApiGroupApp.NorthApi.Stats)
+	// 上报节奏与范围（热生效）
+	v1.GET("/report/config", api.ApiGroupApp.ReportApi.Get)
+	v1.PUT("/report/config", api.ApiGroupApp.ReportApi.Update)
 	v1.GET("/north/config", api.ApiGroupApp.NorthConfigApi.Get)
 	v1.PUT("/north/config", api.ApiGroupApp.NorthConfigApi.Update)
 

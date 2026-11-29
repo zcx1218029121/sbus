@@ -2,7 +2,6 @@ package initialize
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"strings"
 
@@ -11,11 +10,10 @@ import (
 	"trcb/core"
 	"trcb/global"
 	cfgsvc "trcb/internal/adapter/store/config"
+	"trcb/internal/adapter/store/db"
 	"trcb/internal/app/configcheck"
 	"trcb/internal/app/configsvc"
 	"trcb/logger"
-
-	glogger "gorm.io/gorm/logger"
 )
 
 var cfgLog = logger.WithField("Config📦", "物模型配置")
@@ -38,16 +36,11 @@ const skipCheckEnv = "SBUS_SKIP_CONFIG_CHECK"
 // 任何一步校验失败，进程都不会带着残缺配置继续跑——
 // 因为"某个点位一直是 0"这种故障在现场极难定位，不如启动即失败。
 func ConfigStore() {
-	newLogger := glogger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags),
-		glogger.Config{IgnoreRecordNotFoundError: true},
-	)
+	// 独立的数据库文件由 db 包负责：与编排引擎的 branch.db 分开，
+	// 避免配置写入和引擎的高频写入抢同一把 SQLite 写锁。
+	conn := db.MustOpen(db.Config)
 
-	// 独立的数据库文件：与流程引擎的 branch.db 分开，
-	// 避免配置写入和编排引擎的高频写入抢同一把 SQLite 写锁。
-	db := openSQLite(dbPathConfig, newLogger)
-
-	store, err := cfgsvc.Open(db)
+	store, err := cfgsvc.Open(conn)
 	if err != nil {
 		panic(fmt.Errorf("初始化物模型配置表失败: %w", err))
 	}

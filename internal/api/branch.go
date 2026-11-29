@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	"trcb/global"
@@ -125,4 +126,57 @@ func (a *BranchApi) Get(ctx *gin.Context) {
 		"result": mb.Result,
 		"steps":  steps,
 	}, ctx)
+}
+
+// List 最近的编排任务，供看板展示。
+func (a *BranchApi) List(ctx *gin.Context) {
+	if global.GVA_Branchdb == nil {
+		response.FailWithMessage("分支库未初始化", ctx)
+		return
+	}
+
+	limit := 50
+	if raw := ctx.Query("limit"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+
+	var runs []model.MainBranch
+	if err := global.GVA_Branchdb.Preload("Branch").
+		Order("id desc").Limit(limit).Find(&runs).Error; err != nil {
+		response.FailWithMessage("查询任务失败: "+err.Error(), ctx)
+		return
+	}
+
+	out := make([]gin.H, 0, len(runs))
+	for _, r := range runs {
+		steps := make([]gin.H, 0, len(r.Branch))
+		crashed := 0
+		for _, st := range r.Branch {
+			if st.Status != 0 {
+				crashed++
+			}
+			steps = append(steps, gin.H{
+				"index":  st.Index,
+				"des":    st.Des,
+				"status": st.Status,
+				"result": st.Result,
+			})
+		}
+		out = append(out, gin.H{
+			"seq":       r.Seq,
+			"done":      r.Done,
+			"code":      r.Code,
+			"stage":     r.Stage,
+			"retry":     r.Retry,
+			"maxRetry":  r.MaxRetry,
+			"crashed":   crashed,
+			"total":     len(steps),
+			"updatedAt": r.UpdatedAt,
+			"steps":     steps,
+		})
+	}
+
+	response.OkWithData(gin.H{"total": len(out), "items": out}, ctx)
 }

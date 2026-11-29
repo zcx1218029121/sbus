@@ -25,6 +25,7 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 	// 编排任务入口：与 MQTT 下发同一条链路，便于联调与排障
 	v1.POST("/branch", api.ApiGroupApp.BranchApi.Create)
 	v1.GET("/branch/:seq", api.ApiGroupApp.BranchApi.Get)
+	v1.GET("/branch", api.ApiGroupApp.BranchApi.List)
 
 	// 运行时只读视图：当前值快照，不触发采集
 	v1.GET("/live", api.ApiGroupApp.LiveApi.Snapshot)

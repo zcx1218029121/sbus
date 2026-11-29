@@ -4,6 +4,7 @@ import Models from './views/Models.vue'
 import ModelEdit from './views/ModelEdit.vue'
 import Channels from './views/Channels.vue'
 import Live from './views/Live.vue'
+import Bus from './views/Bus.vue'
 
 const routes = [
   { path: '/', redirect: '/models' },
@@ -12,6 +13,7 @@ const routes = [
   { path: '/models/:id', name: 'model-edit', component: ModelEdit, meta: { title: '编辑物模型' } },
   { path: '/live', name: 'live', component: Live, meta: { title: '实时值' } },
   { path: '/channels', name: 'channels', component: Channels, meta: { title: '通道' } },
+  { path: '/bus', name: 'bus', component: Bus, meta: { title: '协同' } },
   { path: '/:pathMatch(.*)*', redirect: '/models' },
 ]
 

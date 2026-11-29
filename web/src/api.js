@@ -65,6 +65,13 @@ export const api = {
   listProtocols: () => request('/api/sys/protocols'),
   listProtocolMetas: () => request('/protocols'),
   liveSnapshot: () => request('/live'),
+
+  // 局域协同
+  busPeers: () => request('/bus/peers'),
+  listBranches: (limit = 50) => request(`/branch?limit=${limit}`),
+  getBranch: (seq) => request(`/branch/${encodeURIComponent(seq)}`),
+  createBranch: (payload) =>
+    request('/branch', { method: 'POST', body: JSON.stringify(payload) }),
 }
 
 // 后端 conf.Device 没有 json tag，序列化出来是首字母大写的键（Address / Rtu / P ...）。

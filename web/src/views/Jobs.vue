@@ -59,10 +59,12 @@ const title = computed(() => (editing.value ? `编辑任务 ${form.name}` : '新
 async function load() {
   loading.value = true
   try {
-    const [jr, tp, ms] = await Promise.all([api.listJobs(), api.listStepTemplates(), api.listModels()])
+    // 点位选项要含从机模型：从机模型不在本机配置库里，
+    // 但实时库已有汇总值，读点位是可用的（写入则需路由到归属节点）。
+    const [jr, tp, po] = await Promise.all([api.listJobs(), api.listStepTemplates(), api.pointOptions()])
     jobs.value = (jr && jr.items) || []
     templates.value = (tp && tp.items) || []
-    models.value = ms || []
+    models.value = (po && po.items) || []
   } catch (e) {
     ElMessage.error(e.message)
   } finally {

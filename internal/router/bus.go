@@ -34,6 +34,9 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	v1.PUT("/north/config", api.ApiGroupApp.NorthConfigApi.Update)
 
 	// 主题适配规则：新平台加一条规则即可，不用改代码
+	// 编排编辑器用的点位选项（含从机模型）
+	v1.GET("/point-options", api.ApiGroupApp.PointApi.Options)
+
 	v1.GET("/north/topics", api.ApiGroupApp.NorthTopicApi.List)
 	v1.POST("/north/topics", api.ApiGroupApp.NorthTopicApi.Create)
 	v1.PUT("/north/topics/:id", api.ApiGroupApp.NorthTopicApi.Update)

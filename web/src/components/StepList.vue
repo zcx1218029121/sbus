@@ -38,6 +38,7 @@ function onActionChange(step) {
 
 function onModelChange(step) {
   step.args.point = ''
+  syncRoute(step)
 }
 
 function addTo(list) {
@@ -49,7 +50,24 @@ function removeFrom(list, i) {
 }
 
 function modelOptions() {
-  return props.models.map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` }))
+  return props.models.map((m) => ({
+    value: m.id,
+    // 从机模型标注归属节点，避免选错地方
+    label: `${m.id}${m.name ? ' · ' + m.name : ''}${m.local === false && m.node ? `（${m.node}）` : ''}`,
+  }))
+}
+
+function modelOf(id) {
+  return props.models.find((x) => x.id === id)
+}
+
+// 写入从机点位必须把这一步路由到归属节点，否则本机没有对应设备，必然失败
+function syncRoute(s) {
+  const m = modelOf(s.args.model)
+  if (!m || m.local !== false) return
+  if (s.action !== 'write') return
+  const want = `model:${m.id}`
+  if (!s.des || s.des === 'local') s.des = want
 }
 
 function pointOptions(step) {

@@ -3,6 +3,7 @@ package initialize
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"trcb"
@@ -70,7 +71,15 @@ func Bus(ctx context.Context) {
 			return
 		}
 		go handleDispatch(ctx, a)
-		go pushTelemetry(ctx, a, cfg.TelemetrySec)
+		pump := newTelemetryPump(a, cfg.TelemetrySec, cfg.OfflineQueue)
+		// 一握手成功就补发离线队列，并重置去重状态：
+		// master 可能重启过（状态存储是空的），这时必须重发当前全量快照，
+		// 否则要等到下一次取值变化看板才有数据。
+		a.SetOnConnect(func() {
+			pump.resetLast()
+			pump.flush(ctx)
+		})
+		go pump.run(ctx)
 
 	default:
 		busLog.Errorf("未知的 Bus.Role=%q，总线不启动", cfg.Role)
@@ -200,38 +209,129 @@ func handleDispatch(ctx context.Context, a *bus.Agent) {
 	}
 }
 
-// pushTelemetry slave 侧：把本地采集结果按周期上报 master。
+// telemetryPump slave 侧采集上报，带离线队列。
 //
-// 只在内容变化时发，避免空转占带宽。
-func pushTelemetry(ctx context.Context, a *bus.Agent, intervalSec int) {
+// 断线期间快照进队列（上限 OfflineQueue），重连后按序补发。
+// 每条都是"某模型的完整快照"而不是增量，所以丢最旧的不会破坏当前值语义，
+// 只是让平台少了一段历史采样。
+// Sender 是 pump 唯一需要的能力，抽象出来便于单测。
+type Sender interface {
+	Send(ctx context.Context, to domain.NodeID, m domain.Message) error
+}
+
+type telemetryPump struct {
+	sender   Sender
+	interval time.Duration
+
+	mu      sync.Mutex
+	buf     []domain.Message
+	max     int
+	dropped uint64
+	sent    uint64
+
+	// flushMu 保证同一时刻只有一个冲刷者（tick 与重连回调可能并发）
+	flushMu sync.Mutex
+
+	// last 上一次入队的快照，用于跳过没变化的模型
+	last map[string][]byte
+}
+
+func newTelemetryPump(s Sender, intervalSec, max int) *telemetryPump {
 	if intervalSec <= 0 {
 		intervalSec = 1
 	}
-	t := time.NewTicker(time.Duration(intervalSec) * time.Second)
-	defer t.Stop()
+	if max <= 0 {
+		max = 256
+	}
+	return &telemetryPump{
+		sender:   s,
+		interval: time.Duration(intervalSec) * time.Second,
+		max:      max,
+		last:     make(map[string][]byte),
+	}
+}
 
-	last := make(map[string][]byte)
+func (p *telemetryPump) run(ctx context.Context) {
+	t := time.NewTicker(p.interval)
+	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			for _, m := range global.GVA_STORE.All() {
-				tp := toTelemetry(m)
-				raw, err := json.Marshal(tp)
-				if err != nil {
-					continue
-				}
-				if prev, ok := last[tp.ModelID]; ok && string(prev) == string(raw) {
-					continue
-				}
-				if err := a.Send(ctx, "", busMsg(domain.KindTelemetry, tp, "")); err != nil {
-					continue // 断线时不更新 last，恢复后会重发
-				}
-				last[tp.ModelID] = raw
-			}
+			p.collect()
+			p.flush(ctx)
 		}
 	}
+}
+
+// collect 把发生变化的模型快照放进队列。
+func (p *telemetryPump) collect() {
+	for _, m := range global.GVA_STORE.All() {
+		tp := toTelemetry(m)
+		raw, err := json.Marshal(tp)
+		if err != nil {
+			continue
+		}
+		if prev, ok := p.last[tp.ModelID]; ok && string(prev) == string(raw) {
+			continue
+		}
+		p.push(busMsg(domain.KindTelemetry, tp, ""))
+		p.last[tp.ModelID] = raw
+	}
+}
+
+func (p *telemetryPump) push(m domain.Message) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if len(p.buf) >= p.max {
+		p.buf = p.buf[1:] // 丢最旧的，保最新
+		p.dropped++
+		if p.dropped%50 == 1 {
+			busLog.Warnf("离线队列已丢弃 %d 条旧快照（上限 %d）", p.dropped, p.max)
+		}
+	}
+	p.buf = append(p.buf, m)
+}
+
+// flush 尽可能把队列发出去；遇到断线就停下，保留剩余。
+func (p *telemetryPump) flush(ctx context.Context) {
+	p.flushMu.Lock()
+	defer p.flushMu.Unlock()
+
+	for {
+		p.mu.Lock()
+		if len(p.buf) == 0 {
+			p.mu.Unlock()
+			return
+		}
+		m := p.buf[0]
+		p.mu.Unlock()
+
+		if err := p.sender.Send(ctx, "", m); err != nil {
+			return // 没连上：队列原样保留，等重连
+		}
+
+		p.mu.Lock()
+		p.buf = p.buf[1:]
+		p.sent++
+		p.mu.Unlock()
+	}
+}
+
+// resetLast 清空去重状态，强制下一轮把所有模型的当前快照重新上报。
+func (p *telemetryPump) resetLast() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.last = make(map[string][]byte)
+}
+
+// stats 返回队列深度与累计计数，供日志排查。
+func (p *telemetryPump) stats() (queued int, sent, dropped uint64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.buf), p.sent, p.dropped
 }
 
 func toTelemetry(m *trcb.Model) domain.TelemetryPayload {

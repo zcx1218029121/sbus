@@ -47,6 +47,9 @@ type Bus struct {
 	HeartbeatSec int
 	// TelemetrySec slave 上报采集数据的周期，默认 1
 	TelemetrySec int
+	// OfflineQueue slave 断线期间暂存的采集快照条数上限，默认 256。
+	// 超限丢弃最旧的（保最新），丢弃计数会写日志。
+	OfflineQueue int
 }
 
 type BranchMannager struct {

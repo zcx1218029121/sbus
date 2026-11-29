@@ -32,6 +32,8 @@ type Agent struct {
 	conn *peerConn
 
 	inventory func() []domain.InventoryItem
+	// onConnect 握手成功后回调，用于立刻冲刷离线队列
+	onConnect func()
 
 	closeOnce sync.Once
 	closed    chan struct{}
@@ -51,6 +53,9 @@ func NewAgent(opt Options) *Agent {
 
 // SetInventory 设置能力清单提供者。连接建立后自动上报。
 func (a *Agent) SetInventory(f func() []domain.InventoryItem) { a.inventory = f }
+
+// SetOnConnect 设置握手成功后的回调。
+func (a *Agent) SetOnConnect(f func()) { a.onConnect = f }
 
 // Start 启动后台连接与重连。
 func (a *Agent) Start(ctx context.Context) error {
@@ -136,6 +141,11 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 
 	// 能力清单
 	a.sendInventory(c)
+
+	// 连上就冲刷离线队列
+	if a.onConnect != nil {
+		go a.onConnect()
+	}
 
 	// 心跳
 	hbCtx, hbCancel := context.WithCancel(ctx)

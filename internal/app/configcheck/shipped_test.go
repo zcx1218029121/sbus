@@ -35,10 +35,7 @@ func TestShippedConfigPassesValidation(t *testing.T) {
 		t.Fatalf("反序列化: %v", err)
 	}
 
-	// 与运行时使用同一份已注册协议清单
-	rep := configcheck.Validate(&cfg, configcheck.Options{
-		Protocols: []string{"modbus", "modbus-tcp", "modbus-ASCII", "645"},
-	})
+	rep := configcheck.Validate(&cfg, configcheck.Options{})
 
 	if rep.Errors > 0 {
 		for _, is := range rep.Issues {

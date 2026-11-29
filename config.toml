@@ -492,7 +492,7 @@ CheckType = 0
     { "meta" = { "device" = "15", "g" = "单仓数据15", "type" = "battery" }, ID = "15#Capacity_Ah", Name = "Capacity_Ah", Rate = 1, des = "电池容量", Symbol = "Ah", Er = true, Ca = 'return (dm["15#SOC"]/100)*24' },
 ] }
 "4" = { "Interval" = 5, "device" = "3", "name" = "640表计", "meta" = { "address" = "16", "model" = "gs330", "name" = "640表计" }, "points" = [
-    { "meta" = { "len" = 6, "device" = "16", "g" = "640表计", "type" = "meterData" }, Address = "16!400302!B!16", ID = "09#ID", Name = "ID", Rate = 0.1, Type = 10, des = "ID", Symbol = "V", Er = true },
+    { "meta" = { "len" = 6, "device" = "16", "g" = "640表计", "type" = "meterData" }, Address = "0!400302!B!16", ID = "09#ID", Name = "ID", Rate = 0.1, Type = 10, des = "ID", Symbol = "V", Er = true },
     { "meta" = { "device" = "16", "g" = "640表计", "type" = "meterData" }, Address = "16!400003!B!16", ID = "09#UA", Name = "UA", Rate = 0.1, Type = 0, des = "A相电压", Symbol = "V", Er = true },
     { "meta" = { "device" = "16", "g" = "640表计", "type" = "meterData" }, Address = "16!400004!B!16", ID = "09#UB", Name = "UB", Rate = 0.1, Type = 0, des = "B相电压", Symbol = "V", Er = true },
     { "meta" = { "device" = "16", "g" = "640表计", "type" = "meterData" }, Address = "16!400005!B!16", ID = "09#UC", Name = "UC", Rate = 0.1, Type = 0, des = "C相电压", Symbol = "V", Er = true },

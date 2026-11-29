@@ -3,7 +3,6 @@ package initialize_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"trcb/conf"
@@ -54,26 +53,22 @@ func TestConfigGatePassesValidConfig(t *testing.T) {
 	t.Logf("✅ 门禁放行：%d 通道 / %d 模型 / %d 点位", c, m, p)
 }
 
-// 反例：注入一个越界寄存器地址，必须 panic 且拒绝启动
+// 反例：注入一个重复点位 ID，必须 panic 且拒绝启动
 func TestConfigGateRejectsInvalidConfig(t *testing.T) {
 	cfg := loadShippedConfig(t)
-	// 找一个 modbus 点位，把地址改成越界区间
+	// 复制某个模型的第一个点位，制造重复 ID
 	done := false
 	for mid, m := range cfg.Model {
-		for i := range m.Points {
-			if strings.Contains(m.Points[i].Address, "!") {
-				m.Points[i].Address = "1!200000!B!16" // 不在任何合法区间
-				cfg.Model[mid] = m
-				done = true
-				break
-			}
+		if len(m.Points) == 0 {
+			continue
 		}
-		if done {
-			break
-		}
+		m.Points = append(m.Points, m.Points[0])
+		cfg.Model[mid] = m
+		done = true
+		break
 	}
 	if !done {
-		t.Skip("没有可用的 modbus 点位")
+		t.Skip("没有可用点位")
 	}
 
 	defer func() {

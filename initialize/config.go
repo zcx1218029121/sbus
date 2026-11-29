@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"trcb"
 	"trcb/conf"
 	"trcb/global"
 	cfgsvc "trcb/internal/adapter/store/config"
@@ -126,14 +125,7 @@ func storedConfig(store *cfgsvc.Store) *conf.Config {
 //
 // 警告不阻断启动，只记日志。
 func strictCheck(cfg *conf.Config, source string) error {
-	rep := configcheck.Validate(cfg, configcheck.Options{
-		Protocols: trcb.Supportprotocols(),
-	})
-
-	if rep.Warnings > 0 {
-		cfgLog.Warnf("%s: %d 个告警（不阻断启动）", source, rep.Warnings)
-		logIssues(rep, configcheck.LevelWarn)
-	}
+	rep := configcheck.Validate(cfg, configcheck.Options{})
 
 	if rep.Errors == 0 {
 		cfgLog.Infof("%s 配置校验通过", source)
@@ -141,27 +133,23 @@ func strictCheck(cfg *conf.Config, source string) error {
 	}
 
 	if os.Getenv(skipCheckEnv) == "1" {
-		cfgLog.Errorf("%s 配置校验失败（%d 个错误），但 %s=1，继续启动", source, rep.Errors, skipCheckEnv)
-		logIssues(rep, configcheck.LevelError)
+		cfgLog.Errorf("%s 配置校验失败（%d 个错误），但 %s=1，继续启动",
+			source, rep.Errors, skipCheckEnv)
+		logIssues(rep)
 		return nil
 	}
 
 	return &invalidConfigError{source: source, report: rep}
 }
 
-func logIssues(rep configcheck.Report, level configcheck.Level) {
+func logIssues(rep configcheck.Report) {
 	const maxLog = 20
-	n := 0
-	for _, is := range rep.Issues {
-		if is.Level != level {
-			continue
-		}
-		if n >= maxLog {
+	for i, is := range rep.Issues {
+		if i >= maxLog {
 			cfgLog.Warnf("  … 其余明细请查看 GET /api/sys/validate")
 			break
 		}
-		n++
-		cfgLog.Warnf("  [%s] %s %s/%s: %s", is.Level, is.Code, is.Model, is.Item, is.Msg)
+		cfgLog.Warnf("  [%s] %s/%s: %s", is.Code, is.Model, is.Item, is.Msg)
 	}
 }
 

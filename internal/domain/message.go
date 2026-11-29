@@ -100,8 +100,10 @@ type DispatchPayload struct {
 
 // ResultPayload 一步的执行结果。
 type ResultPayload struct {
-	Status    int             `json:"status"` // 0 成功
-	Msg       string          `json:"msg,omitempty"`
+	Status int    `json:"status"` // 0 成功；-100 abort；-200 跳转；1 脚本失败
+	Msg    string `json:"msg,omitempty"`
+	// Stage 仅 Status==-200 时有意义：要跳转到的步骤序号。
+	Stage     int             `json:"stage,omitempty"`
 	Payload   json.RawMessage `json:"payload,omitempty"`
 	ElapsedMS int64           `json:"elapsedMs,omitempty"`
 }

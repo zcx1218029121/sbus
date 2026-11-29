@@ -171,18 +171,28 @@ func handleDispatch(ctx context.Context, a *bus.Agent) {
 				}
 
 				start := time.Now()
-				ok, result, _, err := exec.Exec("", dp.Script, dp.Params)
+				ok, result, stage, err := exec.Exec("", dp.Script, dp.Params)
 
+				// 必须原样保留 lua/resp.lua 的契约，否则 resp.go / resp.abort
+				// 经过一次总线往返就会退化成普通失败。
 				res := domain.ResultPayload{ElapsedMS: time.Since(start).Milliseconds()}
 				switch {
 				case err != nil:
-					res.Status, res.Msg = -1, err.Error()
+					if err.Error() == "abort" {
+						res.Status = -100
+					} else {
+						res.Status, res.Msg = -1, err.Error()
+					}
 				case !ok:
 					res.Status, res.Msg = 1, "脚本返回失败"
+				case stage >= 0:
+					res.Status, res.Stage = -200, stage
 				default:
 					res.Status = 0
 				}
-				res.Payload = json.RawMessage(result)
+				if result != "" {
+					res.Payload = json.RawMessage(result)
+				}
 
 				_ = a.Send(ctx, msg.From, busMsg(domain.KindResult, res, msg.CorrID))
 			}(m)

@@ -10,6 +10,7 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/internal/app/workflow"
+	"trcb/internal/bus"
 	"trcb/internal/host"
 	"trcb/logger"
 	"trcb/model"
@@ -19,7 +20,27 @@ var Log = logger.WithField("Runing🤵", "协程管理器")
 
 func Run() {
 	// 编排运行时：只负责把 Lua 流程跑起来，不承载业务序列
-	engine := workflow.NewEngine(global.GVA_Branchdb, global.BranchChannel, global.Execution, workflow.Options{
+	//
+	// 步骤执行器：master 走总线路由（Des 决定本地还是远端节点），
+	// slave / standalone 仍然直接本地执行。
+	exec := global.Execution
+
+	switch b := global.GVA_BUS.(type) {
+	case *bus.Hub:
+		exec = bus.NewRouter(global.Execution, b, global.Timeout)
+		Log.Infof("编排步骤执行器已接入总线路由")
+	case *bus.Agent:
+		// slave 只做南向：不跑调度，也不跑北向上报。
+		//
+		// 北向由 master 统一承担 —— 采集数据经总线汇总到 master，
+		// 再由 master 的同一套上报循环送出。slave 若也上报，数据会重复。
+		// master 不可用时北向自然中断，这正是"微网环境不可用"的语义。
+		_ = b
+		Log.Infof("当前是总线 slave：只做南向采集与执行，编排与北向上报由 master 承担")
+		return
+	}
+
+	engine := workflow.NewEngine(global.GVA_Branchdb, global.BranchChannel, exec, workflow.Options{
 		// 原实现：Local.Log != "debug" 时上送前清空脚本正文
 		KeepScripts: global.GVA_CONFIG.Local.Log == "debug",
 		OnRestart: func() {

@@ -141,3 +141,141 @@ func TestDispatchToUnknownNode(t *testing.T) {
 		t.Fatalf("应立即失败，实际耗时 %v", elapsed)
 	}
 }
+
+// ---- 步骤路由 ----
+
+// fakeLocal 记录本地执行次数。
+type fakeLocal struct {
+	calls int
+	des   string
+}
+
+func (f *fakeLocal) Exec(des, payload string, params map[string]string) (bool, string, int, error) {
+	f.calls++
+	f.des = des
+	return true, "local:" + payload, -1, nil
+}
+
+// echoSlave 让 agent 对 dispatch 回一个固定结果。
+func echoSlave(a *Agent, reply domain.ResultPayload) {
+	go func() {
+		for m := range a.Messages() {
+			if m.Kind != domain.KindDispatch {
+				continue
+			}
+			raw, _ := json.Marshal(reply)
+			_ = a.Send(context.Background(), m.From, domain.Message{
+				Kind: domain.KindResult, CorrID: m.CorrID, Payload: raw, At: time.Now(),
+			})
+		}
+	}()
+}
+
+// TestRouterLocal 空 Des 与 local 都走本地。
+func TestRouterLocal(t *testing.T) {
+	local := &fakeLocal{}
+	r := NewRouter(local, nil, time.Second)
+
+	for _, des := range []string{"", "local", "LOCAL"} {
+		ok, result, stage, err := r.Exec(des, "s", nil)
+		if err != nil || !ok {
+			t.Fatalf("des=%q 本地执行失败: ok=%v err=%v", des, ok, err)
+		}
+		if stage != -1 {
+			t.Fatalf("des=%q stage = %d, 期望 -1", des, stage)
+		}
+		if result != "local:s" {
+			t.Fatalf("des=%q result = %q", des, result)
+		}
+	}
+	if local.calls != 3 {
+		t.Fatalf("本地执行次数 = %d, 期望 3", local.calls)
+	}
+}
+
+// TestRouterRemote node: 前缀把步骤派发到远端节点。
+func TestRouterRemote(t *testing.T) {
+	h, a, _ := startPair(t, "s3cret", "s3cret")
+	if !waitPeer(t, h, "S1") {
+		t.Fatal("slave 未上线")
+	}
+	echoSlave(a, domain.ResultPayload{Status: 0, Payload: json.RawMessage(`{"who":"S1"}`)})
+
+	local := &fakeLocal{}
+	r := NewRouter(local, h, 3*time.Second)
+
+	ok, result, _, err := r.Exec("node:S1", "s", nil)
+	if err != nil {
+		t.Fatalf("远端执行失败: %v", err)
+	}
+	if !ok {
+		t.Fatal("远端执行应成功")
+	}
+	if result != `{"who":"S1"}` {
+		t.Fatalf("result = %q", result)
+	}
+	if local.calls != 0 {
+		t.Fatalf("不应落到本地执行，实际 %d 次", local.calls)
+	}
+}
+
+// TestRouterByModel 按能力清单找到持有该模型的节点。
+func TestRouterByModel(t *testing.T) {
+	h, a, _ := startPair(t, "s3cret", "s3cret")
+	a.SetInventory(func() []domain.InventoryItem {
+		return []domain.InventoryItem{{ModelID: "smoke", Name: "冒烟", Enabled: true}}
+	})
+	// 重连后才会重新上报清单
+	if !waitPeer(t, h, "S1") {
+		t.Fatal("slave 未上线")
+	}
+	waitInventory(t, h, "S1")
+
+	echoSlave(a, domain.ResultPayload{Status: 0, Payload: json.RawMessage(`"ok"`)})
+
+	r := NewRouter(&fakeLocal{}, h, 3*time.Second)
+	ok, _, _, err := r.Exec("model:smoke", "s", nil)
+	if err != nil || !ok {
+		t.Fatalf("按模型路由失败: ok=%v err=%v", ok, err)
+	}
+
+	// 不存在的模型应当立即报错
+	if _, _, _, err := r.Exec("model:nope", "s", nil); err == nil {
+		t.Fatal("未知模型应报错")
+	}
+}
+
+// TestRouterUnknown 未知目标立即失败，不静默本地执行。
+func TestRouterUnknown(t *testing.T) {
+	h, _, _ := startPair(t, "s3cret", "s3cret")
+	if !waitPeer(t, h, "S1") {
+		t.Fatal("slave 未上线")
+	}
+
+	local := &fakeLocal{}
+	r := NewRouter(local, h, time.Second)
+
+	if _, _, _, err := r.Exec("node:NOPE", "s", nil); err == nil {
+		t.Fatal("不存在的节点应报错")
+	}
+	if _, _, _, err := r.Exec("随便一个字符串", "s", nil); err == nil {
+		t.Fatal("未知目标应报错")
+	}
+	if local.calls != 0 {
+		t.Fatal("未知目标不应落到本地执行")
+	}
+}
+
+func waitInventory(t *testing.T, h *Hub, id domain.NodeID) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, p := range h.Peers() {
+			if p.ID == id && len(p.Inventory) > 0 {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("能力清单未上报")
+}

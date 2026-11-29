@@ -158,8 +158,13 @@ async function loadReport() {
       fullModels: c.fullModels || [],
       script: c.script || '',
     })
-    const ms = await api.listModels()
-    allModels.value = (ms || []).map((m) => ({ value: m.id, label: `${m.id}${m.name ? ' · ' + m.name : ''}` }))
+    // 全量上报读的是实时库，从机汇总上来的模型也在其中，
+    // 所以这里要列出远端模型（标注归属节点），而不是只看本机配置。
+    const po = await api.pointOptions()
+    allModels.value = ((po && po.items) || []).map((m) => ({
+      value: m.id,
+      label: `${m.id}${m.name ? ' · ' + m.name : ''}${m.local === false && m.node ? `（${m.node}）` : ''}`,
+    }))
   } catch (e) {
     ElMessage.error(e.message)
   }

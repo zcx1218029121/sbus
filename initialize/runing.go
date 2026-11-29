@@ -10,6 +10,7 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/internal/app/workflow"
+	"trcb/internal/branch"
 	"trcb/internal/bus"
 	"trcb/internal/host"
 	"trcb/logger"
@@ -27,7 +28,11 @@ func Run() {
 
 	switch b := global.GVA_BUS.(type) {
 	case *bus.Hub:
-		exec = bus.NewRouter(global.Execution, b, global.Timeout)
+		// 总线模式下本地步骤一律进程内执行：
+		// BranchMannager.Type 是旧的"本地 / 远端"全局开关，已被总线的
+		// 逐步 Des 路由取代。继续用它会让 Des=local 的步骤被当成远端 URL 发出去。
+		local := branch.NewExecution(0, global.Timeout)
+		exec = bus.NewRouter(local, b, global.Timeout)
 		Log.Infof("编排步骤执行器已接入总线路由")
 	case *bus.Agent:
 		// slave 只做南向：不跑调度，也不跑北向上报。

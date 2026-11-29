@@ -180,7 +180,11 @@ func handleDispatch(ctx context.Context, a *bus.Agent) {
 				}
 
 				start := time.Now()
+				busLog.Infof("执行派发步骤 from=%s corr=%s", msg.From, msg.CorrID)
+
 				ok, result, stage, err := exec.Exec("", dp.Script, dp.Params)
+				busLog.Infof("派发步骤结束 corr=%s ok=%v err=%v 耗时=%s",
+					msg.CorrID, ok, err, time.Since(start))
 
 				// 必须原样保留 lua/resp.lua 的契约，否则 resp.go / resp.abort
 				// 经过一次总线往返就会退化成普通失败。

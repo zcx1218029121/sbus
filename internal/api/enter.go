@@ -8,6 +8,7 @@ type ApiGroup struct {
 	ConfigApi
 	LiveApi
 	BusApi
+	BranchApi
 }
 
 var ApiGroupApp = new(ApiGroup)

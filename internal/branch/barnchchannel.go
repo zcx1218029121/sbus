@@ -2,6 +2,7 @@ package branch
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 	"trcb"
 	"trcb/conf"
@@ -137,9 +138,11 @@ func NewHttpBranchChannel(callBack string) trcb.BranchChannel {
 
 	return &HttpBranchChannel{
 		callBack: callBack,
-		// 设置重试次数 如果回调服务处理出现问题 这里调用 重试来保证幂等
-		// 需要注意这里可能导致连接数过多导致 连接生效 给一个liunx 默认句柄数
-		cli: resty.New().SetRetryCount(1024),
+		// 重试用于抵消回调服务的瞬时抖动，但必须有界：
+		// 原先是 SetRetryCount(1024) 且没有超时，一旦回调地址不可达
+		// （或压根没配），每个任务结束都会空转上千次，把编排引擎的
+		// 主循环一起卡住 —— 调度全线停摆。
+		cli: resty.New().SetRetryCount(3).SetTimeout(5 * time.Second),
 		ch:  make(chan *model.MainBranch, 5),
 	}
 
@@ -153,6 +156,11 @@ func (c *HttpBranchChannel) Exec(mb *model.MainBranch) {
 // 被调用方 应该 返回 {"seq":"",}
 // Notice implements BranchChannel.
 func (c *HttpBranchChannel) Notice(payload []byte) error {
+	// 没配回调地址是配置状态，不是瞬时故障：直接失败，不要重试
+	if c.callBack == "" {
+		return fmt.Errorf("未配置回调地址（BranchMannager.CallBack），通知未发出")
+	}
+
 	var result CallBackResp
 	// result 暂时没有调用
 	_, err := c.cli.R().SetHeader("Content-Type", "application/json").

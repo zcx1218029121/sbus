@@ -3,6 +3,7 @@ package initialize
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +37,15 @@ func Bus(ctx context.Context) {
 	}
 	if role == bus.RoleStandalone {
 		busLog.Infof("总线未启用（role=standalone）")
+		return
+	}
+
+	// fail-closed：开总线就必须配密钥。空密钥意味着局域网内任何人都能
+	// 冒充从机接入并下发 dispatch（执行任意 Lua）。
+	// 这里不 panic —— 边缘设备不该因为配置疏漏连采集都停掉；
+	// 但不启动总线，并在日志里说明清楚。
+	if strings.TrimSpace(cfg.Secret) == "" {
+		busLog.Errorf("总线未启动：role=%s 但 Bus.Secret 为空。请在 config.toml 的 [Bus] 配置 Secret 后重启", role)
 		return
 	}
 

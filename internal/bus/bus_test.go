@@ -291,3 +291,24 @@ func waitInventory(t *testing.T, h *Hub, id domain.NodeID) {
 	}
 	t.Fatal("能力清单未上报")
 }
+
+// TestEmptySecretRejectsPeer master 未配置密钥时，谁都不许接入。
+//
+// 空密钥等于"局域网内任何人都能冒充从机并下发 dispatch 执行 Lua"，
+// 所以必须 fail-closed，而不是"空即放行"。
+func TestEmptySecretRejectsPeer(t *testing.T) {
+	h, _, _ := startPair(t, "", "whatever")
+
+	time.Sleep(500 * time.Millisecond)
+	if waitPeerShort(h, "S1", 200*time.Millisecond) {
+		t.Fatal("master 未配置密钥时不应接受任何节点")
+	}
+}
+
+// TestAgentRequiresSecret slave 没配密钥不允许启动。
+func TestAgentRequiresSecret(t *testing.T) {
+	a := NewAgent(Options{Role: RoleSlave, NodeID: "S1", MasterAddr: "127.0.0.1:1"})
+	if err := a.Start(context.Background()); err == nil {
+		t.Fatal("空密钥应拒绝启动")
+	}
+}

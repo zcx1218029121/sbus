@@ -199,8 +199,11 @@ func (h *Hub) serve(ws *websocket.Conn, remote string) {
 
 // authOK 常量时间比较，避免时序侧信道。
 func (h *Hub) authOK(got string) bool {
+	// 没有配置密钥就一律拒绝：局域网内任何程序都能冒充从机接入，
+	// 而接入方可以直接下发 dispatch 执行 Lua。装配层已经不允许
+	// 空密钥启动总线，这里是第二道防线。
 	if h.opt.Secret == "" {
-		return true
+		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(got), []byte(h.opt.Secret)) == 1
 }

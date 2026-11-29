@@ -62,6 +62,9 @@ func (a *Agent) Start(ctx context.Context) error {
 	if a.opt.MasterAddr == "" {
 		return errors.New("bus: slave 缺少 MasterAddr")
 	}
+	if a.opt.Secret == "" {
+		return errors.New("bus: slave 缺少总线密钥（Bus.Secret）")
+	}
 	go a.run(ctx)
 	return nil
 }

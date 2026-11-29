@@ -7,6 +7,7 @@ import (
 	"trcb/conf"
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configsvc"
+	"trcb/internal/app/jobs"
 	"trcb/internal/bus"
 	"trcb/internal/north"
 	"trcb/model"
@@ -32,6 +33,9 @@ var (
 	GVA_CFGSTORE *cfgsvc.Store
 	// GVA_CFGSVC 配置写入服务（校验 -> 落库 -> 热应用）
 	GVA_CFGSVC *configsvc.Service
+	// GVA_JOBSTORE 任务定义存储；GVA_JOBSCHED 定时调度器
+	GVA_JOBSTORE *jobs.Store
+	GVA_JOBSCHED *jobs.Scheduler
 	// GVA_NORTH 北向连接层（队列 / 重试 / 幂等）
 	GVA_NORTH *north.Gateway
 	// GVA_BUS 局域内多机协同总线（master / slave）

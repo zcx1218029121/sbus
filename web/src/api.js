@@ -66,6 +66,16 @@ export const api = {
   listProtocolMetas: () => request('/protocols'),
   liveSnapshot: () => request('/live'),
 
+  // 任务定义（编排与下发解耦）
+  listJobs: () => request('/jobs'),
+  getJob: (id) => request(`/jobs/${id}`),
+  createJob: (payload) =>
+    request('/jobs', { method: 'POST', body: JSON.stringify(payload) }),
+  updateJob: (id, payload) =>
+    request(`/jobs/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteJob: (id) => request(`/jobs/${id}`, { method: 'DELETE' }),
+  runJob: (id) => request(`/jobs/${id}/run`, { method: 'POST' }),
+
   // 局域协同
   busPeers: () => request('/bus/peers'),
   listBranches: (limit = 50) => request(`/branch?limit=${limit}`),

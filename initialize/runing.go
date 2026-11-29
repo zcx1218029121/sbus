@@ -45,6 +45,11 @@ func Run() {
 		return
 	}
 
+	// 任务调度：按任务定义的触发方式生成执行记录（不经过北向下发通道）
+	if global.GVA_JOBSCHED != nil {
+		global.GVA_JOBSCHED.Start(context.Background())
+	}
+
 	engine := workflow.NewEngine(global.GVA_Branchdb, global.BranchChannel, exec, workflow.Options{
 		// 原实现：Local.Log != "debug" 时上送前清空脚本正文
 		KeepScripts: global.GVA_CONFIG.Local.Log == "debug",

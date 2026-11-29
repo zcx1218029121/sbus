@@ -22,6 +22,14 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 	// 协议自描述：地址格式等，供前端渲染点位配置表单
 	v1.GET("/protocols", api.ApiGroupApp.ConfigApi.ListProtocolMetas)
 
+	// 任务定义（编排与下发解耦：定时/手动触发，不必依赖北向命令）
+	v1.GET("/jobs", api.ApiGroupApp.JobApi.List)
+	v1.POST("/jobs", api.ApiGroupApp.JobApi.Create)
+	v1.GET("/jobs/:id", api.ApiGroupApp.JobApi.Get)
+	v1.PUT("/jobs/:id", api.ApiGroupApp.JobApi.Update)
+	v1.DELETE("/jobs/:id", api.ApiGroupApp.JobApi.Delete)
+	v1.POST("/jobs/:id/run", api.ApiGroupApp.JobApi.Run)
+
 	// 编排任务入口：与 MQTT 下发同一条链路，便于联调与排障
 	v1.POST("/branch", api.ApiGroupApp.BranchApi.Create)
 	v1.GET("/branch/:seq", api.ApiGroupApp.BranchApi.Get)

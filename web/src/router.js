@@ -5,6 +5,7 @@ import ModelEdit from './views/ModelEdit.vue'
 import Channels from './views/Channels.vue'
 import Live from './views/Live.vue'
 import Bus from './views/Bus.vue'
+import Jobs from './views/Jobs.vue'
 
 const routes = [
   { path: '/', redirect: '/models' },
@@ -14,6 +15,7 @@ const routes = [
   { path: '/live', name: 'live', component: Live, meta: { title: '实时值' } },
   { path: '/channels', name: 'channels', component: Channels, meta: { title: '通道' } },
   { path: '/bus', name: 'bus', component: Bus, meta: { title: '协同' } },
+  { path: '/jobs', name: 'jobs', component: Jobs, meta: { title: '任务' } },
   { path: '/:pathMatch(.*)*', redirect: '/models' },
 ]
 

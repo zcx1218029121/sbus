@@ -33,6 +33,7 @@ const activeMenu = computed(() => {
         <el-menu-item index="/live">实时值</el-menu-item>
         <el-menu-item index="/channels">通道</el-menu-item>
         <el-menu-item index="/bus">协同</el-menu-item>
+        <el-menu-item index="/jobs">任务</el-menu-item>
       </el-menu>
     </el-aside>
 

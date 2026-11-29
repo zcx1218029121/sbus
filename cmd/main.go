@@ -74,6 +74,9 @@ func main() {
 	defer busCancel()
 	initialize.Bus(busCtx)
 
+	// 任务定义与调度器（启动在 Run 里，slave 不启动）
+	initialize.Jobs()
+
 	initialize.Run()
 	go initialize.HttpServices()
 	signal.Notify(global.Exit, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)

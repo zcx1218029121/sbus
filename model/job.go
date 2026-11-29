@@ -1,0 +1,52 @@
+package model
+
+import "gorm.io/gorm"
+
+// 任务触发方式。
+const (
+	// TriggerManual 只能手动触发
+	TriggerManual = "manual"
+	// TriggerInterval 每隔 N 秒执行
+	TriggerInterval = "interval"
+	// TriggerCron 按 cron 表达式执行（5 段：分 时 日 月 周）
+	TriggerCron = "cron"
+)
+
+// Job 是"任务定义"。
+//
+// 与 MainBranch 的关系：Job 描述"要做什么、什么时候做"，
+// 每次触发产生一条 MainBranch（一次执行）。这样定义可以复用、
+// 可以定时，也不必依赖北向下发命令。
+type Job struct {
+	gorm.Model
+	// Name 任务名，唯一；运行的 Seq 以 job-<name>- 开头，便于查历史
+	Name string `gorm:"uniqueIndex"`
+	// Steps 步骤定义（JSON），元素为 JobStep
+	Steps string
+	// Trigger manual / interval / cron
+	Trigger string
+	// IntervalSec TriggerInterval 时的间隔秒数
+	IntervalSec int
+	// Cron TriggerCron 时的表达式
+	Cron string
+	// MaxRetry 单步最大重试次数
+	MaxRetry uint
+	// Params 任务级入参（JSON 字符串）
+	Params string
+	// Enabled 是否启用调度
+	Enabled bool
+	// LastRunAt 上次触发时间（Unix 秒）
+	LastRunAt int64
+	// NextRunAt 下次触发时间（Unix 秒）；0 表示不再触发
+	NextRunAt int64
+}
+
+// JobStep 任务里的一个步骤。
+type JobStep struct {
+	// Des 目标：空/local 本地；node:S1 指定节点；model:smoke 按能力清单
+	Des string `json:"des"`
+	// Script Lua 脚本
+	Script string `json:"script"`
+	// Params 步骤级入参（JSON 字符串）
+	Params string `json:"params"`
+}

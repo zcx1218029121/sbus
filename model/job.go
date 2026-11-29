@@ -42,10 +42,18 @@ type Job struct {
 }
 
 // JobStep 任务里的一个步骤。
+//
+// 两种写法：
+//   - 低手模式：填 Action + Args，保存时由后端渲染成 Script
+//   - 高手模式：Action 为空，直接给 Script
 type JobStep struct {
 	// Des 目标：空/local 本地；node:S1 指定节点；model:smoke 按能力清单
 	Des string `json:"des"`
-	// Script Lua 脚本
+	// Action 动作 ID（见 jobs.StepTemplates）；为空表示直接写脚本
+	Action string `json:"action,omitempty"`
+	// Args 动作参数
+	Args map[string]string `json:"args,omitempty"`
+	// Script Lua 脚本（渲染结果或手写内容）
 	Script string `json:"script"`
 	// Params 步骤级入参（JSON 字符串）
 	Params string `json:"params"`

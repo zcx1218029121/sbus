@@ -68,6 +68,7 @@ export const api = {
 
   // 任务定义（编排与下发解耦）
   listJobs: () => request('/jobs'),
+  listStepTemplates: () => request('/step-templates'),
   getJob: (id) => request(`/jobs/${id}`),
   createJob: (payload) =>
     request('/jobs', { method: 'POST', body: JSON.stringify(payload) }),

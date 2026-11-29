@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -217,5 +218,80 @@ func TestSaveRejectsInvalidTrigger(t *testing.T) {
 		if err := store.Save(j, now); err == nil {
 			t.Fatalf("%s 的触发配置应被拒绝", j.Name)
 		}
+	}
+}
+
+// ---- 低手模式：动作模板渲染 ----
+
+// TestRenderWrite 写入动作应生成可读且可执行的脚本。
+func TestRenderWrite(t *testing.T) {
+	got, err := Render("write", map[string]string{"model": "3", "point": "SOC", "value": "1"})
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if !strings.Contains(got, `ctx.write("3", "SOC", 1)`) {
+		t.Fatalf("生成的脚本不含预期调用:\n%s", got)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(got), "return resp.ok()") {
+		t.Fatalf("脚本应以 resp.ok() 结束（否则步骤会被判失败）:\n%s", got)
+	}
+}
+
+// TestRenderUsesDefaults 未填的参数用默认值。
+func TestRenderUsesDefaults(t *testing.T) {
+	got, err := Render("check", map[string]string{"model": "1", "point": "V", "expect": "220"})
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if !strings.Contains(got, "ctx.check(\"1\", \"V\", 220, 500, 60)") {
+		t.Fatalf("默认值未生效:\n%s", got)
+	}
+}
+
+// TestRenderEscapesQuotes 参数里的引号必须转义，否则生成的 Lua 语法错误。
+func TestRenderEscapesQuotes(t *testing.T) {
+	got, err := Render("fail", map[string]string{"msg": `他说"不行"`})
+	if err != nil {
+		t.Fatalf("渲染失败: %v", err)
+	}
+	if !strings.Contains(got, `resp.fail("他说\"不行\"")`) {
+		t.Fatalf("引号未转义:\n%s", got)
+	}
+}
+
+// TestRenderRejectsBadNumber 数值参数非数字要报错，不能生成跑不通的脚本。
+func TestRenderRejectsBadNumber(t *testing.T) {
+	if _, err := Render("write", map[string]string{"model": "1", "point": "p", "value": "abc"}); err == nil {
+		t.Fatal("非数字应报错")
+	}
+	if _, err := Render("wait", map[string]string{"ms": "1.5"}); err == nil {
+		t.Fatal("整数参数带小数应报错")
+	}
+}
+
+// TestRenderRejectsMissingRequired 必填缺失要报错。
+func TestRenderRejectsMissingRequired(t *testing.T) {
+	if _, err := Render("write", map[string]string{"model": "1", "point": "p"}); err == nil {
+		t.Fatal("缺少 value 应报错")
+	}
+}
+
+// TestRenderScriptActionIsFreeform 自定义脚本动作不生成内容。
+func TestRenderScriptActionIsFreeform(t *testing.T) {
+	for _, action := range []string{"script", ""} {
+		got, err := Render(action, nil)
+		if err != nil {
+			t.Fatalf("%q 渲染失败: %v", action, err)
+		}
+		if got != "" {
+			t.Fatalf("%q 不应生成脚本，实际 %q", action, got)
+		}
+	}
+}
+
+// TestRenderUnknownAction 未知动作要报错。
+func TestRenderUnknownAction(t *testing.T) {
+	if _, err := Render("nope", nil); err == nil {
+		t.Fatal("未知动作应报错")
 	}
 }

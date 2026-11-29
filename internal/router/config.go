@@ -24,6 +24,7 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 
 	// 任务定义（编排与下发解耦：定时/手动触发，不必依赖北向命令）
 	v1.GET("/jobs", api.ApiGroupApp.JobApi.List)
+	v1.GET("/step-templates", api.ApiGroupApp.JobApi.Templates)
 	v1.POST("/jobs", api.ApiGroupApp.JobApi.Create)
 	v1.GET("/jobs/:id", api.ApiGroupApp.JobApi.Get)
 	v1.PUT("/jobs/:id", api.ApiGroupApp.JobApi.Update)

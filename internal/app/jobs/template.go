@@ -1,0 +1,184 @@
+package jobs
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// TemplateField 一个动作的参数。
+type TemplateField struct {
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Type     string   `json:"type"` // text | int | float
+	Required bool     `json:"required"`
+	Default  string   `json:"default,omitempty"`
+	Hint     string   `json:"hint,omitempty"`
+	Options  []string `json:"options,omitempty"`
+}
+
+// StepTemplate 一个"动作"：低手模式下用户只选动作、填表单。
+//
+// Template 里的 {key} 占位符由 Render 替换成对应的 Lua 字面量；
+// 字符串字段会被转义后放进引号内，数值字段则原样作为数字。
+type StepTemplate struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Fields      []TemplateField `json:"fields"`
+	Template    string          `json:"template"`
+}
+
+// StepTemplates 动作目录。与 Lua 侧 ctx / resp 的能力一一对应。
+func StepTemplates() []StepTemplate {
+	return []StepTemplate{
+		{
+			ID:          "write",
+			Name:        "写入点位",
+			Description: "向指定设备的点位写入一个数值，失败则该步骤失败。",
+			Fields: []TemplateField{
+				{Key: "model", Label: "模型 ID", Type: "text", Required: true, Hint: "如 3"},
+				{Key: "point", Label: "点位 ID", Type: "text", Required: true, Hint: "如 SOC"},
+				{Key: "value", Label: "写入值", Type: "float", Required: true, Hint: "数字，如 1"},
+			},
+			Template: `local r = ctx.write("{model}", "{point}", {value})
+if r ~= 0 then
+  return resp.fail("写入 {model}.{point} 失败，代码 " .. tostring(r))
+end
+return resp.ok()`,
+		},
+		{
+			ID:          "check",
+			Name:        "等待点位到达",
+			Description: "轮询等待某个点位的值等于期望值，超时则步骤失败。",
+			Fields: []TemplateField{
+				{Key: "model", Label: "模型 ID", Type: "text", Required: true},
+				{Key: "point", Label: "点位 ID", Type: "text", Required: true},
+				{Key: "expect", Label: "期望值", Type: "float", Required: true},
+				{Key: "interval", Label: "轮询间隔(ms)", Type: "int", Required: true, Default: "500"},
+				{Key: "timeout", Label: "超时(秒)", Type: "int", Required: true, Default: "60"},
+			},
+			Template: `local r = ctx.check("{model}", "{point}", {expect}, {interval}, {timeout})
+if r ~= 0 then
+  return resp.fail("等待 {model}.{point} 到达 {expect} 失败，代码 " .. tostring(r))
+end
+return resp.ok()`,
+		},
+		{
+			ID:          "wait",
+			Name:        "等待一段时间",
+			Description: "原地等待指定毫秒数后继续。",
+			Fields: []TemplateField{
+				{Key: "ms", Label: "等待(毫秒)", Type: "int", Required: true, Default: "1000"},
+			},
+			Template: `ctx.wait({ms})
+return resp.ok()`,
+		},
+		{
+			ID:          "set",
+			Name:        "设置流程变量",
+			Description: "把键值写进流程参数，后续步骤可用 ctx.get 读取。",
+			Fields: []TemplateField{
+				{Key: "key", Label: "变量名", Type: "text", Required: true},
+				{Key: "value", Label: "变量值", Type: "text", Required: true},
+			},
+			Template: `ctx.set("{key}", "{value}")
+return resp.ok()`,
+		},
+		{
+			ID:          "fail",
+			Name:        "主动失败",
+			Description: "立即让这一步失败并给出原因（后续按重试策略处理）。",
+			Fields: []TemplateField{
+				{Key: "msg", Label: "失败原因", Type: "text", Required: true, Default: "人工中止"},
+			},
+			Template: `return resp.fail("{msg}")`,
+		},
+		{
+			ID:          "go",
+			Name:        "跳转到指定步骤",
+			Description: "跳到第 N 步继续执行（从 0 开始编号）。",
+			Fields: []TemplateField{
+				{Key: "stage", Label: "目标步骤号", Type: "int", Required: true, Default: "0"},
+			},
+			Template: `return resp.go({stage})`,
+		},
+		{
+			ID:          "script",
+			Name:        "自定义脚本（高手）",
+			Description: "直接编写 Lua。低手模式用不到，留作逃生口。",
+			Fields:      nil,
+			Template:    "",
+		},
+	}
+}
+
+// TemplateOf 按动作 ID 取模板。
+func TemplateOf(id string) (StepTemplate, bool) {
+	for _, t := range StepTemplates() {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return StepTemplate{}, false
+}
+
+// Render 用参数渲染出 Lua 脚本。
+//
+// 字符串字段按 Lua 字符串字面量转义；数值字段必须是合法数字，
+// 否则报错而不是生成一个跑不通的脚本。
+func Render(action string, args map[string]string) (string, error) {
+	if action == "" || action == "script" {
+		return "", nil
+	}
+	tpl, ok := TemplateOf(action)
+	if !ok {
+		return "", fmt.Errorf("未知动作 %q", action)
+	}
+
+	out := tpl.Template
+	for _, f := range tpl.Fields {
+		raw := strings.TrimSpace(args[f.Key])
+
+		if f.Required && raw == "" && f.Default == "" {
+			return "", fmt.Errorf("动作「%s」缺少参数 %s", tpl.Name, f.Label)
+		}
+		if raw == "" {
+			raw = f.Default
+		}
+
+		var lit string
+		switch f.Type {
+		case "int":
+			n, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil {
+				return "", fmt.Errorf("动作「%s」的参数 %s 必须是整数，实际 %q", tpl.Name, f.Label, raw)
+			}
+			lit = strconv.FormatInt(n, 10)
+		case "float":
+			v, err := strconv.ParseFloat(raw, 64)
+			if err != nil {
+				return "", fmt.Errorf("动作「%s」的参数 %s 必须是数字，实际 %q", tpl.Name, f.Label, raw)
+			}
+			lit = strconv.FormatFloat(v, 'f', -1, 64)
+		default:
+			// 字符串：转义后仍放在模板已有的引号内
+			lit = escapeLuaString(raw)
+		}
+
+		out = strings.ReplaceAll(out, "{"+f.Key+"}", lit)
+	}
+	return out, nil
+}
+
+// escapeLuaString 转义要放进双引号里的内容。
+func escapeLuaString(s string) string {
+	r := strings.NewReplacer(
+		`\`, `\\`,
+		`"`, `\"`,
+		"\n", `\n`,
+		"\r", `\r`,
+		"\t", `\t`,
+	)
+	return r.Replace(s)
+}

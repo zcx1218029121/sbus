@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -31,6 +32,19 @@ type JobReq struct {
 }
 
 func toJob(req JobReq) (*model.Job, error) {
+	// 低手模式：按动作渲染脚本；高手模式保持原样
+	for i := range req.Steps {
+		st := &req.Steps[i]
+		if st.Action == "" || st.Action == "script" {
+			continue
+		}
+		script, err := jobs.Render(st.Action, st.Args)
+		if err != nil {
+			return nil, fmt.Errorf("第 %d 步: %w", i, err)
+		}
+		st.Script = script
+	}
+
 	raw, err := json.Marshal(req.Steps)
 	if err != nil {
 		return nil, err
@@ -219,4 +233,9 @@ func (a *JobApi) Run(ctx *gin.Context) {
 		return
 	}
 	response.OkWithData(gin.H{"seq": seq}, ctx)
+}
+
+// Templates 动作目录。前端的低手模式据此渲染表单。
+func (a *JobApi) Templates(ctx *gin.Context) {
+	response.OkWithData(gin.H{"items": jobs.StepTemplates()}, ctx)
 }

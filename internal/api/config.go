@@ -154,6 +154,19 @@ func (a *ConfigApi) ValidateModel(ctx *gin.Context) {
 	response.OkWithData(rep, ctx)
 }
 
+// ListProtocolMetas 返回已注册协议与各自的地址配置结构。
+//
+// 前端的点位编辑表单据此渲染：不同协议（modbus / 645 / 将来的 698）
+// 地址构成不同，不该让用户对着一个自由输入框手敲。
+// 地址格式由驱动自己声明（见各驱动的 registerProtocolMeta），
+// 新增协议不需要改前端。
+func (a *ConfigApi) ListProtocolMetas(ctx *gin.Context) {
+	response.OkWithData(map[string]interface{}{
+		"supported": trcb.Supportprotocols(),
+		"metas":     trcb.ProtocolMetas(),
+	}, ctx)
+}
+
 // ListChannels 列出通道（只读）。
 func (a *ConfigApi) ListChannels(ctx *gin.Context) {
 	store := global.GVA_CFGSTORE

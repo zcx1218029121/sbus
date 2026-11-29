@@ -63,6 +63,7 @@ export const api = {
   deleteChannel: (id) =>
     request(`/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listProtocols: () => request('/api/sys/protocols'),
+  listProtocolMetas: () => request('/protocols'),
   liveSnapshot: () => request('/live'),
 }
 

@@ -21,6 +21,7 @@ func (d *Device) SetInterval(delay uint64) {
 	d.ctx.Delay = int64(delay)
 }
 func init() {
+	registerProtocolMeta()
 	// 支持mobus RTU 协议
 	trcb.Registration("modbus", func(id string, ctx trcb.DialerContext) trcb.Device {
 		// tcp cover rtu
@@ -240,4 +241,30 @@ func (d *Device) writeRequestGroup(group *Group) error {
 	}
 	return d.WriteMultipleRegistersBytes(byte(group.salveId), uint16(group.start), uint16(group.size), bf.Bytes())
 
+}
+
+// 地址格式：slave!register[!B|L[!writeFunc]]
+// 与 newModbusPoint / address2Funoffset 的解析保持一致。
+func registerProtocolMeta() {
+	schema := trcb.AddressSchema{
+		Title:     "Modbus 地址",
+		Example:   "1!400001!B!16",
+		Template:  "{slave}!{register}!{order}!{writeFunc}",
+		Separator: "!",
+		Fields: []trcb.AddressField{
+			{Key: "slave", Label: "从站号", Type: "int", Required: true, Default: "1", Hint: "通常是 1-247"},
+			{
+				Key: "register", Label: "寄存器", Type: "int", Required: true,
+				Hint: "000001 线圈 / 100001 输入 / 300001 输入寄存器 / 400001 保持寄存器",
+			},
+			{
+				Key: "order", Label: "字节序", Type: "select", Default: "B",
+				Options: []trcb.FieldOption{{Value: "B", Label: "B 大端"}, {Value: "L", Label: "L 小端"}},
+			},
+			{Key: "writeFunc", Label: "写功能码", Type: "int", Hint: "可选，留空由驱动推断"},
+		},
+	}
+	for _, name := range []string{"modbus", "modbus-tcp", "modbus-ASCII"} {
+		trcb.RegisterProtocolMeta(trcb.ProtocolMeta{Name: name, Address: schema})
+	}
 }

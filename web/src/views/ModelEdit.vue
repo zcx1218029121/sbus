@@ -3,6 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api, emptyModel, emptyPoint, POINT_ACTS, POINT_TYPES } from '../api'
+import PointDetailDialog from '../components/PointDetailDialog.vue'
+import MetaEditor from '../components/MetaEditor.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +16,26 @@ const channels = ref({})
 const form = reactive(emptyModel())
 const issues = ref([])
 const dirty = ref(false)
+
+// 协议自描述（地址结构），用于点位地址的结构化表单
+const protocolMetas = ref({})
+const pointDialog = ref(false)
+const editingIndex = ref(-1)
+const editingPoint = ref({})
+const modelMetaDialog = ref(false)
+
+// 当前模型所在通道使用的协议
+const currentProtocol = computed(() => {
+  const ch = channels.value[form.device]
+  if (!ch) return ''
+  return ch.P || ch.p || ''
+})
+
+// 该协议的地址结构（驱动注册）；没有声明时前端只给原始输入框
+const addressSchema = computed(() => {
+  const meta = protocolMetas.value[currentProtocol.value]
+  return meta && meta.address ? meta.address : null
+})
 
 const channelOptions = computed(() =>
   Object.keys(channels.value).map((id) => ({
@@ -39,6 +61,13 @@ async function load() {
     const chans = await api.listChannels()
     channels.value = chans || {}
 
+    try {
+      const pm = await api.listProtocolMetas()
+      protocolMetas.value = (pm && pm.metas) || {}
+    } catch {
+      protocolMetas.value = {}
+    }
+
     if (!isNew.value) {
       const m = await api.getModel(route.params.id)
       applyModel(m)
@@ -52,6 +81,21 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function metaCount(p) {
+  return Object.keys(p.meta || {}).length
+}
+
+function openPointDetail(index) {
+  editingIndex.value = index
+  editingPoint.value = JSON.parse(JSON.stringify(form.points[index]))
+  pointDialog.value = true
+}
+
+function onPointSave(p) {
+  if (editingIndex.value >= 0) form.points[editingIndex.value] = p
+  touch()
 }
 
 function addPoint() {
@@ -227,7 +271,10 @@ onMounted(load)
           </el-col>
           <el-col :span="8">
             <el-form-item label="点位数量">
-              <span class="hint">{{ form.points.length }} 个</span>
+              <span class="hint" style="margin-right: 12px">{{ form.points.length }} 个</span>
+              <el-button size="small" @click="modelMetaDialog = true">
+                元数据{{ Object.keys(form.meta || {}).length ? '（' + Object.keys(form.meta || {}).length + '）' : '' }}
+              </el-button>
             </el-form-item>
           </el-col>
         </el-row>
@@ -261,14 +308,22 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="地址" min-width="160">
+        <el-table-column label="地址" min-width="200">
+          <template #default="{ row, $index }">
+            <div style="display: flex; align-items: center; gap: 6px">
+              <span class="mono" style="flex: 1; word-break: break-all">
+                {{ row.address || '（未设置）' }}
+              </span>
+              <el-button link type="primary" size="small" @click="openPointDetail($index)">
+                配置
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="元数据" width="90" align="center">
           <template #default="{ row }">
-            <el-input
-              v-model="row.address"
-              size="small"
-              placeholder="如 1!400152!B!16"
-              @input="touch"
-            />
+            <span class="hint">{{ metaCount(row) ? metaCount(row) + ' 项' : '-' }}</span>
           </template>
         </el-table-column>
 
@@ -340,5 +395,23 @@ onMounted(load)
         —— 重复会让写入只命中其中一处。
       </div>
     </el-card>
+
+    <PointDetailDialog
+      v-model:visible="pointDialog"
+      :point="editingPoint"
+      :schema="addressSchema"
+      :protocol="currentProtocol"
+      @save="onPointSave"
+    />
+
+    <el-dialog v-model="modelMetaDialog" title="模型元数据" width="560px">
+      <div class="hint" style="margin-bottom: 12px">
+        元数据会原样透传给驱动与上报逻辑（例如 type / g / device / model）。
+      </div>
+      <MetaEditor v-model="form.meta" />
+      <template #footer>
+        <el-button type="primary" @click="modelMetaDialog = false">完成</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>

@@ -24,6 +24,7 @@ func (d *Device) SetInterval(delay uint64) {
 	d.ctx.Delay = int64(delay)
 }
 func init() {
+	registerProtocolMeta()
 	trcb.Registration("645", func(id string, ctx trcb.DialerContext) trcb.Device {
 		if ctx.Address != "" {
 			dev := NewDeviceWithCtx(ctx, id)
@@ -224,4 +225,22 @@ func getDeviceMs(p *trcb.Point) (deviceId string, pointId int64) {
 		return "", 0
 	}
 	return str[0], point
+}
+
+// 地址格式：deviceId!pointIdHex
+// 与 getDeviceMs 的解析保持一致（str[1] 按 16 进制解析）。
+func registerProtocolMeta() {
+	trcb.RegisterProtocolMeta(trcb.ProtocolMeta{
+		Name: "645",
+		Address: trcb.AddressSchema{
+			Title:     "DL/T645 地址",
+			Example:   "1!040F0102",
+			Template:  "{deviceId}!{pointId}",
+			Separator: "!",
+			Fields: []trcb.AddressField{
+				{Key: "deviceId", Label: "表计地址", Type: "text", Required: true, Default: "1", Hint: "通讯地址，如 1 或 12 位 BCD"},
+				{Key: "pointId", Label: "数据项标识", Type: "text", Required: true, Hint: "4 字节十六进制，如 040F0102"},
+			},
+		},
+	})
 }

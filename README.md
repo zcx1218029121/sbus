@@ -68,6 +68,22 @@ Vue 3 + Element Plus，`go:embed` 内嵌，同源托管（无需单独部署前�
 
 ---
 
+## 界面
+
+> 截图取自两台节点的演示环境：调度器（M1）+ 执行器（S1），各挂一台虚拟串口从机。
+
+| 实时值 | 任务 |
+|---|---|
+| ![实时值](docs/screenshots/03-live.png) | ![任务](docs/screenshots/05-jobs.png) |
+
+| 局域网协同 | 北向连接 |
+|---|---|
+| ![协同](docs/screenshots/06-bus.png) | ![北向](docs/screenshots/07-north.png) |
+
+| 物模型 | 通道 | 登录 |
+|---|---|---|
+| ![物模型](docs/screenshots/02-models.png) | ![通道](docs/screenshots/04-channels.png) | ![登录](docs/screenshots/01-login.png) |
+
 ## 架构
 
 ```

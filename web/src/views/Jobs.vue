@@ -278,37 +278,32 @@ onMounted(load)
     </div>
 
     <el-table v-loading="loading" :data="jobs" border stripe empty-text="还没有任务定义">
-      <el-table-column prop="name" label="任务名" min-width="140">
-        <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+      <el-table-column prop="name" label="任务名" width="140">
+        <template #default="{ row }">
+          <span class="mono">{{ row.name }}</span>
+          <el-tag v-if="!row.enabled" size="small" type="info" effect="plain" style="margin-left: 6px">停用</el-tag>
+        </template>
       </el-table-column>
 
-      <el-table-column label="做了什么" min-width="280">
+      <el-table-column label="做了什么" min-width="180">
         <template #default="{ row }">
           <span class="hint">{{ summary(row) }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="触发" min-width="140">
+      <el-table-column label="触发" min-width="105">
         <template #default="{ row }">{{ triggerLabel(row) }}</template>
       </el-table-column>
 
-      <el-table-column label="下次执行" width="140">
+      <el-table-column label="下次执行" width="115">
         <template #default="{ row }">{{ fmt(row.nextRunAt) }}</template>
       </el-table-column>
 
-      <el-table-column label="上次执行" width="140">
+      <el-table-column label="上次执行" width="115">
         <template #default="{ row }">{{ fmt(row.lastRunAt) }}</template>
       </el-table-column>
 
-      <el-table-column label="启用" width="70" align="center">
-        <template #default="{ row }">
-          <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
-            {{ row.enabled ? '是' : '否' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-
-      <el-table-column label="操作" width="280" fixed="right">
+      <el-table-column label="操作" width="290" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="runNow(row)">立即执行</el-button>
           <el-button link type="primary" @click="openHistory(row)">执行记录</el-button>

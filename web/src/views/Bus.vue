@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
 
-        <el-table-column prop="seq" label="任务" width="220">
+        <el-table-column prop="seq" label="任务" min-width="270" show-overflow-tooltip>
           <template #default="{ row }"><span class="mono">{{ row.seq }}</span></template>
         </el-table-column>
 

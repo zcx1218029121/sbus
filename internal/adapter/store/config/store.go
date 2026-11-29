@@ -224,6 +224,55 @@ func (s *Store) Models() (map[string]trcb.Model, error) {
 	return out, nil
 }
 
+// GetChannel 读取单个通道。
+func (s *Store) GetChannel(id string) (conf.Device, error) {
+	var row Channel
+	if err := s.db.Where("id = ?", id).First(&row).Error; err != nil {
+		return conf.Device{}, err
+	}
+	return channelToConf(row), nil
+}
+
+// SaveChannel 写入通道（已存在则覆盖）。
+func (s *Store) SaveChannel(id string, dc conf.Device) error {
+	if id == "" {
+		return errors.New("config: 通道 ID 不能为空")
+	}
+
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		row := channelFromConf(id, dc, 0)
+		row.Enabled = true
+
+		var existing Channel
+		err := tx.Where("id = ?", id).First(&existing).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return tx.Create(&row).Error
+		case err != nil:
+			return err
+		default:
+			row.CreatedAt = existing.CreatedAt
+			return tx.Save(&row).Error
+		}
+	})
+}
+
+// DeleteChannel 删除通道。
+func (s *Store) DeleteChannel(id string) error {
+	return s.db.Where("id = ?", id).Delete(&Channel{}).Error
+}
+
+// ModelIDsByChannel 返回引用了该通道的模型 ID。
+//
+// 通道热更新时需要先停掉这些模型的采集循环，重建设备后再拉起。
+func (s *Store) ModelIDsByChannel(channelID string) ([]string, error) {
+	var ids []string
+	err := s.db.Model(&DeviceModel{}).
+		Where("channel_id = ?", channelID).
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
 // GetModel 读取单个物模型（含点位，按 Sort 升序）。
 // 不存在时返回 gorm.ErrRecordNotFound。
 func (s *Store) GetModel(id string) (trcb.Model, error) {

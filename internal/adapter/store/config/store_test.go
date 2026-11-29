@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -380,5 +381,82 @@ func TestDeleteModel(t *testing.T) {
 	_, m, p, _ := s.Stats()
 	if m != 0 || p != 0 {
 		t.Fatalf("残留: %d 模型 / %d 点位", m, p)
+	}
+}
+
+// TestChannelSaveRoundTrip 通道写读往返。
+func TestChannelSaveRoundTrip(t *testing.T) {
+	s := openStore(t)
+
+	want := conf.Device{
+		P:       "modbus-tcp",
+		Address: "10.0.0.1:502",
+		Delay:   150,
+		TimeOut: 7,
+		Rtu:     conf.Rtu{Name: "/dev/ttyS1", Baud: 19200, Size: 8, Parity: "E", StopBits: 1},
+	}
+	if err := s.SaveChannel("c1", want); err != nil {
+		t.Fatalf("创建: %v", err)
+	}
+
+	got, err := s.GetChannel("c1")
+	if err != nil {
+		t.Fatalf("读取: %v", err)
+	}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("往返不一致\n期望: %#v\n实际: %#v", want, got)
+	}
+
+	// 更新
+	want.Rtu.Baud = 9600
+	want.Delay = 0
+	if err := s.SaveChannel("c1", want); err != nil {
+		t.Fatalf("更新: %v", err)
+	}
+	got, _ = s.GetChannel("c1")
+	if got.Rtu.Baud != 9600 || got.Delay != 0 {
+		t.Fatalf("更新未生效: %#v", got)
+	}
+
+	// 空 ID 拒绝
+	if err := s.SaveChannel("", want); err == nil {
+		t.Fatal("空通道 ID 应报错")
+	}
+
+	// 删除
+	if err := s.DeleteChannel("c1"); err != nil {
+		t.Fatalf("删除: %v", err)
+	}
+	if _, err := s.GetChannel("c1"); err == nil {
+		t.Fatal("删除后仍能读到")
+	}
+}
+
+// TestModelIDsByChannel 通道热更新需要知道哪些模型挂在上面。
+func TestModelIDsByChannel(t *testing.T) {
+	s := openStore(t)
+	if _, err := s.Seed(&conf.Config{
+		Devices: map[string]conf.Device{"1": {P: "modbus"}, "2": {P: "modbus"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, m := range []trcb.Model{
+		{ID: "m1", Device: "1", Points: []trcb.Point{{ID: "a", Address: "1!400001!B!16"}}},
+		{ID: "m2", Device: "1", Points: []trcb.Point{{ID: "b", Address: "1!400002!B!16"}}},
+		{ID: "m3", Device: "2", Points: []trcb.Point{{ID: "c", Address: "1!400003!B!16"}}},
+	} {
+		if err := s.SaveModel(m); err != nil {
+			t.Fatalf("保存 %s: %v", m.ID, err)
+		}
+	}
+
+	ids, err := s.ModelIDsByChannel("1")
+	if err != nil {
+		t.Fatalf("查询: %v", err)
+	}
+	sort.Strings(ids)
+	if len(ids) != 2 || ids[0] != "m1" || ids[1] != "m2" {
+		t.Fatalf("通道 1 上的模型 = %v, 期望 [m1 m2]", ids)
 	}
 }

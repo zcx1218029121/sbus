@@ -186,9 +186,13 @@ func (e *invalidConfigError) Error() string {
 // 不必反向依赖 core（否则会形成 import cycle）。
 func ConfigService() {
 	global.GVA_CFGSVC = configsvc.New(global.GVA_CFGSTORE, &configsvc.Runtime{
-		DMS: global.GVA_DMS,
+		DMS:     global.GVA_DMS,
+		Devices: global.GVA_DS,
 		Build: func(m trcb.Model) (trcb.DeviceModel, bool) {
 			return core.BuildDeviceModel(m, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
+		},
+		BuildDevice: func(id string, ch conf.Device) (trcb.Device, error) {
+			return core.BuildDevice(id, ch)
 		},
 	})
 	cfgLog.Infof("配置写入服务已就绪")

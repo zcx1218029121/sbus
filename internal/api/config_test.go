@@ -24,8 +24,9 @@ import (
 
 type nopApplier struct{}
 
-func (nopApplier) Apply(trcb.Model) bool { return true }
-func (nopApplier) Remove(string) bool    { return true }
+func (nopApplier) Apply(trcb.Model) bool                               { return true }
+func (nopApplier) Remove(string) bool                                  { return true }
+func (nopApplier) ApplyChannel(string, conf.Device, []trcb.Model) bool { return true }
 
 // setup 装配一个不依赖硬件的配置接口环境。
 func setup(t *testing.T) *gin.Engine {
@@ -55,7 +56,9 @@ func setup(t *testing.T) *gin.Engine {
 	}
 
 	global.GVA_CFGSTORE = store
-	global.GVA_CFGSVC = configsvc.New(store, nopApplier{})
+	svc := configsvc.New(store, nopApplier{})
+	svc.HasProtocol = func(p string) bool { return p == "modbus" || p == "modbus-tcp" || p == "645" }
+	global.GVA_CFGSVC = svc
 
 	r := gin.New()
 	g := r.Group("/api")
@@ -67,6 +70,8 @@ func setup(t *testing.T) *gin.Engine {
 	v1.DELETE("/models/:id", h.DeleteModel)
 	v1.POST("/models/validate", h.ValidateModel)
 	v1.GET("/channels", h.ListChannels)
+	v1.PUT("/channels/:id", h.PutChannel)
+	v1.DELETE("/channels/:id", h.DeleteChannel)
 	return r
 }
 
@@ -208,5 +213,55 @@ func TestListChannels(t *testing.T) {
 	chans := out["data"].(map[string]any)
 	if _, ok := chans["1"]; !ok {
 		t.Fatalf("通道 1 缺失: %v", chans)
+	}
+}
+
+// TestPutChannel 通道写接口：能落库并热应用。
+func TestPutChannel(t *testing.T) {
+	r := setup(t)
+
+	out := do(t, r, http.MethodPut, "/api/v1/channels/3", map[string]any{
+		"p":       "modbus-tcp",
+		"address": "10.0.0.9:502",
+	})
+	if code := out["code"].(float64); code != 200 {
+		t.Fatalf("PUT 通道失败: %v", out)
+	}
+
+	out = do(t, r, http.MethodGet, "/api/v1/channels", nil)
+	chans := out["data"].(map[string]any)
+	if _, ok := chans["3"]; !ok {
+		t.Fatalf("通道 3 未落库: %v", chans)
+	}
+}
+
+// TestPutChannelRejected 协议不支持时必须被拦下。
+func TestPutChannelRejected(t *testing.T) {
+	r := setup(t)
+
+	out := do(t, r, http.MethodPut, "/api/v1/channels/3", map[string]any{
+		"p": "iec61850",
+	})
+	if code := out["code"].(float64); code == 200 {
+		t.Fatalf("未知协议不应写入成功: %v", out)
+	}
+}
+
+// TestDeleteChannelRefusedWhenReferenced 被模型引用的通道拒绝删除。
+func TestDeleteChannelRefusedWhenReferenced(t *testing.T) {
+	r := setup(t)
+
+	// 建一个挂在通道 1 上的模型
+	body := map[string]any{
+		"device": "1",
+		"points": []map[string]any{{"id": "p1", "address": "1!400001!B!16"}},
+	}
+	if out := do(t, r, http.MethodPut, "/api/v1/models/m1", body); out["code"].(float64) != 200 {
+		t.Fatalf("PUT 模型失败: %v", out)
+	}
+
+	out := do(t, r, http.MethodDelete, "/api/v1/channels/1", nil)
+	if code := out["code"].(float64); code == 200 {
+		t.Fatalf("被引用的通道不应删除成功: %v", out)
 	}
 }

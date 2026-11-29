@@ -3,6 +3,7 @@ package configsvc_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,8 +19,23 @@ import (
 
 // fakeApplier 记录热应用调用，不碰真实运行时。
 type fakeApplier struct {
-	applied []string
-	removed []string
+	applied  []string
+	removed  []string
+	channels []appliedChannel
+}
+
+type appliedChannel struct {
+	id     string
+	models []string
+}
+
+func (f *fakeApplier) ApplyChannel(id string, ch conf.Device, models []trcb.Model) bool {
+	ids := make([]string, 0, len(models))
+	for _, m := range models {
+		ids = append(ids, m.ID)
+	}
+	f.channels = append(f.channels, appliedChannel{id: id, models: ids})
+	return true
 }
 
 func (f *fakeApplier) Apply(m trcb.Model) bool {
@@ -59,7 +75,10 @@ func newService(t *testing.T) (*configsvc.Service, *cfgsvc.Store, *fakeApplier) 
 	}
 
 	ap := &fakeApplier{}
-	return configsvc.New(store, ap), store, ap
+	svc := configsvc.New(store, ap)
+	// 测试二进制没有 import 驱动，手动声明可用协议
+	svc.HasProtocol = func(p string) bool { return p == "modbus" || p == "645" }
+	return svc, store, ap
 }
 
 // TestSaveValidModelPersistsAndApplies 正常路径：校验通过 -> 落库 -> 热应用。
@@ -231,5 +250,110 @@ func TestListSorted(t *testing.T) {
 		if list[i].ID != w {
 			t.Fatalf("第 %d 个 = %s, 期望 %s", i, list[i].ID, w)
 		}
+	}
+}
+
+// ---- 通道 ----
+
+// TestSaveChannelRejectsUnknownProtocol 协议未注册 -> 建不起设备。
+func TestSaveChannelRejectsUnknownProtocol(t *testing.T) {
+	svc, _, ap := newService(t)
+
+	rep, err := svc.SaveChannel("9", conf.Device{
+		P:   "iec61850",
+		Rtu: conf.Rtu{Name: "/dev/ttyS9"},
+	})
+	if err != nil {
+		t.Fatalf("保存: %v", err)
+	}
+	if rep.Errors == 0 || rep.Issues[0].Code != "CHN001" {
+		t.Fatalf("应报 CHN001, 实际 %+v", rep.Issues)
+	}
+	if len(ap.channels) != 0 {
+		t.Fatal("校验失败不应热应用")
+	}
+}
+
+// TestSaveChannelRejectsNoEndpoint 既无串口名也无 tcp 地址。
+func TestSaveChannelRejectsNoEndpoint(t *testing.T) {
+	svc, _, _ := newService(t)
+
+	rep, _ := svc.SaveChannel("9", conf.Device{P: "modbus"})
+	if rep.Errors == 0 || rep.Issues[0].Code != "CHN002" {
+		t.Fatalf("应报 CHN002, 实际 %+v", rep.Issues)
+	}
+}
+
+// TestSaveChannelAppliesBoundModels 改通道要连带重建该通道上的模型。
+func TestSaveChannelAppliesBoundModels(t *testing.T) {
+	svc, _, ap := newService(t)
+
+	// 通道 1 上挂两个模型
+	for _, id := range []string{"m1", "m2"} {
+		if _, err := svc.Save(trcb.Model{
+			ID: id, Device: "1",
+			Points: []trcb.Point{{ID: "p-" + id, Address: "1!400001!B!16"}},
+		}); err != nil {
+			t.Fatalf("保存模型 %s: %v", id, err)
+		}
+	}
+
+	rep, err := svc.SaveChannel("1", conf.Device{
+		P:   "modbus",
+		Rtu: conf.Rtu{Name: "/dev/ttyS0", Baud: 19200, Parity: "E"},
+	})
+	if err != nil {
+		t.Fatalf("保存通道: %v", err)
+	}
+	if rep.Errors != 0 {
+		t.Fatalf("应通过校验: %+v", rep.Issues)
+	}
+
+	if len(ap.channels) != 1 {
+		t.Fatalf("应热应用 1 次, 实际 %d", len(ap.channels))
+	}
+	got := ap.channels[0]
+	if got.id != "1" {
+		t.Fatalf("通道 ID = %s", got.id)
+	}
+	if len(got.models) != 2 || got.models[0] != "m1" || got.models[1] != "m2" {
+		t.Fatalf("应带上该通道的 2 个模型, 实际 %v", got.models)
+	}
+}
+
+// TestDeleteChannelRefusedWhenReferenced 仍有模型引用时拒绝删除。
+func TestDeleteChannelRefusedWhenReferenced(t *testing.T) {
+	svc, store, _ := newService(t)
+
+	if _, err := svc.Save(trcb.Model{
+		ID: "m1", Device: "1",
+		Points: []trcb.Point{{ID: "p1", Address: "1!400001!B!16"}},
+	}); err != nil {
+		t.Fatalf("保存模型: %v", err)
+	}
+
+	err := svc.DeleteChannel("1")
+	if err == nil {
+		t.Fatal("被引用的通道不应允许删除")
+	}
+	if !strings.Contains(err.Error(), "仍被") {
+		t.Fatalf("错误信息应说明被引用: %v", err)
+	}
+
+	// 通道仍在库里
+	if _, err := store.GetChannel("1"); err != nil {
+		t.Fatalf("通道不应被删除: %v", err)
+	}
+}
+
+// TestDeleteChannelWhenUnused 无引用时可以删除。
+func TestDeleteChannelWhenUnused(t *testing.T) {
+	svc, store, _ := newService(t)
+
+	if err := svc.DeleteChannel("1"); err != nil {
+		t.Fatalf("删除: %v", err)
+	}
+	if _, err := store.GetChannel("1"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("通道应已删除: %v", err)
 	}
 }

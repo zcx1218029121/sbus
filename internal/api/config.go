@@ -2,6 +2,7 @@ package api
 
 import (
 	"trcb"
+	"trcb/conf"
 	"trcb/global"
 	"trcb/internal/app/configsvc"
 	"trcb/response"
@@ -85,6 +86,46 @@ func (a *ConfigApi) DeleteModel(ctx *gin.Context) {
 		return
 	}
 	if err := svc.Delete(ctx.Param("id")); err != nil {
+		response.FailWithMessage(err.Error(), ctx)
+		return
+	}
+	response.Ok(ctx)
+}
+
+// PutChannel 创建或更新通道，并热重建该通道上的采集任务。
+func (a *ConfigApi) PutChannel(ctx *gin.Context) {
+	svc := cfgSvc()
+	if svc == nil {
+		response.FailWithMessage("配置服务未初始化", ctx)
+		return
+	}
+
+	body := &conf.Device{}
+	if err := ctx.BindJSON(body); err != nil {
+		response.FailWithMessage("请求体解析失败: "+err.Error(), ctx)
+		return
+	}
+
+	rep, err := svc.SaveChannel(ctx.Param("id"), *body)
+	if err != nil {
+		response.FailWithMessage(err.Error(), ctx)
+		return
+	}
+	if rep.Errors > 0 {
+		response.FailWithDetailed(rep, "配置校验失败，未写入", ctx)
+		return
+	}
+	response.OkWithData(rep, ctx)
+}
+
+// DeleteChannel 删除通道。仍被模型引用时会拒绝。
+func (a *ConfigApi) DeleteChannel(ctx *gin.Context) {
+	svc := cfgSvc()
+	if svc == nil {
+		response.FailWithMessage("配置服务未初始化", ctx)
+		return
+	}
+	if err := svc.DeleteChannel(ctx.Param("id")); err != nil {
 		response.FailWithMessage(err.Error(), ctx)
 		return
 	}

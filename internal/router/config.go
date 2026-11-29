@@ -22,6 +22,8 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 	// 运行时只读视图：当前值快照，不触发采集
 	v1.GET("/live", api.ApiGroupApp.LiveApi.Snapshot)
 
-	// 通道（只读）
+	// 通道：改串口参数会热重建设备与该通道上的采集任务
 	v1.GET("/channels", api.ApiGroupApp.ConfigApi.ListChannels)
+	v1.PUT("/channels/:id", api.ApiGroupApp.ConfigApi.PutChannel)
+	v1.DELETE("/channels/:id", api.ApiGroupApp.ConfigApi.DeleteChannel)
 }

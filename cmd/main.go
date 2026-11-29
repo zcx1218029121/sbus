@@ -39,24 +39,31 @@ func main() {
 	global.GVA_VP = core.Viper()
 	initialize.Logger()
 	initialize.DB()
+	// 物模型配置库（权威源）；首次启动会从 config.toml 播种
+	initialize.ConfigStore()
 	// 安装 Lua 宿主机：脚本能力的唯一入口，替代包级全局变量
 	host.Install()
 	initialize.Execution()
 	initialize.BranchChannel()
-	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)
-	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
+	// 物模型配置以数据库为准，config.toml 的 [Devices] / [Model] 只在首次播种时使用
+	cfgChannels, err := global.GVA_CFGSTORE.Channels()
+	if err != nil {
+		panic(fmt.Errorf("读取通道配置失败: %w", err))
+	}
+	cfgModels, err := global.GVA_CFGSTORE.Models()
+	if err != nil {
+		panic(fmt.Errorf("读取物模型配置失败: %w", err))
+	}
+	global.GVA_DS = core.BuildDevices(cfgChannels)
+	global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, cfgModels, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
 	global.GVA_VP.WatchConfig()
 	global.GVA_VP.OnConfigChange(func(e fsnotify.Event) {
 		fmt.Println("config file changed:", e.Name)
 		if err := global.GVA_VP.Unmarshal(&global.GVA_CONFIG); err == nil {
-			if global.GVA_DMS != nil {
-				for _, dm := range global.GVA_DMS.All() {
-					// 关闭设备 关闭只是结束循环 该关闭不会立刻生效 可能会有一两次的采集残留
-					dm.Shutdown()
-				}
-			}
-
-			global.GVA_DMS = core.BuildDeviceModels(global.GVA_CONFIG.InitMode, global.GVA_CONFIG.Model, global.GVA_STORE, global.GVA_DS, global.GVA_PARAMS)
+			// 物模型配置的权威源是数据库（sqldb/config.db），
+			// config.toml 的 [Devices] / [Model] 已不再热加载。
+			// 修改物模型请走配置接口，或在库里改完后重启。
+			fmt.Println("进程级配置已重新加载；物模型配置以数据库为准，未重建采集任务")
 		}
 	})
 	initialize.Run()

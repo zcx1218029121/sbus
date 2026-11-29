@@ -5,6 +5,7 @@ import (
 	"time"
 	"trcb"
 	"trcb/conf"
+	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/model"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -24,6 +25,8 @@ var (
 	GVA_DMS      trcb.DeviceModels
 	GVA_DS       trcb.Devices
 	GVA_PARAMS   model.ParamModel
+	// GVA_CFGSTORE 物模型配置库（权威源）
+	GVA_CFGSTORE *cfgsvc.Store
 	GVA_DB       *gorm.DB
 	GVA_Branchdb *gorm.DB
 

@@ -68,6 +68,16 @@ type Options struct {
 	KeepScripts bool
 	// OnRestart 收到 Opt==9999（远程重启）时的回调。nil 表示忽略。
 	OnRestart func()
+
+	// RetryBase 重试退避的基准间隔，默认 2s。
+	//
+	// 原来是"下一次扫描（1s）就重试"，MaxRetry=3 也只有约 3 秒容忍度：
+	// 设备短暂离线 5 秒，任务就被判死。改成指数退避后 3 次重试约 14 秒。
+	RetryBase time.Duration
+	// RetryMax 单次退避上限，默认 60s。
+	RetryMax time.Duration
+	// HistoryTTL 已完成任务的保留时长，默认 24h，超时后由 gc 清理。
+	HistoryTTL time.Duration
 }
 
 func (o Options) withDefaults() Options {
@@ -75,7 +85,16 @@ func (o Options) withDefaults() Options {
 		o.ScanInterval = time.Second
 	}
 	if o.GCInterval <= 0 {
-		o.GCInterval = 48 * time.Hour
+		o.GCInterval = time.Hour
+	}
+	if o.RetryBase <= 0 {
+		o.RetryBase = 2 * time.Second
+	}
+	if o.RetryMax <= 0 {
+		o.RetryMax = 60 * time.Second
+	}
+	if o.HistoryTTL <= 0 {
+		o.HistoryTTL = 24 * time.Hour
 	}
 	if o.MaxConcurrent <= 0 {
 		o.MaxConcurrent = 1
@@ -90,15 +109,28 @@ type Engine struct {
 	exec StepExecutor
 	opt  Options
 
-	mu     sync.Mutex
-	active []*model.MainBranch
+	mu sync.Mutex
+	// inflight 正在执行的 Run，防止同一任务被重复启动
+	inflight map[uint]*model.MainBranch
+	// sem 并发闸门（跨多次 RunOnce 有效）
+	sem chan struct{}
+	// wg 用于测试与优雅退出时等待在途任务
+	wg sync.WaitGroup
 }
 
 // NewEngine 创建引擎，并确保表已迁移。
 func NewEngine(db *gorm.DB, ch CommandChannel, exec StepExecutor, opt Options) *Engine {
 	db.AutoMigrate(&model.MainBranch{})
 	db.AutoMigrate(&model.ForkBranch{})
-	return &Engine{db: db, ch: ch, exec: exec, opt: opt.withDefaults()}
+	opt = opt.withDefaults()
+	return &Engine{
+		db:       db,
+		ch:       ch,
+		exec:     exec,
+		opt:      opt,
+		inflight: make(map[uint]*model.MainBranch),
+		sem:      make(chan struct{}, opt.MaxConcurrent),
+	}
 }
 
 // Start 启动调度循环，ctx 取消后退出。
@@ -144,57 +176,58 @@ func (e *Engine) Start(ctx context.Context) {
 
 // RunOnce 扫描并推进一轮待执行任务。导出供测试与运维手动触发。
 func (e *Engine) RunOnce(ctx context.Context) {
-	runs := e.pending()
-	if len(runs) == 0 {
-		e.setActive(nil)
+	if err := ctx.Err(); err != nil {
 		return
 	}
-	e.setActive(runs)
 
-	sem := make(chan struct{}, e.opt.MaxConcurrent)
-	var wg sync.WaitGroup
+	runs := e.pending()
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
 
 	for _, run := range runs {
-		select {
-		case <-ctx.Done():
-			wg.Wait()
-			return
-		default:
+		if _, busy := e.inflight[run.ID]; busy {
+			continue // 同一任务不重复启动
 		}
 
-		wg.Add(1)
-		sem <- struct{}{}
+		e.inflight[run.ID] = run
+		e.wg.Add(1)
 		go func(r *model.MainBranch) {
-			defer wg.Done()
-			defer func() { <-sem }()
+			// 并发闸门放在协程里：本轮所有待执行任务都会启动，
+			// 但真正并行数受 MaxConcurrent 限制，调度循环本身不被阻塞。
+			e.sem <- struct{}{}
+			defer func() {
+				<-e.sem
+				e.mu.Lock()
+				delete(e.inflight, r.ID)
+				e.mu.Unlock()
+				e.wg.Done()
+			}()
 			e.execRun(ctx, r)
 		}(run)
 	}
-	wg.Wait()
 }
 
 // ActiveRuns 返回本轮的待执行任务快照，供 Lua 的 getBachAll 使用。
 func (e *Engine) ActiveRuns() []*model.MainBranch {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.active == nil {
-		return nil
+	out := make([]*model.MainBranch, 0, len(e.inflight))
+	for _, r := range e.inflight {
+		out = append(out, r)
 	}
-	out := make([]*model.MainBranch, len(e.active))
-	copy(out, e.active)
 	return out
 }
 
-func (e *Engine) setActive(runs []*model.MainBranch) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.active = runs
-}
+// Wait 等待所有在途任务结束。测试与优雅退出使用。
+func (e *Engine) Wait() { e.wg.Wait() }
 
 // pending 读取所有未完成的 Run。
 func (e *Engine) pending() []*model.MainBranch {
 	var runs []*model.MainBranch
-	if err := e.db.Where("done = ?", false).Preload("Branch").Find(&runs).Error; err != nil {
+	now := time.Now().UnixMilli()
+	if err := e.db.Where("done = ? AND next_try_ts <= ?", false, now).
+		Preload("Branch").Find(&runs).Error; err != nil {
 		log.Errorf("查询待执行任务失败: %v", err)
 		return nil
 	}
@@ -295,7 +328,10 @@ func (e *Engine) completeStep(run *model.MainBranch, step *model.ForkBranch, res
 		}).Error; err != nil {
 			return err
 		}
-		return tx.Model(run).Update("stage", step.Index).Error
+		return tx.Model(run).Updates(map[string]any{
+			"stage":       step.Index,
+			"next_try_ts": 0, // 成功后清掉退避
+		}).Error
 	})
 	if err != nil {
 		return err
@@ -323,9 +359,29 @@ func (e *Engine) gotoStep(run *model.MainBranch, step *model.ForkBranch, result 
 // failStep 记录一次真实失败，并按 MaxRetry 决定是否放弃。
 //
 // 缺陷 1 的修复点：计数只在失败时 +1，不再每轮扫描都 +1。
+// retryDelay 指数退避：2s、4s、8s… 上限 RetryMax。
+func (e *Engine) retryDelay(retry uint) time.Duration {
+	if retry <= 1 {
+		return e.opt.RetryBase
+	}
+	if retry > 20 {
+		return e.opt.RetryMax
+	}
+	d := e.opt.RetryBase << (retry - 1)
+	if d <= 0 || d > e.opt.RetryMax {
+		return e.opt.RetryMax
+	}
+	return d
+}
+
 func (e *Engine) failStep(run *model.MainBranch, step *model.ForkBranch, reason string) {
 	run.Retry++
 	exhausted := run.MaxRetry > 0 && run.Retry > run.MaxRetry
+
+	var nextTry int64
+	if !exhausted {
+		nextTry = time.Now().Add(e.retryDelay(run.Retry)).UnixMilli()
+	}
 
 	err := e.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(step).Updates(map[string]any{
@@ -334,11 +390,14 @@ func (e *Engine) failStep(run *model.MainBranch, step *model.ForkBranch, reason 
 		}).Error; err != nil {
 			return err
 		}
+		if !exhausted {
+			return tx.Model(run).Updates(map[string]any{
+				"retry":       run.Retry,
+				"next_try_ts": nextTry,
+			}).Error
+		}
 		if err := tx.Model(run).Update("retry", run.Retry).Error; err != nil {
 			return err
-		}
-		if !exhausted {
-			return nil
 		}
 		return tx.Model(run).Updates(map[string]any{
 			"done": true,
@@ -481,9 +540,15 @@ func (e *Engine) notice(run *model.MainBranch) {
 // ---- 清理 ----
 
 // gc 清理已完成的历史任务。
+// GCOnce 手动触发一次历史清理。测试与运维使用。
+func (e *Engine) GCOnce() { e.gc() }
+
 func (e *Engine) gc() {
+	cutoff := time.Now().Add(-e.opt.HistoryTTL)
+
 	var done []*model.MainBranch
-	if err := e.db.Where("done = ?", true).Preload("Branch").Find(&done).Error; err != nil {
+	if err := e.db.Where("done = ? AND updated_at < ?", true, cutoff).
+		Preload("Branch").Find(&done).Error; err != nil {
 		log.Errorf("清理任务时查询失败: %v", err)
 		return
 	}
@@ -494,6 +559,6 @@ func (e *Engine) gc() {
 		e.db.Unscoped().Delete(run)
 	}
 	if len(done) > 0 {
-		log.Infof("清理已完成任务 %d 条", len(done))
+		log.Infof("清理已完成任务 %d 条（保留 %s）", len(done), e.opt.HistoryTTL)
 	}
 }

@@ -42,7 +42,10 @@ func NewRouter(local Executor, hub *Hub, timeout time.Duration) *Router {
 func (r *Router) Exec(des, payload string, params map[string]string) (bool, string, int, error) {
 	target, remote, err := r.Resolve(des)
 	if err != nil {
-		return false, "", -1, err
+		// 目标找不到属于"这一步没成功"，不是"整个流程该终止"。
+		// 从机重启、网络抖动都会走到这里；按可重试的失败返回，
+		// 让引擎的退避机制有机会等它回来，而不是立刻把任务判死。
+		return false, err.Error(), -1, nil
 	}
 	if !remote {
 		return r.local.Exec(des, payload, params)
@@ -57,7 +60,8 @@ func (r *Router) Exec(des, payload string, params map[string]string) (bool, stri
 		Params: params,
 	}, r.timeout)
 	if err != nil {
-		return false, "", -1, fmt.Errorf("派发到节点 %s 失败: %w", target, err)
+		// 同上：派发失败是可重试的步骤失败，不是 Abort
+		return false, fmt.Sprintf("派发到节点 %s 失败: %v", target, err), -1, nil
 	}
 
 	// 与 lua/resp.lua 的契约保持一致

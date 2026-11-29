@@ -16,6 +16,16 @@ import (
 	glogger "gorm.io/gorm/logger"
 )
 
+// testOptions 测试用参数：退避压到 1ms，保持"每轮扫描都会重试"的语义。
+func testOptions() workflow.Options {
+	return workflow.Options{
+		// 纳秒级退避：保证"每一轮 RunOnce 都能立刻重试"，
+		// 同时又不改变 UnixMilli 精度下 next_try_ts 的语义
+		RetryBase: time.Nanosecond,
+		RetryMax:  time.Nanosecond,
+	}
+}
+
 // ---- 测试替身 ----
 
 type stepResult struct {
@@ -24,6 +34,8 @@ type stepResult struct {
 	stage   int
 	err     error
 	panicOn any
+	// block 非 nil 时 Exec 阻塞到关闭，用于观察"执行中"状态
+	block chan struct{}
 }
 
 type fakeExec struct {
@@ -57,6 +69,9 @@ func (f *fakeExec) Exec(des, payload string, params map[string]string) (bool, st
 	}
 	if r.panicOn != nil {
 		panic(r.panicOn)
+	}
+	if r.block != nil {
+		<-r.block
 	}
 	return r.ok, r.result, r.stage, r.err
 }
@@ -147,12 +162,13 @@ func reload(t *testing.T, db *gorm.DB, id uint) model.MainBranch {
 func TestStepsAdvanceSequentially(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	run := newRun("order-1", 3, "s1", "s2", "s3")
 	seed(t, db, run)
 
 	eng.RunOnce(context.Background())
+	eng.Wait()
 
 	got := reload(t, db, run.ID)
 	if !got.Done {
@@ -179,13 +195,14 @@ func TestRetryCountsPerFailureNotPerScan(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
 	exec.on("bad", stepResult{ok: false, result: "脚本返回失败", stage: -1})
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	run := newRun("order-2", 2, "bad")
 	seed(t, db, run)
 
 	// 第 1 次：真实失败 1 次
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got := reload(t, db, run.ID)
 	if got.Retry != 1 {
 		t.Fatalf("第 1 轮后 Retry = %d, 期望 1", got.Retry)
@@ -196,6 +213,7 @@ func TestRetryCountsPerFailureNotPerScan(t *testing.T) {
 
 	// 第 2 次
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got = reload(t, db, run.ID)
 	if got.Retry != 2 {
 		t.Fatalf("第 2 轮后 Retry = %d, 期望 2", got.Retry)
@@ -206,6 +224,7 @@ func TestRetryCountsPerFailureNotPerScan(t *testing.T) {
 
 	// 第 3 次：超过 MaxRetry(2) -> 放弃
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got = reload(t, db, run.ID)
 	if got.Retry != 3 {
 		t.Fatalf("第 3 轮后 Retry = %d, 期望 3", got.Retry)
@@ -224,7 +243,7 @@ func TestPanicIsolatesOneRun(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
 	exec.on("boom", stepResult{panicOn: "模拟脚本 panic"})
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	bad := newRun("order-bad", 0, "boom")
 	good := newRun("order-good", 0, "g1", "g2")
@@ -232,6 +251,7 @@ func TestPanicIsolatesOneRun(t *testing.T) {
 	seed(t, db, good)
 
 	eng.RunOnce(context.Background())
+	eng.Wait()
 
 	badGot := reload(t, db, bad.ID)
 	if !badGot.Done || badGot.Code != model.Crash {
@@ -258,7 +278,7 @@ func TestGotoJumpsStage(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
 	exec.on("jump", stepResult{ok: true, result: `{"status":-200}`, stage: 3})
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	run := newRun("order-goto", 0, "jump", "skip-me", "s3")
 	seed(t, db, run)
@@ -266,6 +286,7 @@ func TestGotoJumpsStage(t *testing.T) {
 
 	// 第 1 轮：执行第 1 步并跳到 stage=3
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got := reload(t, db, id)
 	if got.Stage != 3 {
 		t.Fatalf("跳转后 Stage = %d, 期望 3", got.Stage)
@@ -283,6 +304,7 @@ func TestGotoJumpsStage(t *testing.T) {
 
 	// 第 2 轮：Stage 已到末尾，标记完成
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got = reload(t, db, id)
 	if !got.Done {
 		t.Fatal("Stage 到末尾后应完成")
@@ -294,12 +316,13 @@ func TestAbortCrashesImmediately(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
 	exec.on("abort", stepResult{ok: false, err: errors.New("abort"), stage: -1})
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	run := newRun("order-abort", 5, "abort")
 	seed(t, db, run)
 
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got := reload(t, db, run.ID)
 	if !got.Done {
 		t.Fatal("abort 应立即结束")
@@ -315,12 +338,13 @@ func TestAbortCrashesImmediately(t *testing.T) {
 // TestEmptyScriptIsSkipped 验证空脚本步骤被跳过并记录 skip。
 func TestEmptyScriptIsSkipped(t *testing.T) {
 	db := openDB(t)
-	eng := workflow.NewEngine(db, newFakeChannel(), newFakeExec(), workflow.Options{})
+	eng := workflow.NewEngine(db, newFakeChannel(), newFakeExec(), testOptions())
 
 	run := newRun("order-skip", 0, "s1", "", "s3")
 	seed(t, db, run)
 
 	eng.RunOnce(context.Background())
+	eng.Wait()
 	got := reload(t, db, run.ID)
 	if !got.Done {
 		t.Fatal("应完成")
@@ -343,13 +367,20 @@ func TestEmptyScriptIsSkipped(t *testing.T) {
 func TestActiveRunsFeedLua(t *testing.T) {
 	db := openDB(t)
 	exec := newFakeExec()
-	exec.on("slow", stepResult{ok: false, result: "失败", stage: -1})
-	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{})
+	release := make(chan struct{})
+	exec.on("slow", stepResult{block: release})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
 
 	run := newRun("order-active", 99, "slow")
 	seed(t, db, run)
 
 	eng.RunOnce(context.Background())
+
+	// 步骤还在执行中，此时应能看到在途任务
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && len(eng.ActiveRuns()) == 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
 
 	active := eng.ActiveRuns()
 	if len(active) != 1 {
@@ -357,5 +388,108 @@ func TestActiveRunsFeedLua(t *testing.T) {
 	}
 	if active[0].Seq != "order-active" {
 		t.Fatalf("在途任务 seq = %q", active[0].Seq)
+	}
+
+	close(release)
+	eng.Wait()
+}
+
+// ---- 本次改造的三条行为 ----
+
+// TestRetryBackoff 失败后按退避重试，而不是下一个扫描周期立刻重试。
+//
+// 原实现：1s 扫描一次就重试一次，MaxRetry=3 也只有约 3 秒容忍度，
+// 设备短暂离线就会把任务判死。
+func TestRetryBackoff(t *testing.T) {
+	db := openDB(t)
+	exec := newFakeExec()
+	exec.on("bad", stepResult{ok: false, result: "失败", stage: -1})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, workflow.Options{
+		RetryBase: 80 * time.Millisecond,
+		RetryMax:  80 * time.Millisecond,
+	})
+
+	run := newRun("order-backoff", 3, "bad")
+	seed(t, db, run)
+
+	eng.RunOnce(context.Background())
+	eng.Wait()
+
+	got := reload(t, db, run.ID)
+	if got.Retry != 1 {
+		t.Fatalf("第 1 次失败后 Retry = %d, 期望 1", got.Retry)
+	}
+	if got.NextTryTs <= time.Now().UnixMilli() {
+		t.Fatalf("失败后应设置未来重试时间, 实际 %d", got.NextTryTs)
+	}
+
+	// 退避期内再扫，不应重试
+	eng.RunOnce(context.Background())
+	eng.Wait()
+	if got = reload(t, db, run.ID); got.Retry != 1 {
+		t.Fatalf("退避期内不应重试, Retry = %d", got.Retry)
+	}
+
+	// 等过退避期
+	time.Sleep(120 * time.Millisecond)
+	eng.RunOnce(context.Background())
+	eng.Wait()
+	if got = reload(t, db, run.ID); got.Retry != 2 {
+		t.Fatalf("退避期后应重试, Retry = %d", got.Retry)
+	}
+}
+
+// TestRunOnceDoesNotBlockOnLongTask 长任务不能阻塞调度循环。
+//
+// 原实现 RunOnce 会 wg.Wait()，一个跑几分钟的任务会把接收通道
+// （容量 5）堵死，新的下发随即卡住。
+func TestRunOnceDoesNotBlockOnLongTask(t *testing.T) {
+	db := openDB(t)
+	exec := newFakeExec()
+	release := make(chan struct{})
+	exec.on("slow", stepResult{block: release})
+	eng := workflow.NewEngine(db, newFakeChannel(), exec, testOptions())
+
+	seed(t, db, newRun("order-slow", 0, "slow"))
+
+	start := time.Now()
+	eng.RunOnce(context.Background())
+	elapsed := time.Since(start)
+
+	if elapsed > 100*time.Millisecond {
+		t.Fatalf("RunOnce 不应等待任务结束，实际耗时 %v", elapsed)
+	}
+
+	close(release)
+	eng.Wait()
+}
+
+// TestGCKeepsRecentHistory 历史任务按保留时长清理，而不是全部删除。
+func TestGCKeepsRecentHistory(t *testing.T) {
+	db := openDB(t)
+	eng := workflow.NewEngine(db, newFakeChannel(), newFakeExec(), workflow.Options{
+		HistoryTTL: time.Hour,
+	})
+
+	oldRun := newRun("old-done", 0, "s")
+	oldRun.Done = true
+	seed(t, db, oldRun)
+	// 造一条两小时前的记录（超过 TTL）
+	db.Model(oldRun).UpdateColumn("updated_at", time.Now().Add(-2*time.Hour))
+
+	newRunDone := newRun("new-done", 0, "s")
+	newRunDone.Done = true
+	seed(t, db, newRunDone)
+
+	eng.GCOnce()
+
+	var count int64
+	db.Model(&model.MainBranch{}).Where("seq = ?", "old-done").Count(&count)
+	if count != 0 {
+		t.Fatal("超过保留期的任务应被清理")
+	}
+	db.Model(&model.MainBranch{}).Where("seq = ?", "new-done").Count(&count)
+	if count != 1 {
+		t.Fatal("保留期内的任务不应被清理")
 	}
 }

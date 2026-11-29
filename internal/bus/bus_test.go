@@ -239,9 +239,13 @@ func TestRouterByModel(t *testing.T) {
 		t.Fatalf("按模型路由失败: ok=%v err=%v", ok, err)
 	}
 
-	// 不存在的模型应当立即报错
-	if _, _, _, err := r.Exec("model:nope", "s", nil); err == nil {
-		t.Fatal("未知模型应报错")
+	// 不存在的模型按可重试失败返回（节点可能只是暂时离线）
+	ok, reason, _, err := r.Exec("model:nope", "s", nil)
+	if err != nil {
+		t.Fatalf("不应返回 Abort 错误: %v", err)
+	}
+	if ok || reason == "" {
+		t.Fatalf("未知模型应失败并给出原因, ok=%v reason=%q", ok, reason)
 	}
 }
 
@@ -255,11 +259,19 @@ func TestRouterUnknown(t *testing.T) {
 	local := &fakeLocal{}
 	r := NewRouter(local, h, time.Second)
 
-	if _, _, _, err := r.Exec("node:NOPE", "s", nil); err == nil {
-		t.Fatal("不存在的节点应报错")
-	}
-	if _, _, _, err := r.Exec("随便一个字符串", "s", nil); err == nil {
-		t.Fatal("未知目标应报错")
+	// 目标不可达按"可重试的失败"返回（ok=false, err=nil），
+	// 而不是 Abort —— 从机重启不该让整个流程立刻判死。
+	for _, des := range []string{"node:NOPE", "随便一个字符串"} {
+		ok, reason, _, err := r.Exec(des, "s", nil)
+		if err != nil {
+			t.Fatalf("des=%q 不应返回 Abort 错误: %v", des, err)
+		}
+		if ok {
+			t.Fatalf("des=%q 不应成功", des)
+		}
+		if reason == "" {
+			t.Fatalf("des=%q 应给出失败原因", des)
+		}
 	}
 	if local.calls != 0 {
 		t.Fatal("未知目标不应落到本地执行")

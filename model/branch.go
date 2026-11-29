@@ -15,8 +15,8 @@ const (
 type MainBranch struct {
 	ID uint `gorm:"primarykey;autoIncrement"`
 	// Seq 唯一标识 和订单绑定
-	Seq        string `gorm:"uniqueIndex"`
-	Opt        uint
+	Seq string `gorm:"uniqueIndex"`
+	Opt uint
 	//子脚本来自于 本地下装的数据 减少数据消耗
 	Local      string
 	gorm.Model `json:"-"`
@@ -33,6 +33,8 @@ type MainBranch struct {
 	MaxRetry uint
 	//时间量状态下 是否在执行该任务  0 默认 1执行
 	Mod int
+	// NextTryTs 下次可重试的时间戳（毫秒）。失败退避用；0 表示立即可执行。
+	NextTryTs int64 `json:"-"`
 }
 
 // 分支

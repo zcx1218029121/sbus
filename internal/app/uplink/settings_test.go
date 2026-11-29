@@ -1,4 +1,4 @@
-package reportcfg
+package uplink
 
 import (
 	"sync"

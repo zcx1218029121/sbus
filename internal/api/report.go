@@ -4,8 +4,7 @@ import (
 	"encoding/json"
 
 	"trcb/global"
-	"trcb/internal/app/reportcfg"
-	"trcb/internal/north"
+	"trcb/internal/app/uplink"
 	"trcb/response"
 
 	"github.com/gin-gonic/gin"
@@ -25,7 +24,7 @@ func (a *ReportApi) Get(ctx *gin.Context) {
 
 // Update 保存并立即生效。
 func (a *ReportApi) Update(ctx *gin.Context) {
-	var req reportcfg.Settings
+	var req uplink.Settings
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		response.FailWithMessage("请求体解析失败: "+err.Error(), ctx)
 		return
@@ -84,7 +83,7 @@ func (a *ReportApi) TestScript(ctx *gin.Context) {
 		gid = global.GVA_CONFIG.Local.Number
 	}
 
-	msgs, err := north.AssembleReport(req.Script, models, gid)
+	msgs, err := uplink.Assemble(req.Script, models, gid)
 	if err != nil {
 		response.FailWithMessage(err.Error(), ctx)
 		return

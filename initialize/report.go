@@ -6,7 +6,7 @@ import (
 
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
-	"trcb/internal/app/reportcfg"
+	"trcb/internal/app/uplink"
 	"trcb/logger"
 )
 
@@ -14,7 +14,7 @@ var reportLog = logger.WithField("Report📤", "装配")
 
 // ReportConfig 装载上报配置。库里没有时用 config.toml 播种一次。
 func ReportConfig() {
-	global.GVA_REPORTCFG = reportcfg.NewHolder(reportcfg.Settings{
+	global.GVA_REPORTCFG = uplink.NewHolder(uplink.Settings{
 		FullIntervalSec:   global.GVA_CONFIG.Full.Interval,
 		FullModels:        append([]string(nil), global.GVA_CONFIG.Full.Model...),
 		ChangeIntervalSec: global.GVA_CONFIG.Mqtt.Interval,
@@ -31,7 +31,7 @@ func ReportConfig() {
 	if err == nil {
 		var models []string
 		_ = json.Unmarshal([]byte(rc.FullModels), &models)
-		global.GVA_REPORTCFG.Set(reportcfg.Settings{
+		global.GVA_REPORTCFG.Set(uplink.Settings{
 			FullIntervalSec:   rc.FullIntervalSec,
 			FullModels:        models,
 			ChangeIntervalSec: rc.ChangeIntervalSec,
@@ -54,7 +54,7 @@ func ReportConfig() {
 }
 
 // ApplyReportConfig 保存并立即生效。
-func ApplyReportConfig(s reportcfg.Settings) error {
+func ApplyReportConfig(s uplink.Settings) error {
 	raw, err := json.Marshal(s.FullModels)
 	if err != nil {
 		return err

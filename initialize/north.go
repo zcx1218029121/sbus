@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"trcb"
 
 	"trcb/conf"
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
+	"trcb/internal/app/uplink"
 	"trcb/internal/north"
 	"trcb/logger"
 )
@@ -201,4 +203,31 @@ func loadTopics(defaultReceive string) (*north.Adapter, []string) {
 	northLog.Infof("主题适配已加载：入站 %d 条（订阅 %d 个主题），出站 %d 条",
 		len(inRules), len(subs), len(outRules))
 	return ad, subs
+}
+
+// branchSink 把北向通道适配成上行数据面的通道端口。
+//
+// uplink.Sink 只要求"把这条报文发出去"，至于底层是 MQTT、HTTP 还是总线，
+// 由 north.Channel 决定。装配层负责这层粘合，app 层不感知传输。
+type branchSink struct{ ch trcb.BranchChannel }
+
+func (s branchSink) Name() string { return "north" }
+
+func (s branchSink) Send(_ context.Context, topic string, payload []byte) error {
+	if s.ch == nil {
+		return uplink.ErrNoSink
+	}
+	if topic != "" {
+		if tp, ok := s.ch.(interface {
+			PublishTo(string, []byte) error
+		}); ok {
+			return tp.PublishTo(topic, payload)
+		}
+	}
+	return s.ch.Publish(payload)
+}
+
+// NorthSink 当前北向通道作为上报通道。
+func NorthSink() uplink.Sink {
+	return branchSink{ch: global.BranchChannel}
 }

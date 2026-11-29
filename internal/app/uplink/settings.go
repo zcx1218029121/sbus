@@ -1,12 +1,8 @@
-// Package reportcfg 管理北向上报的节奏与范围。
-//
-// 原来这两项写死在 config.toml（Full.Interval / Full.Model / Mqtt.Interval），
-// 改一次要重启；现在存库、页面可改、运行时热生效。
-package reportcfg
+package uplink
 
 import "sync"
 
-// Settings 上报配置。
+// Settings 上报节奏、范围与报文组装脚本。
 type Settings struct {
 	// FullIntervalSec 全量上报间隔（秒），0 表示暂停全量上报
 	FullIntervalSec uint `json:"fullIntervalSec"`
@@ -14,7 +10,7 @@ type Settings struct {
 	FullModels []string `json:"fullModels"`
 	// ChangeIntervalSec 变化上报间隔（秒），0 表示关闭
 	ChangeIntervalSec uint `json:"changeIntervalSec"`
-	// Script 上报报文组装脚本。为空时使用内置的固定报文格式。
+	// Script 报文组装脚本。为空时使用内置的固定格式。
 	Script string `json:"script"`
 }
 
@@ -46,9 +42,7 @@ type Holder struct {
 }
 
 // NewHolder 创建持有者。
-func NewHolder(init Settings) *Holder {
-	return &Holder{v: init.Clone()}
-}
+func NewHolder(init Settings) *Holder { return &Holder{v: init.Clone()} }
 
 // Get 当前配置。
 func (h *Holder) Get() Settings {

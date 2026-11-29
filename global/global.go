@@ -10,7 +10,7 @@ import (
 	cfgsvc "trcb/internal/adapter/store/config"
 	"trcb/internal/app/configsvc"
 	"trcb/internal/app/jobs"
-	"trcb/internal/app/reportcfg"
+	"trcb/internal/app/uplink"
 
 	"trcb/internal/bus"
 	"trcb/internal/north"
@@ -38,7 +38,7 @@ var (
 	// GVA_CFGSVC 配置写入服务（校验 -> 落库 -> 热应用）
 	GVA_CFGSVC *configsvc.Service
 	// GVA_REPORTCFG 北向上报节奏与范围（热更新）
-	GVA_REPORTCFG *reportcfg.Holder
+	GVA_REPORTCFG *uplink.Holder
 	// GVA_JOBSTORE 任务定义存储；GVA_JOBSCHED 定时调度器
 	GVA_JOBSTORE *jobs.Store
 	GVA_JOBSCHED *jobs.Scheduler
@@ -108,4 +108,4 @@ func GetNorth() *north.Gateway {
 var ApplyNorthConfig func(cfg conf.North) error
 
 // ApplyReportConfig 由装配层注入：保存上报配置后立即生效。
-var ApplyReportConfig func(s reportcfg.Settings) error
+var ApplyReportConfig func(s uplink.Settings) error

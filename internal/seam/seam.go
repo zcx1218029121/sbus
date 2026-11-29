@@ -1,0 +1,218 @@
+// Package seam 是"接缝"：把任意报文格式与标准 JSON 互相转换。
+//
+// 南向协议驱动把设备字节翻译成点位（已在上游完成），这里负责北向的两端：
+//
+//	出站（上行）  标准 JSON  --脚本-->  平台报文
+//	入站（控制）  平台报文  --脚本-->  标准 JSON
+//
+// 存在的理由：电网协议、平台私有协议这类东西，格式无穷无尽。
+// 只要它们最终能变成 JSON，就能在这里用一段 Lua 接住，
+// 上报与控制都不必为每种平台重新开发。
+package seam
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	lua "github.com/yuin/gopher-lua"
+)
+
+// Timeout 单段脚本的执行上限。转换不该做重活，超时直接判失败。
+const Timeout = 300 * time.Millisecond
+
+// Out 一条要发出去的报文。
+type Out struct {
+	Topic   string
+	Payload []byte
+}
+
+// Run 在受限环境里执行一段转换脚本，返回脚本的返回值（Go 结构）。
+//
+// globals 会被注入为脚本的全局变量；脚本通过 return 返回结果。
+func Run(script string, globals map[string]any) (any, error) {
+	if strings.TrimSpace(script) == "" {
+		return nil, errors.New("脚本为空")
+	}
+
+	L := lua.NewState()
+	defer L.Close()
+
+	for k, v := range globals {
+		L.SetGlobal(k, toLua(L, v))
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	defer cancel()
+	L.SetContext(ctx)
+
+	if err := L.DoString(script); err != nil {
+		if ctx.Err() != nil {
+			return nil, errors.New("脚本执行超时")
+		}
+		return nil, err
+	}
+
+	lv := L.Get(-1)
+	if lv == nil || lv == lua.LNil || lv == lua.LFalse {
+		return nil, nil
+	}
+	return fromLua(lv), nil
+}
+
+// RunOut 执行出站转换，返回若干条待发送报文。
+//
+// 脚本返回 { topic=..., data=... } 或其数组；返回 nil 表示不发。
+func RunOut(script string, globals map[string]any) ([]Out, error) {
+	v, err := Run(script, globals)
+	if err != nil {
+		return nil, err
+	}
+	if v == nil {
+		return nil, nil
+	}
+
+	var out []Out
+	for _, item := range flatten(v) {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			// 脚本直接返回了报文内容：没有主题，交给调用方的默认主题
+			out = append(out, Out{Payload: mustJSON(item)})
+			continue
+		}
+
+		topic, _ := obj["topic"].(string)
+		data, hasData := obj["data"]
+		if !hasData {
+			data = obj // 没写 data 就把整个返回值当报文
+		}
+		out = append(out, Out{Topic: topic, Payload: mustJSON(data)})
+	}
+	return out, nil
+}
+
+// Decode 把原始字节解成通用结构交给脚本。非 JSON 时返回原文。
+func Decode(raw []byte) any {
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return string(raw)
+	}
+	return v
+}
+
+// NormalizeTask 修正常见的空表歧义。
+//
+// Lua 里 `Branch = {}` 是空表，无法与空对象区分；而标准任务的 Branch 是数组。
+// 不修正的话，脚本写 `Branch = {}` 会在反序列化时报
+// "cannot unmarshal object into []*model.ForkBranch"。
+func NormalizeTask(v any) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	if b, exists := m["Branch"]; exists {
+		if obj, isMap := b.(map[string]any); isMap && len(obj) == 0 {
+			m["Branch"] = []any{}
+		}
+	}
+	return m
+}
+
+func toLua(L *lua.LState, v any) lua.LValue {
+	switch x := v.(type) {
+	case nil:
+		return lua.LNil
+	case bool:
+		return lua.LBool(x)
+	case float64:
+		return lua.LNumber(x)
+	case int:
+		return lua.LNumber(x)
+	case int64:
+		return lua.LNumber(x)
+	case uint:
+		return lua.LNumber(x)
+	case string:
+		return lua.LString(x)
+	case []any:
+		t := L.NewTable()
+		for i, item := range x {
+			t.RawSetInt(i+1, toLua(L, item))
+		}
+		return t
+	case map[string]any:
+		t := L.NewTable()
+		for k, item := range x {
+			t.RawSetString(k, toLua(L, item))
+		}
+		return t
+	default:
+		return lua.LString(fmt.Sprint(v))
+	}
+}
+
+func fromLua(lv lua.LValue) any {
+	switch lv.Type() {
+	case lua.LTNil:
+		return nil
+	case lua.LTBool:
+		return lua.LVAsBool(lv)
+	case lua.LTNumber:
+		return float64(lv.(lua.LNumber))
+	case lua.LTString:
+		return lv.String()
+	case lua.LTTable:
+		t := lv.(*lua.LTable)
+		maxN := t.MaxN()
+		if maxN > 0 && maxN == t.Len() {
+			arr := make([]any, 0, maxN)
+			for i := 1; i <= maxN; i++ {
+				arr = append(arr, fromLua(t.RawGetInt(i)))
+			}
+			return arr
+		}
+		obj := map[string]any{}
+		t.ForEach(func(k, v lua.LValue) {
+			obj[k.String()] = fromLua(v)
+		})
+		return obj
+	default:
+		return lv.String()
+	}
+}
+
+// flatten 把返回值拆成若干条（脚本可以直接返回数组）。
+func flatten(v any) []any {
+	arr, ok := v.([]any)
+	if !ok {
+		return []any{v}
+	}
+	return arr
+}
+
+func mustJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return []byte("null")
+	}
+	return b
+}
+
+// Plain 把任意 Go 结构转成 JSON 通用结构（map/slice/基础类型）。
+//
+// toLua 只认 map[string]any 与 []any；直接传结构体切片的会掉进兜底分支
+// 变成字符串。交给脚本的数据先过一遍这里，脚本里才能正常按下标取值。
+func Plain(v any) (any, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

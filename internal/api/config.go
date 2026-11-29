@@ -19,7 +19,17 @@ type ConfigApi struct{}
 func cfgSvc() *configsvc.Service { return global.GVA_CFGSVC }
 
 // ListModels 列出全部物模型（含点位）。
+// ListModels 物模型列表。
+//
+// 默认只返回本机配置库里的模型（配置编辑面就该只看本机）。
+// 带 scope=all 时返回合并结果，每项带 source（local/remote）与 node，
+// 供"需要选到从机模型"的下拉使用（编排点位、全量上报等）。
 func (a *ConfigApi) ListModels(ctx *gin.Context) {
+	if ctx.Query("scope") == "all" {
+		response.OkWithData(mergedModels(true), ctx)
+		return
+	}
+
 	svc := cfgSvc()
 	if svc == nil {
 		response.FailWithMessage("配置服务未初始化", ctx)

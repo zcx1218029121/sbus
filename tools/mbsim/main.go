@@ -1,12 +1,7 @@
-// mbsim 是一个虚拟串口 Modbus RTU 从站，用于在没有硬件时冒烟测试采集链路。
-//
-// 它在 macOS/Linux 上创建一个伪终端（PTY），把从设备路径打印出来，
-// 然后在该路径上扮演一个 Modbus 从站：
-//
-//	功能码 0x03 / 0x04  读保持/输入寄存器
-//	功能码 0x06         写单个寄存器
-//
-// 寄存器初值固定为 1000+i，便于断言。
+//go:build darwin
+
+// mbsim 只在 macOS 上构建：PTY 的几处 ioctl（TIOCPTYGRANT 等）
+// 是 Darwin 专有的，Linux 用的是另一套（TIOCGPTN / TIOCSPTLCK）。
 package main
 
 import (

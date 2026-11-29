@@ -44,3 +44,6 @@ curl -s http://127.0.0.1:18099/api/v1/live
 
 - 每个 `Read` 当作一个完整 RTU 帧处理，不做流式拆包
 - 只支持 0x03/0x04/0x06
+
+> 注意：mbsim 只在 macOS 上构建。它用到的 PTY ioctl（`TIOCPTYGRANT` 等）
+> 是 Darwin 专有的，Linux 上 `go build ./...` 会自动跳过这个工具。

@@ -12,10 +12,13 @@ import (
 
 // 创建 执行器
 func Execution() {
-	// lua 相关设置
-	if global.GVA_CONFIG.BranchMannager.Type == 0 {
-		path()
-	}
+	// Lua 环境必须无条件初始化。
+	//
+	// 原来只在 BranchMannager.Type == 0（MQTT 模式）时才设置 LUA_PATH，
+	// 但计算点（Point.Ca）的求值发生在采集循环里，与上报走 MQTT 还是
+	// HTTP 回调毫无关系。走 HTTP 模式时 LUA_PATH 为空，所有计算点都会
+	// 因为 require("resp") 失败而恒为 0。
+	path()
 	execution()
 
 }

@@ -290,25 +290,7 @@ func (d *deviceModel) ReadLoop() error {
 				stats = 1
 			}
 			l.PreloadModule("context", vm.Loader)
-			for _, p := range d.Points {
-				if p.Ca != "" {
-					payload := global.LUA_PATH + Request + p.Ca
-					err = l.DoString(payload)
-					if err != nil {
-						p.StrValue = err.Error()
-						resp.Points = append(resp.Points, p)
-						continue
-					}
-					floatvar, err := strconv.ParseFloat(l.Get(-1).String(), 64)
-					if err != nil {
-						p.StrValue = err.Error()
-						resp.Points = append(resp.Points, p)
-					} else {
-						p.Value = floatvar
-						resp.Points = append(resp.Points, p)
-					}
-				}
-			}
+			resp.Points = append(resp.Points, computePoints(l, d.Points, resp.Points)...)
 			//对于超时的模型加入 慢队列 避免 采集离线导致的问题
 			for _, resPoint := range resp.Points {
 				if resPoint.Code != 0 {
@@ -363,4 +345,47 @@ func NewDeviceModel(dev trcb.Device, model trcb.Model, store trcb.StatusStorage,
 		pm[p.ID] = p
 	}
 	return &deviceModel{Device: dev, Model: model, StatusStorage: store, pointMap: pm, Params: params, slowPoint: make(map[string]*trcb.PointWapper)}
+}
+
+// computePoints 求值本轮的计算点（Point.Ca），返回新增的点位。
+//
+// dm 是本轮采集值的 Lua 表，键为点位 ID，例如 dm['1#SOC']。
+// 计算点按顺序求值并即时写回 dm，因此计算点之间可以互相引用。
+//
+// 注意：这里必须把采集结果注入 dm。历史上这段代码只执行了 Ca 表达式，
+// 却从未定义 dm，导致所有引用 dm[...] 的计算点都会 Lua 运行时报错、
+// 取值恒为 0（错误信息落在 StrValue 里）。
+func computePoints(l *lua.LState, defs []trcb.Point, readings []trcb.Point) []trcb.Point {
+	dm := l.NewTable()
+	for _, r := range readings {
+		dm.RawSetString(r.ID, lua.LNumber(r.Value))
+	}
+	l.SetGlobal("dm", dm)
+
+	var out []trcb.Point
+	for _, p := range defs {
+		if p.Ca == "" {
+			continue
+		}
+
+		if err := l.DoString(global.LUA_PATH + Request + p.Ca); err != nil {
+			p.StrValue = err.Error()
+			out = append(out, p)
+			continue
+		}
+
+		v, err := strconv.ParseFloat(l.Get(-1).String(), 64)
+		if err != nil {
+			p.StrValue = err.Error()
+			out = append(out, p)
+			continue
+		}
+
+		p.Value = v
+		out = append(out, p)
+
+		// 即时写回，允许后面的计算点引用它
+		dm.RawSetString(p.ID, lua.LNumber(v))
+	}
+	return out
 }

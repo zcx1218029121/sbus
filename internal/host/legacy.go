@@ -120,7 +120,18 @@ func (Legacy) DeleteParam(key string) error {
 
 // ---- 编排运行时 ----
 
-func (Legacy) ActiveBranches() []*model.MainBranch { return global.GVA_BACH }
+// activeRuns 由编排运行时注入。启动阶段绑定一次，之后只读。
+var activeRuns func() []*model.MainBranch
+
+// BindActiveRuns 绑定在途任务来源，取代对 global.GVA_BACH 的依赖。
+func BindActiveRuns(f func() []*model.MainBranch) { activeRuns = f }
+
+func (Legacy) ActiveBranches() []*model.MainBranch {
+	if activeRuns != nil {
+		return activeRuns()
+	}
+	return global.GVA_BACH
+}
 
 // SetBranchMod 修正了原实现的取库错误：MainBranch 在 branch.db 里，
 // 原代码用的是从未赋值的 global.GVA_DB。

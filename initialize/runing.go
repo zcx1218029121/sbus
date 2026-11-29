@@ -3,12 +3,14 @@ package initialize
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"sync"
 	"time"
 	"trcb"
 	"trcb/core"
 	"trcb/global"
-	"trcb/internal/branch"
+	"trcb/internal/app/workflow"
+	"trcb/internal/host"
 	"trcb/logger"
 	"trcb/model"
 )
@@ -16,9 +18,20 @@ import (
 var Log = logger.WithField("Runing🤵", "协程管理器")
 
 func Run() {
+	// 编排运行时：只负责把 Lua 流程跑起来，不承载业务序列
+	engine := workflow.NewEngine(global.GVA_Branchdb, global.BranchChannel, global.Execution, workflow.Options{
+		// 原实现：Local.Log != "debug" 时上送前清空脚本正文
+		KeepScripts: global.GVA_CONFIG.Local.Log == "debug",
+		OnRestart: func() {
+			global.Exit <- os.Interrupt
+		},
+	})
+	// 让 Lua 的 getBachAll 看到在途任务，替代原来的 global.GVA_BACH
+	host.BindActiveRuns(engine.ActiveRuns)
+
 	runWithName(map[string]func(){
 		"充电检查  ": core.ChargeCheck,
-		"分支调度器 ": branch.NewBranchMannager(global.GVA_Branchdb, global.BranchChannel, global.Execution).Start,
+		"分支调度器 ": func() { engine.Start(context.Background()) },
 		"全量数据上报": ReportPoint,
 		"数据变动上送": ReportOnChange,
 	})

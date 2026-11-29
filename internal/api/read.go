@@ -512,7 +512,7 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 				mid = "0"
 			}
 			//关闭单仓逆变
-			Write(mid, string(rune(i))+"#SeriesConnection", 0)
+			Write(mid, strconv.Itoa(i)+"#SeriesConnection", 0)
 		}
 		response.OkWithData(start, ctx)
 		//逆变器在线状态
@@ -536,7 +536,7 @@ func (r *ReadApi) StartVTG(ctx *gin.Context) {
 								mid = "0"
 							}
 							//关闭单仓逆变
-							Write(mid, string(rune(i))+"#SeriesConnection", 0)
+							Write(mid, strconv.Itoa(i)+"#SeriesConnection", 0)
 						}
 						response.OkWithData(start, ctx)
 					}

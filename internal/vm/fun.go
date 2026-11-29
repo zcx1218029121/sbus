@@ -10,12 +10,10 @@ import (
 	"strconv"
 	"time"
 	"trcb"
-	"trcb/global"
 	"trcb/logger"
 	"trcb/model"
 
 	lua "github.com/yuin/gopher-lua"
-	"gorm.io/gorm"
 )
 
 type LogEntry struct {
@@ -53,8 +51,7 @@ func (f *Fun) Do() (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		//global.LUA_PATH + Request + f.Payload
-		payload := fmt.Sprintf("%s %s %s", global.LUA_PATH, Request, f.Payload)
+		payload := fmt.Sprintf("%s %s %s", host().LuaPath(), Request, f.Payload)
 		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
@@ -80,8 +77,7 @@ func (f *Fun) DoWithValues(value float64) (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		//global.LUA_PATH + Request + f.Payload
-		payload := fmt.Sprintf("%s %s %s", global.LUA_PATH, Request, f.Payload)
+		payload := fmt.Sprintf("%s %s %s", host().LuaPath(), Request, f.Payload)
 		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
@@ -112,7 +108,7 @@ func (f *Fun) DoWithContext(ctx context.Context) (H, error) {
 
 	var err error
 	if f.Payload != "" {
-		payload := global.LUA_PATH + Request + f.Payload
+		payload := host().LuaPath() + Request + f.Payload
 		err = l.DoString(payload)
 	} else if f.Path != "" {
 		err = l.DoFile(f.Path)
@@ -196,8 +192,8 @@ func CheckBatter(L *lua.LState) int {
 	// 获取参数
 	status := lua.LVAsNumber(L.Get(1))
 	// 查询用户名为root的用户是否存在
-	var user model.User
-	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+	user, err := host().RootUser()
+	if err != nil {
 		logger.Info("Failed to find user with username 'root': ", err)
 		// 返回错误信息
 		L.Push(lua.LString(err.Error()))
@@ -205,7 +201,7 @@ func CheckBatter(L *lua.LState) int {
 	}
 
 	//对数据库进行更新
-	if err := global.GVA_USER_DB.Model(&user).Update("check_status", status).Error; err != nil {
+	if err := host().UpdateUserFields(user, map[string]interface{}{"check_status": status}); err != nil {
 		// Handle the error
 		logger.Info("Failed to update check_status: ", err)
 		// 返回错误信息
@@ -215,7 +211,7 @@ func CheckBatter(L *lua.LState) int {
 	// 构建返回的Lua表
 	result := L.NewTable()
 	result.RawSetString("status", lua.LString(status.String()))
-	result.RawSetString("gid", lua.LString(global.GVA_CONFIG.Local.Number))
+	result.RawSetString("gid", lua.LString(host().DeviceID()))
 	// 推送返回的Lua表
 	L.Push(result)
 	return 1
@@ -224,8 +220,8 @@ func CheckBatter(L *lua.LState) int {
 // 获取设置表数据信息
 func getUser(L *lua.LState) int {
 	// 查询用户名为root的用户是否存在
-	var user model.User
-	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+	user, err := host().RootUser()
+	if err != nil {
 		logger.Info("Failed to find user with username 'root': ", err)
 		// 返回错误信息
 		L.Push(lua.LString(err.Error()))
@@ -249,23 +245,22 @@ func publish(L *lua.LState) int {
 	qos := lua.LVAsNumber(L.Get(2))
 	re := lua.LVAsBool(L.Get(3))
 	content := L.Get(4)
-	global.GVA_CLI.Publish(topic, byte(qos), re, content)
+	_ = host().Publish(topic, byte(qos), re, content)
 	return 0
 }
 
 // 插入有序充电
 func OrderlyCharging(L *lua.LState) int {
-	var user model.User
-	//获取用户名
-	name := L.Get(1).String()
+	// 历史脚本仍会传用户名，但原实现固定操作 root，这里保持行为不变
+	_ = L.Get(1).String()
 	//StartTs 开始时间Day
 	StartTs := lua.LVAsNumber(L.Get(2))
 	//EndTs  结束时间Day
 	EndTs := lua.LVAsNumber(L.Get(3))
 	//NoChargeTimes 时间戳秒
 	NoChargeTimes := L.Get(4).String()
-	user.Username = name
-	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+	user, err := host().RootUser()
+	if err != nil {
 		L.Push(lua.LString("The user could not be found. The cabinet is not installed 'root': " + err.Error()))
 		return 1
 	}
@@ -275,7 +270,7 @@ func OrderlyCharging(L *lua.LState) int {
 	user.EndTs = int64(EndTs)
 	//时间戳秒
 	user.NoChargeTimes = NoChargeTimes
-	if err := global.GVA_USER_DB.Updates(&user).Error; err != nil {
+	if err := host().UpdateUserStruct(user); err != nil {
 		// 处理更新密码时的错误
 		L.Push(lua.LString("Orderly charge write failure>>>>" + err.Error()))
 		return 1
@@ -285,7 +280,6 @@ func OrderlyCharging(L *lua.LState) int {
 	}
 }
 func UandIUserDb(L *lua.LState) int {
-	var user model.User
 	phone := L.Get(1).String()
 	name := L.Get(2).String()
 	pwd := L.Get(3).String()
@@ -298,12 +292,12 @@ func UandIUserDb(L *lua.LState) int {
 		tab.RawSet(lua.LString("phone"), lua.LString(phone))
 		tab.RawSet(lua.LString("name"), lua.LString(name))
 		tab.RawSet(lua.LString("password"), lua.LString(err.Error()))
-		tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+		tab.RawSet(lua.LString("gid"), lua.LString(host().DeviceID()))
 		L.Push(tab)
 		return 1
 	}
 	// 查询用户
-	error := global.GVA_USER_DB.Where("username = ?", name).First(&user).Error
+	user, error := host().UserByName(name)
 	if error != nil {
 		return handleError(error)
 	}
@@ -317,7 +311,7 @@ func UandIUserDb(L *lua.LState) int {
 		logger.Info("传入值为:", phone)
 		user.Phone = phone
 	}
-	if err := global.GVA_USER_DB.Save(&user).Error; err != nil {
+	if err := host().SaveUser(user); err != nil {
 		logger.Info("Failed to update user's password: ", err)
 		return handleError(err)
 	}
@@ -325,7 +319,7 @@ func UandIUserDb(L *lua.LState) int {
 	// }
 	tab.RawSet(lua.LString("phone"), lua.LString(phone))
 	tab.RawSet(lua.LString("name"), lua.LString(name))
-	tab.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+	tab.RawSet(lua.LString("gid"), lua.LString(host().DeviceID()))
 	L.Push(tab)
 	return 1
 }
@@ -334,8 +328,8 @@ func Updateadd(L *lua.LState) int {
 	// 获取参数
 	address := L.Get(1).String()
 	// 查询用户名为root的用户是否存在
-	var user model.User
-	if err := global.GVA_USER_DB.Where("username = ?", "root").First(&user).Error; err != nil {
+	user, err := host().RootUser()
+	if err != nil {
 		logger.Info("Failed to find user with username 'root': ", err)
 		// 返回错误信息
 		L.Push(lua.LString(err.Error()))
@@ -347,7 +341,7 @@ func Updateadd(L *lua.LState) int {
 		updateFields["address"] = address
 	}
 	// 更新用户的地址和电话
-	if err := global.GVA_USER_DB.Model(&user).Updates(updateFields).Error; err != nil {
+	if err := host().UpdateUserFields(user, updateFields); err != nil {
 		logger.Info("Failed to update address and phone: ", err)
 		// 返回错误信息
 		L.Push(lua.LString(err.Error()))
@@ -356,7 +350,7 @@ func Updateadd(L *lua.LState) int {
 	// 构建返回的Lua表
 	result := L.NewTable()
 	result.RawSetString("address", lua.LString(address))
-	result.RawSetString("gid", lua.LString(global.GVA_CONFIG.Local.Number))
+	result.RawSetString("gid", lua.LString(host().DeviceID()))
 	// 推送返回的Lua表
 	L.Push(result)
 	return 1
@@ -365,7 +359,7 @@ func Updateadd(L *lua.LState) int {
 // 1 模型id
 func getModel(L *lua.LState) int {
 	key := L.Get(-1).String()
-	model, ok := global.GVA_STORE.Get(key)
+	model, ok := host().Model(key)
 	if !ok {
 		L.Push(L.NewTable())
 	} else {
@@ -394,7 +388,7 @@ func getModel(L *lua.LState) int {
 
 func getModeldev(L *lua.LState) int {
 	key := L.Get(-1).String()
-	model, ok := global.GVA_API.GetModel(key)
+	model, ok := host().UpstreamModel(key)
 	if !ok {
 		L.Push(L.NewTable())
 	} else {
@@ -429,7 +423,7 @@ func write(L *lua.LState) int {
 	mid := L.Get(1).String()
 	pid := L.Get(2).String()
 	value := lua.LVAsNumber(L.Get(3))
-	if dm, ok := global.GVA_DMS.Get(mid); ok {
+	if dm, ok := host().Device(mid); ok {
 		resp, err := dm.Write(&trcb.LogicFrame{Cmd: trcb.Write, Points: []trcb.Point{{ID: pid, Value: float64(value)}}})
 		if err != nil {
 			L.Push(lua.LNumber(2))
@@ -471,7 +465,7 @@ func check(L *lua.LState) int {
 		}
 
 		time.Sleep(time.Duration(intv) * time.Millisecond)
-		model, ok := global.GVA_STORE.Get(mid)
+		model, ok := host().Model(mid)
 		if !ok {
 			L.Push(lua.LNumber(1))
 			return 1
@@ -504,7 +498,7 @@ func checkNot(L *lua.LState) int {
 		}
 
 		time.Sleep(time.Duration(intv) * time.Millisecond)
-		model, ok := global.GVA_STORE.Get(mid)
+		model, ok := host().Model(mid)
 		if !ok {
 			L.Push(lua.LNumber(1))
 			return 1
@@ -529,7 +523,7 @@ func wait(L *lua.LState) int {
 }
 
 func reset(L *lua.LState) int {
-	global.Barriers.Reset()
+	host().ResetBarrier()
 	return 0
 }
 
@@ -538,10 +532,10 @@ func set(L *lua.LState) int {
 	key := L.Get(1).String()
 	value := L.Get(2).String()
 	params := &model.Param{Key: key, Value: value}
-	param, err := global.GVA_PARAMS.GetParam(key)
+	param, err := host().Param(key)
 	if err != nil {
-		if err == gorm.ErrRecordNotFound {
-			err := global.GVA_PARAMS.Insert(params)
+		if errors.Is(err, ErrNotFound) {
+			err := host().InsertParam(params)
 			if err != nil {
 				L.Push(lua.LNumber(0))
 			}
@@ -553,7 +547,7 @@ func set(L *lua.LState) int {
 		return 1
 	}
 	param.Value = value
-	err = global.GVA_PARAMS.UpdateParamById(param)
+	err = host().SaveParam(param)
 
 	if err != nil {
 		L.Push(lua.LNumber(1))
@@ -565,7 +559,7 @@ func set(L *lua.LState) int {
 func get(L *lua.LState) int {
 	key := L.Get(1).String()
 	tab := L.NewTable()
-	param, err := global.GVA_PARAMS.GetParam(key)
+	param, err := host().Param(key)
 	if err != nil {
 		tab.RawSet(lua.LString("has"), lua.LFalse)
 		L.Push(tab)
@@ -580,7 +574,7 @@ func get(L *lua.LState) int {
 }
 func del(L *lua.LState) int {
 	key := L.Get(1).String()
-	err := global.GVA_PARAMS.DeleteParam(key)
+	err := host().DeleteParam(key)
 	if err != nil {
 		L.Push(lua.LNumber(1))
 		return 1
@@ -593,13 +587,13 @@ func del(L *lua.LState) int {
 func getBachAll(L *lua.LState) int {
 	tabAll := L.NewTable()
 	arr := L.NewTable()
-	for _, model := range global.GVA_BACH {
+	for _, model := range host().ActiveBranches() {
 		tab := L.NewTable()
-		tab.RawSet(lua.LString("id"), lua.LString(rune(model.ID)))
+		tab.RawSet(lua.LString("id"), lua.LString(strconv.FormatUint(uint64(model.ID), 10)))
 		tab.RawSet(lua.LString("seq"), lua.LString(model.Seq))
 		tab.RawSet(lua.LString("parms"), lua.LString(model.Params))
-		tab.RawSet(lua.LString("mod"), lua.LString(rune(model.Mod)))
-		arr.RawSet(lua.LString(model.ID), tab)
+		tab.RawSet(lua.LString("mod"), lua.LString(strconv.Itoa(model.Mod)))
+		arr.RawSet(lua.LString(strconv.FormatUint(uint64(model.ID), 10)), tab)
 	}
 	tabAll.RawSet(lua.LString("mainBach"), tabAll)
 	L.Push(tabAll)
@@ -610,7 +604,7 @@ func getBachAll(L *lua.LState) int {
 func setBachBySeq(L *lua.LState) int {
 	seq := L.Get(1).String()
 	value := lua.LVAsNumber(L.Get(2))
-	global.GVA_DB.Model(&model.MainBranch{}).Where("seq=?", seq).Update("mod", value)
+	_ = host().SetBranchMod(seq, int(value))
 	return 1
 }
 
@@ -625,7 +619,7 @@ func getBatters(L *lua.LState) int {
 	time := currentTime.Format("2006-01-02 15:04:05")
 	//指定召测仓室
 	bid := L.Get(1).String()
-	resp := cleaning(global.GVA_STORE.All())
+	resp := cleaning(host().AllModels())
 	tabAll := L.NewTable()
 	arr := L.NewTable()
 	if bid != "0" {
@@ -634,12 +628,12 @@ func getBatters(L *lua.LState) int {
 			if v.ID == bid {
 				for _, a := range v.Points {
 					tab := L.NewTable()
-					tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
+					tab.RawSet(lua.LString("id"), lua.LString(strconv.Itoa(int(a.ID))))
 					tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
 					tab.RawSet(lua.LString("name"), lua.LString(a.Name))
-					tab.RawSet(lua.LString("type"), lua.LString(a.Type))
+					tab.RawSet(lua.LString("type"), lua.LString(fmt.Sprint(a.Type)))
 					tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
-					tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
+					tab.RawSet(lua.LString("val"), lua.LString(strconv.FormatFloat(a.Val, 'f', -1, 64)))
 					arr.RawSet(lua.LString("points"), tab)
 				}
 				arr.RawSet(lua.LString("id"), lua.LString(v.ID))
@@ -647,7 +641,7 @@ func getBatters(L *lua.LState) int {
 				tabAll.RawSet(lua.LString("data"), arr)
 			}
 		}
-		tabAll.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+		tabAll.RawSet(lua.LString("gid"), lua.LString(host().DeviceID()))
 		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
 	} else {
 		for _, v := range resp.Data {
@@ -659,12 +653,12 @@ func getBatters(L *lua.LState) int {
 			if id >= 1 && id <= 15 {
 				for _, a := range v.Points {
 					tab := L.NewTable()
-					tab.RawSet(lua.LString("id"), lua.LString(rune(a.ID)))
+					tab.RawSet(lua.LString("id"), lua.LString(strconv.Itoa(int(a.ID))))
 					tab.RawSet(lua.LString("tData"), lua.LString(a.TData))
 					tab.RawSet(lua.LString("name"), lua.LString(a.Name))
 					tab.RawSet(lua.LString("type"), lua.LString(fmt.Sprint(a.Type)))
 					tab.RawSet(lua.LString("strVal"), lua.LString(a.StrVal))
-					tab.RawSet(lua.LString("val"), lua.LString(rune(a.Val)))
+					tab.RawSet(lua.LString("val"), lua.LString(strconv.FormatFloat(a.Val, 'f', -1, 64)))
 					arr.RawSet(lua.LString("points"), tab)
 				}
 				arr.RawSet(lua.LString("id"), lua.LString(v.ID))
@@ -672,7 +666,7 @@ func getBatters(L *lua.LState) int {
 				tabAll.RawSet(lua.LString("data"), arr)
 			}
 		}
-		tabAll.RawSet(lua.LString("gid"), lua.LString(global.GVA_CONFIG.Local.Number))
+		tabAll.RawSet(lua.LString("gid"), lua.LString(host().DeviceID()))
 		tabAll.RawSet(lua.LString("gtime"), lua.LString(time))
 	}
 	L.Push(tabAll)
@@ -736,7 +730,7 @@ func cleaning(md []*trcb.Model) *model.Repost {
 	gmap := groupData(md)
 	result := cleanGroupedData(gmap)
 	respt := model.Repost{
-		Gid:   global.GVA_CONFIG.Local.Number,
+		Gid:   host().DeviceID(),
 		GTime: time.Now(),
 		Data:  result,
 	}

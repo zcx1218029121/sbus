@@ -9,6 +9,7 @@ import (
 	"trcb/core"
 	"trcb/global"
 	"trcb/initialize"
+	"trcb/internal/host"
 
 	// 引入modbus解析驱动
 	_ "trcb/mb"
@@ -38,6 +39,8 @@ func main() {
 	global.GVA_VP = core.Viper()
 	initialize.Logger()
 	initialize.DB()
+	// 安装 Lua 宿主机：脚本能力的唯一入口，替代包级全局变量
+	host.Install()
 	initialize.Execution()
 	initialize.BranchChannel()
 	global.GVA_DS = core.BuildDevices(global.GVA_CONFIG.Devices)

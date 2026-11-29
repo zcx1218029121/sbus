@@ -4,10 +4,16 @@
 const BASE = '/api/v1'
 
 async function request(path, options = {}) {
-  const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
+  let res
+  try {
+    res = await fetch(BASE + path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    })
+  } catch (e) {
+    throw new Error('无法连接服务')
+  }
+
   if (!res.ok && res.status !== 200) {
     throw new Error(`HTTP ${res.status}`)
   }
@@ -16,7 +22,7 @@ async function request(path, options = {}) {
   try {
     body = await res.json()
   } catch (e) {
-    throw new Error('响应不是合法 JSON')
+    throw new Error('服务返回异常（连接可能已断开）')
   }
 
   if (body.code !== 200) {
@@ -44,6 +50,7 @@ export const api = {
       body: JSON.stringify(model),
     }),
   listChannels: () => request('/channels'),
+  liveSnapshot: () => request('/live'),
 }
 
 // 点位类型，与 trcb.Type 一一对应

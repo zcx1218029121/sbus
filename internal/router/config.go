@@ -19,6 +19,9 @@ func (s *ConfigRouter) Init(group *gin.RouterGroup) {
 	v1.PUT("/models/:id", api.ApiGroupApp.ConfigApi.PutModel)
 	v1.DELETE("/models/:id", api.ApiGroupApp.ConfigApi.DeleteModel)
 
+	// 运行时只读视图：当前值快照，不触发采集
+	v1.GET("/live", api.ApiGroupApp.LiveApi.Snapshot)
+
 	// 通道（只读）
 	v1.GET("/channels", api.ApiGroupApp.ConfigApi.ListChannels)
 }

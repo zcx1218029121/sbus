@@ -3,12 +3,14 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Models from './views/Models.vue'
 import ModelEdit from './views/ModelEdit.vue'
 import Channels from './views/Channels.vue'
+import Live from './views/Live.vue'
 
 const routes = [
   { path: '/', redirect: '/models' },
   { path: '/models', name: 'models', component: Models, meta: { title: '物模型' } },
   { path: '/models/new', name: 'model-new', component: ModelEdit, meta: { title: '新建物模型' } },
   { path: '/models/:id', name: 'model-edit', component: ModelEdit, meta: { title: '编辑物模型' } },
+  { path: '/live', name: 'live', component: Live, meta: { title: '实时值' } },
   { path: '/channels', name: 'channels', component: Channels, meta: { title: '通道' } },
   { path: '/:pathMatch(.*)*', redirect: '/models' },
 ]

@@ -7,6 +7,7 @@ const route = useRoute()
 // 侧边栏高亮：编辑页归属于"物模型"
 const activeMenu = computed(() => {
   if (route.path.startsWith('/models')) return '/models'
+  if (route.path === '/live') return '/live'
   if (route.path.startsWith('/channels')) return '/channels'
   return route.path
 })
@@ -29,6 +30,7 @@ const activeMenu = computed(() => {
         style="border-right: none"
       >
         <el-menu-item index="/models">物模型</el-menu-item>
+        <el-menu-item index="/live">实时值</el-menu-item>
         <el-menu-item index="/channels">通道</el-menu-item>
       </el-menu>
     </el-aside>

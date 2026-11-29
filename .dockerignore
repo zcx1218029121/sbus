@@ -1,0 +1,29 @@
+# 构建上下文裁剪。
+#
+# 重点：web/dist 绝不能排除 —— go:embed 在编译期需要它存在，
+# 前端产物是随仓库提交的，排除掉会直接构建失败。
+
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.history
+.idea
+
+# 前端依赖（几百 MB，且与构建无关）
+web/node_modules
+web/.vite
+
+# 本地运行产物：数据库、日志、构建输出
+sqldb
+*.db
+*.db-shm
+*.db-wal
+*.log
+build
+cmd/data
+
+# 大文件
+*.tar.gz
+*.zip

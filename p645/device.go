@@ -242,5 +242,12 @@ func registerProtocolMeta() {
 				{Key: "pointId", Label: "数据项标识", Type: "text", Required: true, Hint: "4 字节十六进制，如 040F0102"},
 			},
 		},
+		// 写帧参数：deviceModel.Write 会把模型元数据合并进 LogicFrame.Meta，
+		// 驱动在写时从这里读取。
+		ModelMeta: []trcb.MetaField{
+			{Key: "fe", Label: "前导 FE", Type: "text", Hint: "十六进制，可选。写帧前的前导字节。"},
+			{Key: "pwd", Label: "写密码", Type: "text", Hint: "十六进制，如 00000000。"},
+			{Key: "op", Label: "操作码", Type: "text", Hint: "十六进制，如 00000000。"},
+		},
 	})
 }

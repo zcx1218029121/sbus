@@ -264,7 +264,16 @@ func registerProtocolMeta() {
 			{Key: "writeFunc", Label: "写功能码", Type: "int", Hint: "可选，留空由驱动推断"},
 		},
 	}
+	// 本协议唯一会用到的元数据键：Str / Hex / Arry 的读取长度。
+	// protoSize 里按 len/2 换算寄存器数量，缺省按 24 个寄存器。
+	pointMeta := []trcb.MetaField{
+		{
+			Key: "len", Label: "读取长度(十六进制字符数)", Type: "int",
+			Hint: "驱动按 len/2 换算寄存器数；留空按 24 个寄存器（48 字节）读取。",
+		},
+	}
+
 	for _, name := range []string{"modbus", "modbus-tcp", "modbus-ASCII"} {
-		trcb.RegisterProtocolMeta(trcb.ProtocolMeta{Name: name, Address: schema})
+		trcb.RegisterProtocolMeta(trcb.ProtocolMeta{Name: name, Address: schema, PointMeta: pointMeta})
 	}
 }

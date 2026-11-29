@@ -105,7 +105,7 @@ function suggestion(key) {
 
 <template>
   <div class="meta-editor">
-    <el-form label-width="150px" label-position="left">
+    <el-form v-if="known.length" label-width="150px" label-position="left">
       <el-form-item v-for="f in known" :key="f.key" :label="f.label">
         <el-select
           v-if="f.type === 'select'"
@@ -134,10 +134,10 @@ function suggestion(key) {
       </el-form-item>
     </el-form>
 
-    <el-divider content-position="left">未识别字段</el-divider>
+    <el-divider v-if="known.length" content-position="left">未识别字段</el-divider>
 
     <el-alert
-      v-if="extras.length"
+      v-if="known.length && extras.length"
       type="warning"
       :closable="false"
       show-icon
@@ -149,15 +149,18 @@ function suggestion(key) {
       <el-input v-model="row.key" size="small" placeholder="键" style="width: 160px" @input="sync" />
       <el-input v-model="row.value" size="small" placeholder="值" style="flex: 1" @input="sync" />
       <el-button link type="danger" size="small" @click="removeExtra(i)">删除</el-button>
-      <div v-if="suggestion(row.key)" class="hint" style="width: 100%">
+      <div v-if="known.length && suggestion(row.key)" class="hint" style="width: 100%">
         ⚠ {{ suggestion(row.key) }}
       </div>
     </div>
 
-    <el-button size="small" @click="addExtra">添加自定义字段</el-button>
+    <el-button size="small" @click="addExtra">添加字段</el-button>
 
     <div v-if="!known.length" class="hint" style="margin-top: 8px">
-      没有元数据 schema，仅做通用键值编辑。
+      该协议未声明会用到的元数据键，这里的键原样透传，不参与任何逻辑。
+    </div>
+    <div v-else-if="!extras.length" class="hint" style="margin-top: 8px">
+      上面 {{ known.length }} 个键是本协议会用到的；其余键可以在这里补充，同样原样透传。
     </div>
   </div>
 </template>

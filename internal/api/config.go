@@ -167,17 +167,6 @@ func (a *ConfigApi) ListProtocolMetas(ctx *gin.Context) {
 	}, ctx)
 }
 
-// MetaSchema 返回物模型与点位元数据的"已知键"语义。
-//
-// 前端的元数据编辑器据此渲染：已知键给标签/取值建议/说明，
-// 未识别的键归入"未识别字段"并提示疑似拼写错误，但仍然原样透传。
-func (a *ConfigApi) MetaSchema(ctx *gin.Context) {
-	response.OkWithData(map[string]interface{}{
-		"model": trcb.ModelMetaSchema(),
-		"point": trcb.PointMetaSchema(),
-	}, ctx)
-}
-
 // ListChannels 列出通道（只读）。
 func (a *ConfigApi) ListChannels(ctx *gin.Context) {
 	store := global.GVA_CFGSTORE

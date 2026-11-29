@@ -19,8 +19,6 @@ const dirty = ref(false)
 
 // 协议自描述（地址结构），用于点位地址的结构化表单
 const protocolMetas = ref({})
-// 元数据已知键的语义（模型 / 点位各一套）
-const metaSchemas = ref({})
 const pointDialog = ref(false)
 const editingIndex = ref(-1)
 const editingPoint = ref({})
@@ -37,6 +35,18 @@ const currentProtocol = computed(() => {
 const addressSchema = computed(() => {
   const meta = protocolMetas.value[currentProtocol.value]
   return meta && meta.address ? meta.address : null
+})
+
+// 元数据里"协议会用到"的键由协议在注册时声明；没声明就是纯透传，
+// 配置层不做解释也不做告警。
+const pointMetaSchema = computed(() => {
+  const meta = protocolMetas.value[currentProtocol.value]
+  return meta && meta.pointMeta && meta.pointMeta.length ? { fields: meta.pointMeta } : null
+})
+
+const modelMetaSchema = computed(() => {
+  const meta = protocolMetas.value[currentProtocol.value]
+  return meta && meta.modelMeta && meta.modelMeta.length ? { fields: meta.modelMeta } : null
 })
 
 const channelOptions = computed(() =>
@@ -70,11 +80,6 @@ async function load() {
       protocolMetas.value = {}
     }
 
-    try {
-      metaSchemas.value = (await api.listMetaSchema()) || {}
-    } catch {
-      metaSchemas.value = {}
-    }
 
     if (!isNew.value) {
       const m = await api.getModel(route.params.id)
@@ -408,16 +413,17 @@ onMounted(load)
       v-model:visible="pointDialog"
       :point="editingPoint"
       :schema="addressSchema"
-      :meta-schema="metaSchemas.point"
+      :meta-schema="pointMetaSchema"
       :protocol="currentProtocol"
       @save="onPointSave"
     />
 
     <el-dialog v-model="modelMetaDialog" title="模型元数据" width="560px">
       <div class="hint" style="margin-bottom: 12px">
-        元数据会原样透传给驱动与上报逻辑（例如 type / g / device / model）。
+        元数据原样透传。下表是当前协议（{{ currentProtocol || '未选择通道' }}）实际会读取的键；
+        其余键不参与逻辑。
       </div>
-      <MetaEditor v-model="form.meta" :schema="metaSchemas.model" />
+      <MetaEditor v-model="form.meta" :schema="modelMetaSchema" />
       <template #footer>
         <el-button type="primary" @click="modelMetaDialog = false">完成</el-button>
       </template>

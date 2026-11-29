@@ -1,17 +1,19 @@
 package trcb
 
-// ProtocolMeta 协议的自描述信息，用于前端渲染"点位地址"的结构化配置表单。
+// ProtocolMeta 协议的自描述信息，用于前端渲染配置表单。
 //
 // 设计取舍：
-//   - 地址格式只有驱动自己最清楚（modbus 的 从站!寄存器!字节序!功能码、
-//     645 的 表计地址!数据项标识……），所以由驱动在 init 里注册，
-//     而不是在配置层硬编码。
-//   - 前端拿到 schema 后通用渲染，新增协议不需要改前端。
-//   - 结构化表单只是"帮手"，原始地址输入始终保留——非标协议总有
-//     表单表达不了的情况。
+//   - 地址格式、以及"本协议会用到的元数据键"只有驱动自己清楚，
+//     所以在 init 里由驱动注册，配置层不硬编码。
+//   - 未声明的元数据键不参与任何逻辑，原样透传——配置层不做解释、
+//     不做告警。协议需要哪个键，就自己声明哪个键。
 type ProtocolMeta struct {
 	Name    string        `json:"name"`
 	Address AddressSchema `json:"address"`
+	// PointMeta 该协议点位会用到的元数据键
+	PointMeta []MetaField `json:"pointMeta,omitempty"`
+	// ModelMeta 该协议物模型会用到的元数据键
+	ModelMeta []MetaField `json:"modelMeta,omitempty"`
 }
 
 // AddressSchema 描述某个协议的地址构成。
@@ -43,6 +45,17 @@ type AddressField struct {
 type FieldOption struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
+}
+
+// MetaField 协议声明的一个元数据键。
+type MetaField struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// Type: text | int | select
+	Type string `json:"type"`
+	// Options 建议取值（select 允许自由输入）
+	Options []string `json:"options,omitempty"`
+	Hint    string   `json:"hint,omitempty"`
 }
 
 var protocolMetas = map[string]ProtocolMeta{}

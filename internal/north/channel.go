@@ -21,15 +21,15 @@ type Channel struct {
 	sendTopic   string
 	reportTopic string
 
-	// adapter 报文适配：把平台格式转成标准报文，反之亦然。可为 nil。
-	adapter *Adapter
+	// adapter 出站适配：发出去之前按规则改主题/改报文。可为 nil。
+	adapter *OutAdapter
 
 	recv chan *model.MainBranch
 }
 
 // NewChannel 创建适配器。recv 由外部提供（Switchable 持有稳定通道），
 // 这样热切换通道实现时，引擎侧持有的接收通道不会变。recv 为 nil 时自建。
-func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch, ad *Adapter) *Channel {
+func NewChannel(sendTopic, reportTopic string, recv chan *model.MainBranch, ad *OutAdapter) *Channel {
 	if recv == nil {
 		recv = make(chan *model.MainBranch, 5)
 	}
@@ -97,32 +97,6 @@ func (c *Channel) Mount(ctx *gin.Context) {
 	}
 	c.Exec(&mb)
 	ctx.JSON(200, gin.H{"code": 200, "msg": "操作成功"})
-}
-
-// Inbound 传输层收到北向消息时调用（MQTT 订阅）。
-//
-// 配了适配规则时，先把平台报文转换成标准任务；没配则按旧行为直接解析。
-func (c *Channel) Inbound(topic string, payload []byte) {
-	if c.adapter != nil {
-		mb, ok, err := c.adapter.Inbound(topic, payload)
-		if err != nil {
-			gwLog.Errorf("北向报文适配失败 topic=%s: %v（原文前 200 字节: %.200s）", topic, err, payload)
-			return
-		}
-		if !ok {
-			gwLog.Warnf("北向报文被适配规则丢弃 topic=%s", topic)
-			return
-		}
-		c.Exec(mb)
-		return
-	}
-
-	var mb model.MainBranch
-	if err := json.Unmarshal(payload, &mb); err != nil {
-		gwLog.Errorf("北向下发消息解析失败: %v", err)
-		return
-	}
-	c.Exec(&mb)
 }
 
 // publish 出站统一入口：先尝试适配规则，没有产出则回退到默认主题。

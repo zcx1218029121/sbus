@@ -9,6 +9,7 @@ import (
 	"trcb/conf"
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
+	"trcb/internal/app/ingress"
 	"trcb/internal/app/uplink"
 	"trcb/internal/north"
 	"trcb/logger"
@@ -129,9 +130,26 @@ func ApplyNorthConfig(cfg conf.North) error {
 	}
 
 	// 主题适配规则：新平台只需在页面加一条规则，不用改代码
-	ad, subs := loadTopics(cfg.ReceiveTopic)
+	ing, outAd, subs := loadTopics(cfg.ReceiveTopic)
 
-	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv(), ad)
+	// 入站：传输层把原始字节交过来，由 app 层理解成标准任务
+	onInbound := func(topic string, payload []byte) {
+		if ing == nil {
+			return
+		}
+		mb, ok, err := ing.Accept(topic, payload)
+		if err != nil {
+			northLog.Errorf("北向报文适配失败 topic=%s: %v（原文前 200 字节: %.200s）", topic, err, payload)
+			return
+		}
+		if !ok {
+			northLog.Warnf("北向报文被适配规则丢弃 topic=%s", topic)
+			return
+		}
+		northSwitch.Exec(mb)
+	}
+
+	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv(), outAd)
 
 	var link north.Link
 	switch typ {
@@ -144,7 +162,7 @@ func ApplyNorthConfig(cfg conf.North) error {
 			SendTopic:    cfg.SendTopic,
 			ReceiveTopic: cfg.ReceiveTopic,
 			Client:       cfg.ClientID,
-		}, subs, northSwitch.Inbound)
+		}, subs, onInbound)
 	default:
 		link = north.NewHTTPLink(cfg.CallBack)
 	}
@@ -164,12 +182,14 @@ func ApplyNorthConfig(cfg conf.North) error {
 // loadTopics 读取主题适配规则，构建适配器与订阅列表。
 //
 // 没配任何入站规则时，退回 config.toml 里的 ReceiveTopic（旧行为）。
-func loadTopics(defaultReceive string) (*north.Adapter, []string) {
+func loadTopics(defaultReceive string) (*ingress.Ingress, *north.OutAdapter, []string) {
+	emptyIn := ingress.New(nil)
+
 	if global.GVA_CFGSTORE == nil {
 		if defaultReceive == "" {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, []string{defaultReceive}
+		return emptyIn, nil, []string{defaultReceive}
 	}
 
 	rows, err := global.GVA_CFGSTORE.NorthTopics()
@@ -177,32 +197,32 @@ func loadTopics(defaultReceive string) (*north.Adapter, []string) {
 		northLog.Errorf("读取主题适配规则失败: %v", err)
 	}
 
-	var inRules, outRules []north.Rule
+	var inRules []ingress.Rule
+	var outRules []north.Rule
 	for _, r := range rows {
-		rule := north.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled}
 		if r.Direction == cfgsql.TopicIn {
-			inRules = append(inRules, rule)
+			inRules = append(inRules, ingress.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
 		} else {
-			outRules = append(outRules, rule)
+			outRules = append(outRules, north.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
 		}
 	}
 
 	if len(inRules) == 0 && len(outRules) == 0 {
 		if defaultReceive == "" {
-			return nil, nil
+			return nil, nil, nil
 		}
-		return nil, []string{defaultReceive}
+		return emptyIn, nil, []string{defaultReceive}
 	}
 
-	ad := north.NewAdapter(inRules, outRules)
-	subs := ad.InboundTopics()
+	ing := ingress.New(inRules)
+	subs := ing.Topics()
 	if len(subs) == 0 && defaultReceive != "" {
 		subs = []string{defaultReceive}
 	}
 
 	northLog.Infof("主题适配已加载：入站 %d 条（订阅 %d 个主题），出站 %d 条",
 		len(inRules), len(subs), len(outRules))
-	return ad, subs
+	return ing, north.NewOutAdapter(outRules), subs
 }
 
 // branchSink 把北向通道适配成上行数据面的通道端口。

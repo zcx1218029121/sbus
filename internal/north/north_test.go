@@ -226,11 +226,14 @@ func TestChannelRoutesTopics(t *testing.T) {
 	}
 }
 
-// TestChannelInboundDispatches 北向下发消息应进入接收通道。
-func TestChannelInboundDispatches(t *testing.T) {
+// TestChannelExecDispatches 标准任务应进入接收通道。
+//
+// 平台报文 -> 标准任务的转换在 internal/app/ingress，这里只测
+// "转换完成之后能不能落到引擎的接收通道"。
+func TestChannelExecDispatches(t *testing.T) {
 	ch := NewChannel("s", "r", nil, nil)
 
-	ch.Inbound("topic", []byte(`{"Seq":"down-1","MaxRetry":1}`))
+	ch.Exec(&model.MainBranch{Seq: "down-1", MaxRetry: 1})
 
 	select {
 	case mb := <-ch.ReciveChan():

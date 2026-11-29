@@ -119,6 +119,8 @@ Vue 3 + Element Plus，`go:embed` 内嵌，同源托管（无需单独部署前�
 - **编排只做编排**：不碰采集细节，步骤通过统一执行器落到本地或远端
 - **上报只做上报**：`app/uplink` 决定什么时候发、发什么、发到哪，
   不关心底层是 MQTT 还是 HTTP
+- **接入口只做翻译**：`app/ingress` 把平台下发的报文变成标准任务，
+  不关心字节是从哪条链路来的
 - **协议差异留在接缝**：复杂协议（电网/平台私有）最终都变成 JSON，
   由 `internal/seam` 的一段 Lua 接住，上报与控制都不必为它重新开发
 - **消息只有一种**：北向与总线共用 `domain.Message`（逻辑协议），
@@ -226,6 +228,7 @@ internal/
   domain/           纯模型（Reading / Message / Operation …）
   app/
     uplink/         上行数据面：触发、组装、选通道
+    ingress/        控制接入：平台报文 → 标准任务
     workflow/       编排引擎：调度、重试退避、跳转、崩溃隔离
     jobs/           任务定义、cron、动作模板、步骤编译
     configsvc/      配置写入：校验 → 落库 → 只重建受影响的部分

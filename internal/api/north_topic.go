@@ -6,6 +6,7 @@ import (
 	"trcb/conf"
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
+	"trcb/internal/app/ingress"
 	"trcb/internal/north"
 	"trcb/response"
 
@@ -153,7 +154,7 @@ func (a *NorthTopicApi) Test(ctx *gin.Context) {
 	rule := north.Rule{Topic: req.Topic, Script: req.Script, Enabled: true}
 
 	if req.Direction == cfgsql.TopicOut {
-		ad := north.NewAdapter(nil, []north.Rule{rule})
+		ad := north.NewOutAdapter([]north.Rule{rule})
 		msgs, err := ad.Outbound("report", []byte(req.Sample))
 		if err != nil {
 			response.FailWithMessage(err.Error(), ctx)
@@ -167,8 +168,8 @@ func (a *NorthTopicApi) Test(ctx *gin.Context) {
 		return
 	}
 
-	ad := north.NewAdapter([]north.Rule{rule}, nil)
-	mb, ok, err := ad.Inbound(req.Topic, []byte(req.Sample))
+	ing := ingress.New([]ingress.Rule{{Topic: req.Topic, Script: req.Script, Enabled: true}})
+	mb, ok, err := ing.Accept(req.Topic, []byte(req.Sample))
 	if err != nil {
 		response.FailWithMessage(err.Error(), ctx)
 		return

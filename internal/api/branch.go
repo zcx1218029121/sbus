@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"trcb/global"
@@ -142,9 +143,17 @@ func (a *BranchApi) List(ctx *gin.Context) {
 		}
 	}
 
+	q := global.GVA_Branchdb.Preload("Branch").Order("id desc").Limit(limit)
+
+	// 按任务定义过滤：执行 Seq 形如 job-<任务名>-<时间戳>
+	if job := strings.TrimSpace(ctx.Query("job")); job != "" {
+		prefix := "job-" + escapeLike(job) + "-"
+		// ESCAPE 只接受单个字符；SQL 字符串不做反斜杠转义，所以这里就是一个反斜杠
+		q = q.Where(`seq LIKE ? ESCAPE '\'`, prefix+"%")
+	}
+
 	var runs []model.MainBranch
-	if err := global.GVA_Branchdb.Preload("Branch").
-		Order("id desc").Limit(limit).Find(&runs).Error; err != nil {
+	if err := q.Find(&runs).Error; err != nil {
 		response.FailWithMessage("查询任务失败: "+err.Error(), ctx)
 		return
 	}
@@ -179,4 +188,10 @@ func (a *BranchApi) List(ctx *gin.Context) {
 	}
 
 	response.OkWithData(gin.H{"total": len(out), "items": out}, ctx)
+}
+
+// escapeLike 转义 LIKE 的通配符，避免任务名里的 _ 或 % 被当成模式。
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
 }

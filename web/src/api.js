@@ -79,7 +79,8 @@ export const api = {
 
   // 局域协同
   busPeers: () => request('/bus/peers'),
-  listBranches: (limit = 50) => request(`/branch?limit=${limit}`),
+  listBranches: (limit = 50, job = '') =>
+    request(`/branch?limit=${limit}${job ? `&job=${encodeURIComponent(job)}` : ''}`),
   getBranch: (seq) => request(`/branch/${encodeURIComponent(seq)}`),
   createBranch: (payload) =>
     request('/branch', { method: 'POST', body: JSON.stringify(payload) }),

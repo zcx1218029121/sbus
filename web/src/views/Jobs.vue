@@ -18,6 +18,12 @@ const saving = ref(false)
 const editing = ref(null)
 const showScript = ref(false)
 
+// 执行记录
+const historyVisible = ref(false)
+const historyJob = ref(null)
+const historyRuns = ref([])
+const historyLoading = ref(false)
+
 const TRIGGERS = [
   { value: 'manual', label: '手动执行', hint: '只在点击「立即执行」时运行' },
   { value: 'interval', label: '定时（固定间隔）', hint: '每隔 N 秒执行一次' },
@@ -168,6 +174,33 @@ async function save() {
   }
 }
 
+async function openHistory(row) {
+  historyJob.value = row
+  historyRuns.value = []
+  historyVisible.value = true
+  await loadHistory()
+}
+
+async function loadHistory() {
+  if (!historyJob.value) return
+  historyLoading.value = true
+  try {
+    const r = await api.listBranches(50, historyJob.value.name)
+    historyRuns.value = (r && r.items) || []
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function runState(row) {
+  if (row.done && row.code === 0) return { label: '完成', type: 'success' }
+  if (row.code === 1) return { label: '异常结束', type: 'danger' }
+  if (row.done) return { label: '已结束', type: 'info' }
+  return { label: '执行中', type: 'warning' }
+}
+
 async function runNow(row) {
   try {
     const r = await api.runJob(row.id)
@@ -219,9 +252,11 @@ function summary(row) {
   return names.slice(0, 4).join(' → ') + (names.length > 4 ? ` 等 ${names.length} 步` : '')
 }
 
+// fmt 兼容两种时间：任务排期是 Unix 秒，执行记录是 RFC3339 字符串
 function fmt(ts) {
   if (!ts) return '-'
-  const d = new Date(ts * 1000)
+  const d = typeof ts === 'number' ? new Date(ts * 1000) : new Date(ts)
+  if (isNaN(d.getTime())) return '-'
   const p = (n) => String(n).padStart(2, '0')
   return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
@@ -273,9 +308,10 @@ onMounted(load)
         </template>
       </el-table-column>
 
-      <el-table-column label="操作" width="210" fixed="right">
+      <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="runNow(row)">立即执行</el-button>
+          <el-button link type="primary" @click="openHistory(row)">执行记录</el-button>
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
         </template>
@@ -285,6 +321,65 @@ onMounted(load)
     <div class="hint" style="margin-top: 12px">
       执行进度在「协同」页查看；执行标识为 <code class="mono">job-&lt;任务名&gt;-&lt;时间戳&gt;</code>
     </div>
+
+    <el-dialog
+      v-model="historyVisible"
+      :title="historyJob ? `执行记录 · ${historyJob.name}` : '执行记录'"
+      width="820px"
+      top="8vh"
+    >
+      <div style="margin-bottom: 10px; display: flex; align-items: center; gap: 12px">
+        <span class="hint">最近 {{ historyRuns.length }} 次</span>
+        <el-button size="small" :loading="historyLoading" @click="loadHistory">刷新</el-button>
+      </div>
+
+      <el-table :data="historyRuns" size="small" empty-text="还没有执行记录" max-height="460">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <div style="padding: 6px 20px">
+              <el-table :data="row.steps" size="small" border>
+                <el-table-column prop="index" label="#" width="46" />
+                <el-table-column label="目标" width="130">
+                  <template #default="{ row: st }">
+                    <span class="mono">{{ st.des || 'local' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="状态" width="76">
+                  <template #default="{ row: st }">
+                    <el-tag :type="st.status === 0 ? 'success' : 'danger'" size="small" effect="plain">
+                      {{ st.status === 0 ? '正常' : '异常' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="结果" min-width="300">
+                  <template #default="{ row: st }">
+                    <span class="mono" style="word-break: break-all">{{ st.result || '-' }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="执行标识" min-width="260">
+          <template #default="{ row }"><span class="mono">{{ row.seq }}</span></template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="runState(row).type" size="small" effect="plain">{{ runState(row).label }}</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="进度" width="80">
+          <template #default="{ row }">{{ row.done ? row.total : row.stage }} / {{ row.total }}</template>
+        </el-table-column>
+
+        <el-table-column label="时间" width="130">
+          <template #default="{ row }">{{ fmt(row.updatedAt) }}</template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
 
     <el-dialog v-model="dialogVisible" :title="title" width="860px" top="5vh">
       <el-form :model="form" label-width="110px">

@@ -93,12 +93,16 @@ func (l *IEC104Link) Start(ctx context.Context) error {
 		l.mu.Lock()
 		l.conn = nil
 		l.mu.Unlock()
-		l.setState(StateBackoff)
-		gwLog.Warnf("iec104 主站断开 %s", l.addr)
+		// 服务端只是回到"等主站连接"，不是重连中
+		l.setState(StateOnline)
+		gwLog.Warnf("iec104 主站断开 %s，等待重新连接", l.addr)
 	})
 	l.srv = srv
 
-	// ListenAndServer 内部阻塞，放后台跑
+	// ListenAndServer 内部阻塞，放后台跑。
+	// 服务端模式"可接入"就算在线：主站来不来不由我们决定，
+	// 一直显示连接中的话，页面上看着像坏了。
+	l.setState(StateOnline)
 	go func() {
 		gwLog.Infof("iec104 装置侧监听 %s", l.addr)
 		srv.ListenAndServer(l.addr)
@@ -116,15 +120,32 @@ func (l *IEC104Link) Send(ctx context.Context, topic string, payload []byte) err
 		return nil
 	}
 
+	// 先更新缓存：主站此刻没连上不代表数据丢了，
+	// 它连上来一发总召唤就能拿到最新的。
 	l.mu.Lock()
 	l.pts = pts
 	conn := l.conn
 	l.mu.Unlock()
 
 	if conn == nil {
-		return fmt.Errorf("iec104: 没有主站连接")
+		// 没有主站连接不算发送失败：104 是被动协议，
+		// 按失败上报只会让网关无谓重试、把失败计数刷满。
+		return nil
 	}
 	return l.sendTo(conn, asdu.Spontaneous, pts)
+}
+
+// topic 逻辑主题：通道名 + 命令类型。
+//
+// 与裸 TCP 的 "通道/帧类型" 保持同一套约定，写规则的人不用记两套。
+func (l *IEC104Link) topic(kind string) string {
+	if kind == "" {
+		return l.channel
+	}
+	if l.channel == "" {
+		return kind
+	}
+	return l.channel + "/" + kind
 }
 
 // sendTo 按点位声明的类型分组上送。
@@ -302,7 +323,9 @@ func (s *iec104Server) ASDUHandler(c asdu.Connect, pkt *asdu.ASDU) error {
 	}
 	raw, _ := json.Marshal(msg)
 	if s.link.onIn != nil {
-		s.link.onIn(s.link.channel, raw)
+		// 主题带上命令类型：规则可以写 grid/sc 只接单命令，
+		// 也可以写 grid/+ 或 grid 全接。
+		s.link.onIn(s.link.topic(kind), raw)
 	}
 	return nil
 }

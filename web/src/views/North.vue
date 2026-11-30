@@ -245,7 +245,10 @@ async function removeChannel(row) {
 }
 
 function typeLabel(t) {
-  return t === 'mqtt' ? 'MQTT' : t === 'tcp' ? '裸 TCP' : 'HTTP 回调'
+  if (t === 'mqtt') return 'MQTT'
+  if (t === 'tcp') return '裸 TCP'
+  if (t === 'iec104') return 'IEC 104'
+  return 'HTTP 回调'
 }
 
 async function loadReport() {
@@ -310,6 +313,30 @@ async function loadCodecs() {
   } catch (e) {
     // 老后端没有这个接口时忽略，下拉仍可手工输入
   }
+}
+
+// 当前规则所属通道；选了 104 通道时，订阅主题可以直接按命令类型填
+const currentChannel = computed(() => {
+  if (!topicForm.channel) return null
+  return channels.value.find((c) => c.name === topicForm.channel) || null
+})
+
+const isIec104Channel = computed(() => currentChannel.value?.type === 'iec104')
+
+// 104 的设备侧命令类型（与后端 iec104.Commands 对齐）
+const IEC104_COMMANDS = [
+  { name: 'sc', label: '单命令' },
+  { name: 'dc', label: '双命令' },
+  { name: 'rc', label: '步调节' },
+  { name: 'se_na', label: '设定值·归一' },
+  { name: 'se_nb', label: '设定值·标度' },
+  { name: 'se_nc', label: '设定值·浮点' },
+]
+
+// 主题即 "接收主题/命令类型"
+function fillCmdTopic(cmd) {
+  const base = currentChannel.value?.receiveTopic || 'grid'
+  topicForm.topic = cmd ? `${base}/${cmd}` : base
 }
 
 // 当前协议声明的帧类型：有声明就列出来，编辑规则时照着写 通道/kind
@@ -525,7 +552,7 @@ onBeforeUnmount(() => {
 
         <el-table-column label="地址" min-width="220">
           <template #default="{ row }">
-            <span class="mono">{{ row.type === 'tcp' ? row.tcpAddr : row.type === 'mqtt' ? row.broker : row.callBack }}</span>
+            <span class="mono">{{ row.type === 'mqtt' ? row.broker : (row.type === 'tcp' || row.type === 'iec104') ? row.tcpAddr : row.callBack }}</span>
             <span v-if="row.type === 'tcp'" class="hint" style="margin-left: 8px">{{ row.tcpCodec || 'line' }}</span>
           </template>
         </el-table-column>
@@ -696,10 +723,26 @@ onBeforeUnmount(() => {
           </el-radio-group>
         </el-form-item>
 
+        <el-form-item v-if="isIec104Channel" label="命令类型">
+          <el-select
+            :model-value="topicForm.topic.split('/')[1] || ''"
+            style="width: 200px"
+            @change="(v) => fillCmdTopic(v)"
+          >
+            <el-option label="全部命令（通道/+）" value="" />
+            <el-option v-for="c in IEC104_COMMANDS" :key="c.name" :label="`${c.name} · ${c.label}`" :value="c.name" />
+          </el-select>
+          <span class="hint" style="margin-left: 8px">
+            104 装置侧一个连接上会收到多种命令，这里选哪种就只接哪种
+          </span>
+        </el-form-item>
+
         <el-form-item :label="topicForm.direction === 'in' ? '订阅主题' : '目标主题'">
           <el-input
             v-model="topicForm.topic"
-            :placeholder="topicForm.direction === 'in' ? '如 platform/+/cmd，支持 + 与 # 通配' : '留空则沿用脚本返回的 topic'"
+            :placeholder="topicForm.direction === 'in'
+              ? (isIec104Channel ? '接收主题或 接收主题/命令类型，如 grid/sc' : '如 platform/+/cmd，支持 + 与 # 通配')
+              : '留空则沿用脚本返回的 topic'"
           />
         </el-form-item>
 
@@ -763,15 +806,29 @@ onBeforeUnmount(() => {
             <el-radio-button value="http">HTTP 回调</el-radio-button>
             <el-radio-button value="mqtt">MQTT</el-radio-button>
             <el-radio-button value="tcp">裸 TCP</el-radio-button>
+            <el-radio-button value="iec104">IEC 104</el-radio-button>
           </el-radio-group>
           <div class="hint">
             HTTP：平台提供回调地址，设备主动 POST<br />
-            MQTT：需要局域网内可达的 broker
+            MQTT：需要局域网内可达的 broker<br />
+            IEC 104：本机做装置，等调度主站来连
           </div>
         </el-form-item>
 
-        <el-form-item v-if="channelForm.type === 'tcp'" label="对端地址" required>
-          <el-input v-model="channelForm.tcpAddr" placeholder="如 192.168.1.20:9000" />
+        <el-form-item v-if="channelForm.type === 'tcp' || channelForm.type === 'iec104'" label="对端地址" required>
+          <el-input
+            v-model="channelForm.tcpAddr"
+            :placeholder="channelForm.type === 'iec104' ? '监听地址，如 :2404' : '如 192.168.1.20:9000'"
+          />
+        </el-form-item>
+
+        <el-form-item v-if="channelForm.type === 'iec104'" label="装置侧">
+          <div class="hint">
+            本机作为 IEC 104 装置（服务端），等电网调度主站来连接并召唤。<br />
+            接收主题即逻辑通道名，入站规则可写 <code class="mono">通道/sc</code>、
+            <code class="mono">通道/dc</code>…（sc/dc/rc/se_na/se_nb/se_nc）只接某类命令，
+            写 <code class="mono">通道/+</code> 全接
+          </div>
         </el-form-item>
 
         <el-form-item v-if="channelForm.type === 'tcp'" label="解析协议">
@@ -793,7 +850,7 @@ onBeforeUnmount(() => {
           </div>
         </el-form-item>
 
-        <template v-if="channelForm.type !== 'mqtt' && channelForm.type !== 'tcp'">
+        <template v-if="channelForm.type === 'http'">
           <el-form-item label="回调地址" required>
             <el-input v-model="channelForm.callBack" placeholder="如 http://192.168.1.20:8080/report" />
             <div class="hint">上报数据与分支通知都发往这个地址</div>

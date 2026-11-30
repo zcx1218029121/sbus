@@ -19,8 +19,9 @@ import (
 //
 // 上送内容来自上报脚本产出的报文，约定形状：
 //
-//	{"points":[{"ioa":16385,"value":100.2}]}
+//	{"points":[{"ioa":16385,"value":100.2},{"ioa":16386,"value":1,"type":"single"}]}
 //
+// type 留空按遥测浮点上送；single 遥信、scaled 标度化、normal 归一化。
 // 不符合这个形状的报文会被忽略并记日志。
 type IEC104Link struct {
 	addr    string
@@ -35,9 +36,19 @@ type IEC104Link struct {
 	srv *cs104.Server
 }
 
+// 上报的点位类型。默认按遥测浮点上送。
+const (
+	PointMeasure = "measure" // 遥测，短浮点 M_ME_NC_1
+	PointSingle  = "single"  // 遥信，单点 M_SP_NA_1
+	PointScaled  = "scaled"  // 遥测，标度化 M_ME_NB_1
+	PointNormal  = "normal"  // 遥测，归一化 M_ME_NA_1
+)
+
 type asduPoint struct {
 	IOA   asdu.InfoObjAddr
 	Value float64
+	// Kind measure / single / scaled / normal
+	Kind string
 }
 
 // NewIEC104Link 创建 104 服务端通道。addr 为监听地址，如 ":2404"。
@@ -116,19 +127,61 @@ func (l *IEC104Link) Send(ctx context.Context, topic string, payload []byte) err
 	return l.sendTo(conn, asdu.Spontaneous, pts)
 }
 
-// sendTo 把点位按浮点遥测上送。
+// sendTo 按点位声明的类型分组上送。
+//
+// 一次上送里有遥测也有遥信是常态（电流是遥测、开关位置是遥信），
+// 所以按类型分组，每组用对应的 ASDU 发一次。
 func (l *IEC104Link) sendTo(c asdu.Connect, cause asdu.Cause, pts []asduPoint) error {
-	infos := make([]asdu.MeasuredValueFloatInfo, 0, len(pts))
+	coa := asdu.CauseOfTransmission{Cause: cause}
+	ca := asdu.CommonAddr(1)
+
+	var floats []asdu.MeasuredValueFloatInfo
+	var scaled []asdu.MeasuredValueScaledInfo
+	var normal []asdu.MeasuredValueNormalInfo
+	var singles []asdu.SinglePointInfo
+
 	for _, p := range pts {
-		infos = append(infos, asdu.MeasuredValueFloatInfo{
-			Ioa: p.IOA, Value: float32(p.Value), Qds: asdu.QDSGood,
-		})
+		switch p.Kind {
+		case PointSingle:
+			singles = append(singles, asdu.SinglePointInfo{
+				Ioa: p.IOA, Value: p.Value != 0, Qds: 0,
+			})
+		case PointScaled:
+			scaled = append(scaled, asdu.MeasuredValueScaledInfo{
+				Ioa: p.IOA, Value: int16(p.Value), Qds: asdu.QDSGood,
+			})
+		case PointNormal:
+			normal = append(normal, asdu.MeasuredValueNormalInfo{
+				Ioa: p.IOA, Value: asdu.Normalize(int16(p.Value * 32767)), Qds: asdu.QDSGood,
+			})
+		default:
+			floats = append(floats, asdu.MeasuredValueFloatInfo{
+				Ioa: p.IOA, Value: float32(p.Value), Qds: asdu.QDSGood,
+			})
+		}
 	}
-	if len(infos) == 0 {
-		return nil
+
+	if len(floats) > 0 {
+		if err := asdu.MeasuredValueFloat(c, false, coa, ca, floats...); err != nil {
+			return err
+		}
 	}
-	return asdu.MeasuredValueFloat(c, false,
-		asdu.CauseOfTransmission{Cause: cause}, asdu.CommonAddr(1), infos...)
+	if len(singles) > 0 {
+		if err := asdu.Single(c, false, coa, ca, singles...); err != nil {
+			return err
+		}
+	}
+	if len(scaled) > 0 {
+		if err := asdu.MeasuredValueScaled(c, false, coa, ca, scaled...); err != nil {
+			return err
+		}
+	}
+	if len(normal) > 0 {
+		if err := asdu.MeasuredValueNormal(c, false, coa, ca, normal...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Close 停止服务端。
@@ -146,6 +199,8 @@ func parsePoints(payload []byte) ([]asduPoint, error) {
 		Points []struct {
 			IOA   uint32  `json:"ioa"`
 			Value float64 `json:"value"`
+			// Type measure / single / scaled / normal，留空按遥测浮点
+			Type string `json:"type"`
 		} `json:"points"`
 	}
 	if err := json.Unmarshal(payload, &v); err != nil {
@@ -156,7 +211,15 @@ func parsePoints(payload []byte) ([]asduPoint, error) {
 		if p.IOA == 0 {
 			continue
 		}
-		out = append(out, asduPoint{IOA: asdu.InfoObjAddr(p.IOA), Value: p.Value})
+		kind := strings.ToLower(strings.TrimSpace(p.Type))
+		switch kind {
+		case PointSingle, PointScaled, PointNormal, PointMeasure:
+		case "":
+			kind = PointMeasure
+		default:
+			return nil, fmt.Errorf("iec104: 未知点位类型 %q（可用 measure / single / scaled / normal）", p.Type)
+		}
+		out = append(out, asduPoint{IOA: asdu.InfoObjAddr(p.IOA), Value: p.Value, Kind: kind})
 	}
 	return out, nil
 }

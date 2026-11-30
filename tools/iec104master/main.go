@@ -126,7 +126,23 @@ func (m *master) DelayAcquisitionHandler(asdu.Connect, *asdu.ASDU) error     { r
 
 func (m *master) ASDUHandler(_ asdu.Connect, pkt *asdu.ASDU) error {
 	switch pkt.Type {
-	case asdu.M_ME_NC_1, asdu.M_ME_TC_1, asdu.M_ME_TF_1:
+	case asdu.M_SP_NA_1, asdu.M_SP_TA_1:
+		infos := pkt.GetSinglePoint()
+		for _, v := range infos {
+			val := float32(0)
+			if v.Value {
+				val = 1
+			}
+			m.mu.Lock()
+			m.values[v.Ioa] = val
+			m.mu.Unlock()
+		}
+		m.mu.Lock()
+		n := len(m.values)
+		m.mu.Unlock()
+		fmt.Printf("收到遥信 %d 个（累计 %d），原因=%v\n", len(infos), n, pkt.Coa.Cause)
+
+	case asdu.M_ME_NB_1, asdu.M_ME_NC_1, asdu.M_ME_TC_1, asdu.M_ME_TF_1:
 		infos := pkt.GetMeasuredValueFloat()
 		m.mu.Lock()
 		for _, v := range infos {

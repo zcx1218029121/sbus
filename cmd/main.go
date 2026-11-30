@@ -13,6 +13,7 @@ import (
 	"trcb/internal/host"
 
 	// 引入modbus解析驱动
+	_ "trcb/iec104"
 	_ "trcb/mb"
 	// 引入645解析驱动
 	_ "trcb/p645"

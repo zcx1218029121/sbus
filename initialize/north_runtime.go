@@ -231,6 +231,10 @@ func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, f
 			northLog.Infof("[%s] TCP 已断开", c.Name)
 		}
 		link = tl
+	case "iec104":
+		// 装置侧：本机作为 104 服务端，等电网主站来召唤
+		link = startIEC104Link(c, rt, handle)
+		rt.setSession(seam.NewSession(c.Name, c.TCPAddr))
 	case "mqtt":
 		deliver, cancel := startInboundWorker(handle)
 		rt.cancels = append(rt.cancels, cancel)
@@ -282,4 +286,11 @@ func (f *fanout) statsOf(name string) (map[string]any, bool) {
 		}
 	}
 	return nil, false
+}
+
+// startIEC104Link 起一条 104 装置侧通道，并把入站 worker 挂上。
+func startIEC104Link(c cfgsql.NorthChannel, rt *channelRuntime, handle func(topic string, payload []byte)) north.Link {
+	deliver, cancel := startInboundWorker(handle)
+	rt.cancels = append(rt.cancels, cancel)
+	return north.NewIEC104Link(c.TCPAddr, c.ReceiveTopic, deliver)
 }

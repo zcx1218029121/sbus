@@ -24,6 +24,11 @@ func ValidateConfig(cfg conf.North) error {
 			return errors.New("MQTT 模式必须配置上报主题（ReportTopic）")
 		}
 		return nil
+	case "iec104":
+		if strings.TrimSpace(cfg.TCPAddr) == "" {
+			return errors.New("IEC104 模式必须配置监听地址（tcpAddr），如 :2404")
+		}
+		return nil
 	case "tcp":
 		if strings.TrimSpace(cfg.TCPAddr) == "" {
 			return errors.New("TCP 模式必须配置对端地址（tcpAddr）")
@@ -33,6 +38,6 @@ func ValidateConfig(cfg conf.North) error {
 		}
 		return nil
 	default:
-		return errors.New("传输类型只能是 http / mqtt / tcp")
+		return errors.New("传输类型只能是 http / mqtt / tcp / iec104")
 	}
 }

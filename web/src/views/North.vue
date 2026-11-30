@@ -103,7 +103,9 @@ async function load() {
     stats.value = r.stats || { enabled: false }
     hasPassword.value = !!r.hasPassword
     const c = r.config || {}
-    Object.assign(cfg, {
+    // 配置弹窗打开时不要覆盖表单：自动刷新每 2 秒跑一次，
+    // 会把用户正在改的值打回原样（改到一半突然变回 HTTP 这种情况）。
+    if (!dialogVisible.value) Object.assign(cfg, {
       type: c.type || 'http',
       tcpAddr: c.tcpAddr || '',
       tcpCodec: c.tcpCodec || 'line',
@@ -628,7 +630,7 @@ onBeforeUnmount(() => {
           </el-select>
           <div class="hint">
             裸 TCP 只负责连接，分帧由解析协议决定；私有协议在
-            <code class="mono">internal/north/codec.go</code> 注册后即可在此选用。
+            <code class="mono">internal/seam/codec.go</code> 注册后即可在此选用。
             一个连接上跑多种帧时，codec 会给出帧类型，入站规则可写
             <code class="mono">通道名/帧类型</code> 只接其中一类，写
             <code class="mono">通道名/+</code> 全接
@@ -648,7 +650,7 @@ onBeforeUnmount(() => {
           </el-form-item>
         </template>
 
-        <template v-else>
+        <template v-if="cfg.type === 'mqtt'">
           <el-form-item label="Broker" required>
             <el-input v-model="cfg.broker" placeholder="如 tcp://192.168.1.20:1883" />
           </el-form-item>

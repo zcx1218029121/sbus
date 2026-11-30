@@ -542,3 +542,50 @@ func TestTriggerByNameUnknown(t *testing.T) {
 		t.Fatal("未知任务应报错")
 	}
 }
+
+// TestTriggerByNameIsNonBlocking runJob 是"投递即返回"，不等执行完。
+//
+// 这不是随手的选择：引擎默认 MaxConcurrent=1，如果脚本里阻塞等待，
+// 新任务排在当前任务后面永远等不到 —— 直接死锁。
+func TestTriggerByNameIsNonBlocking(t *testing.T) {
+	db := openDB(t)
+	store, _ := NewStore(db)
+	sch := NewScheduler(store, db, time.Second)
+
+	now := at("2026-03-02 10:00:00")
+	newJob(t, store, now, &model.Job{
+		Name: "长流程",
+		// 多步骤：真执行起来要跑一会儿
+		Steps:   `[{"des":"local","script":"return resp.ok()"},{"des":"local","script":"return resp.ok()"}]`,
+		Trigger: "manual", Enabled: true,
+	})
+
+	start := time.Now()
+	seq, err := sch.TriggerByName("长流程", map[string]any{"x": 1.0})
+	cost := time.Since(start)
+
+	if err != nil {
+		t.Fatalf("触发失败: %v", err)
+	}
+	// 投递只是写一条执行记录，不该等到跑完
+	if cost > 100*time.Millisecond {
+		t.Fatalf("触发耗时 %s，像是阻塞等待了", cost)
+	}
+
+	var mb model.MainBranch
+	if err := db.Where("seq = ?", seq).First(&mb).Error; err != nil {
+		t.Fatalf("找不到执行记录: %v", err)
+	}
+	if mb.Done {
+		t.Fatal("刚投递就标记完成，说明是同步执行的")
+	}
+	if mb.Stage != 0 {
+		t.Fatalf("还没开始执行，stage 应为 0，实际 %d", mb.Stage)
+	}
+
+	// 引擎扫描到之后才会推进
+	if err := sch.Tick(now.Add(time.Second)); err != nil {
+		t.Fatalf("Tick 失败: %v", err)
+	}
+	_ = db.Where("seq = ?", seq).First(&mb).Error
+}

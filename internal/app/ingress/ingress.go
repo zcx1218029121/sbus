@@ -33,10 +33,17 @@ type Rule struct {
 // 这样没配规则的老现场不受影响。
 type Ingress struct {
 	rules []Rule
+	// gid 终端编号。脚本里用 gid 取，握手时正好回给平台。
+	gid string
 }
 
 // New 由规则构建。
 func New(rules []Rule) *Ingress { return &Ingress{rules: rules} }
+
+// NewWithGid 由规则构建，并带上终端编号供脚本使用。
+func NewWithGid(rules []Rule, gid string) *Ingress {
+	return &Ingress{rules: rules, gid: gid}
+}
 
 // Topics 需要订阅的全部主题。
 func (i *Ingress) Topics() []string {
@@ -74,6 +81,7 @@ func (i *Ingress) Accept(topic string, payload []byte) (*model.MainBranch, bool,
 		"topic": topic,
 		"msg":   seam.Decode(payload),
 		"raw":   string(payload),
+		"gid":   i.gid,
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("入站适配脚本出错: %w", err)

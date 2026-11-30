@@ -70,6 +70,7 @@ const reportTesting = ref(false)
 const reportTestResult = ref(null)
 const allModels = ref([])
 const codecs = ref([])
+const codecFrames = ref([])
 
 // 主题适配
 const topics = ref([])
@@ -211,11 +212,18 @@ async function saveReport() {
 async function loadCodecs() {
   try {
     const r = await api.northCodecs()
-    codecs.value = (r && r.items) || []
+    codecs.value = ((r && r.items) || []).map((x) => (typeof x === 'string' ? x : x.name))
+    codecFrames.value = (r && r.items) || []
   } catch (e) {
     // 老后端没有这个接口时忽略，下拉仍可手工输入
   }
 }
+
+// 当前协议声明的帧类型：有声明就列出来，编辑规则时照着写 通道/kind
+const currentFrames = computed(() => {
+  const c = codecFrames.value.find((x) => x && x.name === cfg.tcpCodec)
+  return (c && c.frames) || []
+})
 
 async function loadTopics() {
   try {
@@ -410,6 +418,11 @@ onBeforeUnmount(() => {
         </el-descriptions-item>
         <el-descriptions-item v-if="cfg.type === 'tcp'" label="解析协议">
           <span class="mono">{{ cfg.tcpCodec || 'line' }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="currentFrames.length" label="协议帧类型">
+          <el-tag v-for="f in currentFrames" :key="f.kind" size="small" effect="plain" style="margin-right: 6px">
+            {{ f.kind }}{{ f.name ? ' · ' + f.name : '' }}
+          </el-tag>
         </el-descriptions-item>
         <el-descriptions-item v-if="cfg.type === 'http'" label="回调地址">
           <span class="mono">{{ cfg.callBack || '-' }}</span>
@@ -619,6 +632,12 @@ onBeforeUnmount(() => {
             一个连接上跑多种帧时，codec 会给出帧类型，入站规则可写
             <code class="mono">通道名/帧类型</code> 只接其中一类，写
             <code class="mono">通道名/+</code> 全接
+            <div v-if="currentFrames.length" style="margin-top: 6px">
+              本协议声明的帧类型：
+              <el-tag v-for="f in currentFrames" :key="f.kind" size="small" effect="plain" style="margin-right: 6px">
+                {{ f.kind }}
+              </el-tag>
+            </div>
           </div>
         </el-form-item>
 

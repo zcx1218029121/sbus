@@ -116,3 +116,19 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
+
+// TestAcceptProvidesGid 脚本里能拿到终端编号，握手时直接回给平台。
+func TestAcceptProvidesGid(t *testing.T) {
+	ing := NewWithGid([]Rule{{
+		Topic: "t", Enabled: true,
+		Script: `return { Seq = gid, Opt = 0, Branch = {} }`,
+	}}, "SBUS-01")
+
+	mb, ok, err := ing.Accept("t", []byte(`{}`))
+	if err != nil || !ok {
+		t.Fatalf("失败: ok=%v err=%v", ok, err)
+	}
+	if mb.Seq != "SBUS-01" {
+		t.Fatalf("gid 没传进脚本: Seq=%q", mb.Seq)
+	}
+}

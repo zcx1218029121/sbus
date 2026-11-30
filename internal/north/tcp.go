@@ -36,6 +36,10 @@ type TCPLink struct {
 	codec  seam.Codec
 	framer seam.Framer
 
+	// OnConnect / OnDisconnect 连接生命周期回调，用于维护会话。
+	OnConnect    func(remote string)
+	OnDisconnect func()
+
 	// dialTimeout 建连超时
 	dialTimeout time.Duration
 
@@ -120,6 +124,9 @@ func (l *TCPLink) run(ctx context.Context) {
 		l.conn = conn
 		l.mu.Unlock()
 		l.setState(StateOnline)
+		if l.OnConnect != nil {
+			l.OnConnect(conn.RemoteAddr().String())
+		}
 
 		l.readLoop(ctx, conn)
 
@@ -127,6 +134,9 @@ func (l *TCPLink) run(ctx context.Context) {
 		l.conn = nil
 		l.mu.Unlock()
 		_ = conn.Close()
+		if l.OnDisconnect != nil {
+			l.OnDisconnect()
+		}
 
 		if ctx.Err() != nil {
 			l.setState(StateClosed)

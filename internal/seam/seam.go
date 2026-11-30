@@ -58,6 +58,35 @@ var sender Sender
 // SetSender 安装发送钩子。传 nil 卸载。
 func SetSender(f Sender) { sender = f }
 
+// FrameType 协议声明的一种帧类型。
+//
+// 与南向的 ProtocolMeta 同一个思路：协议自己最清楚有哪些帧，
+// 声明出来页面才能列出可写的 handler，不用手敲通道/kind。
+type FrameType struct {
+	// Kind 帧类型标识，拼成逻辑主题 通道/kind 用于匹配规则
+	Kind string `json:"kind"`
+	// Name 给人看的名字，如 "登录请求"
+	Name string `json:"name"`
+	// Desc 说明
+	Desc string `json:"desc,omitempty"`
+}
+
+// FrameDescriber 协议可以声明自己支持的帧类型。
+//
+// 没声明的协议只有一个 handler，脚本自己按报文内容分发。
+type FrameDescriber interface {
+	Codec
+	Frames() []FrameType
+}
+
+// FramesOf 取协议声明的帧类型；没声明返回 nil。
+func FramesOf(c Codec) []FrameType {
+	if d, ok := c.(FrameDescriber); ok {
+		return d.Frames()
+	}
+	return nil
+}
+
 // Out 一条要发出去的报文。
 type Out struct {
 	Topic   string
@@ -89,6 +118,8 @@ func Run(script string, globals map[string]any) (any, error) {
 	if sender != nil {
 		L.SetGlobal("send", L.NewFunction(sendFunc))
 	}
+	// 连接级会话：握手/鉴权状态跨帧保留
+	pushSession(L)
 
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
 	defer cancel()

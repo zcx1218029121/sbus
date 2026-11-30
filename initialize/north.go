@@ -172,6 +172,15 @@ func ApplyNorthConfig(cfg conf.North) error {
 		if err != nil {
 			return err
 		}
+		// 会话跟着连接走：新连接全新会话，断开即丢弃（不留鉴权残留）
+		tcpLink.OnConnect = func(remote string) {
+			seam.OpenSession(cfg.TCPAddr, remote)
+			northLog.Infof("北向 TCP 已连接 %s → %s，会话已重建", remote, cfg.TCPAddr)
+		}
+		tcpLink.OnDisconnect = func() {
+			seam.CloseSession()
+			northLog.Infof("北向 TCP 已断开，会话已清除")
+		}
 		link = tcpLink
 	case "mqtt":
 		link = north.NewMQTTLink(conf.Mqtt{
@@ -235,7 +244,11 @@ func loadTopics(defaultReceive string) (*ingress.Ingress, *uplink.OutRules, []st
 		return emptyIn, nil, []string{defaultReceive}
 	}
 
-	ing := ingress.New(inRules)
+	gid := ""
+	if global.GVA_CONFIG != nil {
+		gid = global.GVA_CONFIG.Local.Number
+	}
+	ing := ingress.NewWithGid(inRules, gid)
 	subs := ing.Topics()
 	if len(subs) == 0 && defaultReceive != "" {
 		subs = []string{defaultReceive}

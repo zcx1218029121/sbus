@@ -212,5 +212,17 @@ func (e errInvalid) Error() string { return string(e) }
 //
 // 私有协议注册进来后，页面下拉自动出现，不需要改前端。
 func (a *NorthTopicApi) Codecs(ctx *gin.Context) {
-	response.OkWithData(gin.H{"items": seam.CodecNames()}, ctx)
+	items := make([]gin.H, 0, 4)
+	for _, name := range seam.CodecNames() {
+		c, err := seam.CodecByName(name)
+		if err != nil {
+			continue
+		}
+		frames := make([]gin.H, 0, 4)
+		for _, f := range seam.FramesOf(c) {
+			frames = append(frames, gin.H{"kind": f.Kind, "name": f.Name, "desc": f.Desc})
+		}
+		items = append(items, gin.H{"name": name, "frames": frames})
+	}
+	response.OkWithData(gin.H{"items": items}, ctx)
 }

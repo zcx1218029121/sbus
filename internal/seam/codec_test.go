@@ -449,3 +449,115 @@ func TestScriptWithoutSender(t *testing.T) {
 		t.Fatalf("未安装钩子时不应暴露 send: %v", m)
 	}
 }
+
+// ---- 会话 ----
+
+// TestSessionAcrossRuns 会话变量跨脚本执行保留（stateful 协议的前提）。
+func TestSessionAcrossRuns(t *testing.T) {
+	OpenSession("conn-1", "10.0.0.9:5123")
+	t.Cleanup(CloseSession)
+
+	// 第一帧：握手开始
+	out, err := Run(`
+if session.stage == nil then
+  session.stage = "hello"
+  return { stage = session.stage, remote = session.remote }
+end
+return { stage = session.stage }`, nil)
+	if err != nil {
+		t.Fatalf("第一帧失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["stage"] != "hello" || m["remote"] != "10.0.0.9:5123" {
+		t.Fatalf("握手状态没写进会话: %v", m)
+	}
+
+	// 第二帧：读到上一帧留下的状态
+	out2, err := Run(`
+if session.stage == "hello" then
+  session.stage = "ready"
+end
+return { stage = session.stage }`, nil)
+	if err != nil {
+		t.Fatalf("第二帧失败: %v", err)
+	}
+	m2, _ := out2.(map[string]any)
+	if m2["stage"] != "ready" {
+		t.Fatalf("会话状态没跨帧保留: %v", m2)
+	}
+}
+
+// TestSessionResetOnReconnect 重连后是全新会话，不留鉴权残留。
+func TestSessionResetOnReconnect(t *testing.T) {
+	OpenSession("conn-1", "a")
+	Run(`session.authed = true; return {}`, nil)
+
+	OpenSession("conn-2", "b")
+	t.Cleanup(CloseSession)
+
+	out, err := Run(`return { authed = session.authed, id = session.id }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["authed"] != nil {
+		t.Fatalf("重连后不该带着上一轮的鉴权状态: %v", m)
+	}
+	if m["id"] != "conn-2" {
+		t.Fatalf("会话 id = %v", m["id"])
+	}
+}
+
+// TestSessionAbsentWithoutConnection 没有连接时 session 为 nil，脚本要能判断。
+func TestSessionAbsentWithoutConnection(t *testing.T) {
+	CloseSession()
+
+	out, err := Run(`return { has = (session ~= nil) }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["has"] != false {
+		t.Fatalf("无连接时 session 应为 nil: %v", m)
+	}
+}
+
+// TestSessionReadonlyFields 只读字段不能被脚本覆盖。
+func TestSessionReadonlyFields(t *testing.T) {
+	OpenSession("c", "r")
+	t.Cleanup(CloseSession)
+
+	if _, err := Run(`session.id = "hacked" return {}`, nil); err == nil {
+		t.Fatal("只读字段应报错")
+	}
+}
+
+// ---- 帧类型声明 ----
+
+// framedCodec 声明自己支持的帧类型。
+type framedCodec struct{}
+
+func (framedCodec) Name() string { return "framed-test" }
+
+func (framedCodec) Parse(frame []byte) (string, []byte, error) { return "x", frame, nil }
+
+func (framedCodec) Build(_ string, payload []byte) ([]byte, error) { return payload, nil }
+
+func (framedCodec) Frames() []FrameType {
+	return []FrameType{
+		{Kind: "hello", Name: "握手"},
+		{Kind: "data", Name: "数据"},
+	}
+}
+
+// TestFramesOf 协议声明了帧类型就列出来，没声明返回 nil。
+func TestFramesOf(t *testing.T) {
+	if got := FramesOf(framedCodec{}); len(got) != 2 || got[0].Kind != "hello" {
+		t.Fatalf("帧类型 = %+v", got)
+	}
+
+	line, _ := CodecByName("line")
+	if got := FramesOf(line); len(got) != 0 {
+		t.Fatalf("通用协议不该声明帧类型: %+v", got)
+	}
+}

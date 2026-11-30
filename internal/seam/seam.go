@@ -79,6 +79,10 @@ type FrameType struct {
 	Name string `json:"name"`
 	// Desc 说明
 	Desc string `json:"desc,omitempty"`
+	// Input 交给脚本的入参形状
+	Input string `json:"input,omitempty"`
+	// Output 脚本可返回的内容
+	Output string `json:"output,omitempty"`
 }
 
 // FrameDescriber 协议可以声明自己支持的帧类型。

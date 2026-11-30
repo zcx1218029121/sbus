@@ -27,7 +27,13 @@ func registerProtocolMeta() {
 
 	cmds := make([]trcb.CommandMeta, 0, len(Commands))
 	for _, c := range Commands {
-		cmds = append(cmds, trcb.CommandMeta{Name: c.Name, TypeID: int(c.TypeID), Label: c.Label})
+		cmds = append(cmds, trcb.CommandMeta{
+			Name: c.Name, TypeID: int(c.TypeID), Label: c.Label,
+			// 入站：脚本拿到归一化后的命令体
+			Input: `{action="command", type="` + c.Name + `", ioa=<int>, value=<number>}`,
+			// 返回表 = 生成一次标准任务；要回帧必须显式调用 send()
+			Output: "返回任务表则创建执行；要回帧调用 send(topic, {...})；返回 nil 表示不处理",
+		})
 	}
 
 	trcb.RegisterProtocolMeta(trcb.ProtocolMeta{

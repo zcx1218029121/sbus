@@ -96,14 +96,26 @@ func newUplink() *uplink.Pipeline {
 		barrier = global.Barriers.Filter
 	}
 
-	return uplink.New(uplink.Options{
+	opt := uplink.Options{
 		Settings: global.GVA_REPORTCFG,
 		Router:   uplink.SingleRouter{Sink: NorthSink()},
 		Source:   global.GVA_STORE,
 		Gid:      global.GVA_CONFIG.Local.Number,
 		Barrier:  barrier,
 		Logger:   Log,
-	})
+	}
+
+	p := uplink.New(opt)
+
+	// 有通道自带上报脚本时，组装按通道分发；否则整体走全局组装。
+	if northFan != nil {
+		fan := northFan
+		p.SetFanout(func(models []*trcb.Model) error {
+			return fan.report(models, p.Assemble)
+		})
+	}
+
+	return p
 }
 
 // Stop 停止编排与上报：不再接新任务，并在上限内等待在途任务跑完。

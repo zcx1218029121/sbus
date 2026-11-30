@@ -61,6 +61,10 @@ type CommandMeta struct {
 	TypeID int `json:"typeId"`
 	// Label 给人看的名字
 	Label string `json:"label"`
+	// Input 交给脚本的入参形状说明
+	Input string `json:"input,omitempty"`
+	// Output 脚本可以返回什么（任务/回帧/无）
+	Output string `json:"output,omitempty"`
 }
 
 type MetaField struct {

@@ -38,6 +38,7 @@ func (a *NorthChannelApi) List(ctx *gin.Context) {
 			"broker": r.Broker, "username": r.Username, "hasPassword": r.Password != "",
 			"reportTopic": r.ReportTopic, "sendTopic": r.SendTopic,
 			"receiveTopic": r.ReceiveTopic, "clientId": r.ClientID,
+			"reportScript": r.ReportScript,
 		}
 		// 带上运行期状态：双发时才能看出哪一路在丢包
 		if global.NorthChannelStats != nil {
@@ -68,6 +69,8 @@ type channelReq struct {
 	SendTopic    string `json:"sendTopic"`
 	ReceiveTopic string `json:"receiveTopic"`
 	ClientID     string `json:"clientId"`
+	// ReportScript 本通道的上报组装脚本；留空用全局脚本
+	ReportScript string `json:"reportScript"`
 }
 
 func (r channelReq) toModel(existing *cfgsql.NorthChannel) cfgsql.NorthChannel {
@@ -77,6 +80,7 @@ func (r channelReq) toModel(existing *cfgsql.NorthChannel) cfgsql.NorthChannel {
 		Broker: r.Broker, Username: r.Username, Password: r.Password,
 		ReportTopic: r.ReportTopic, SendTopic: r.SendTopic,
 		ReceiveTopic: r.ReceiveTopic, ClientID: r.ClientID,
+		ReportScript: r.ReportScript,
 	}
 	if existing != nil {
 		c.ID = existing.ID

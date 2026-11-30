@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 
+	"trcb"
 	"trcb/conf"
+	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/app/ingress"
 	"trcb/internal/app/uplink"
@@ -293,4 +296,59 @@ func startIEC104Link(c cfgsql.NorthChannel, rt *channelRuntime, handle func(topi
 	deliver, cancel := startInboundWorker(handle)
 	rt.cancels = append(rt.cancels, cancel)
 	return north.NewIEC104Link(c.TCPAddr, c.ReceiveTopic, deliver)
+}
+
+// report 按通道分别组装并上报。
+//
+// 通道自带脚本就用它的脚本从原始采集值组装；没带的通道统一用全局组装。
+// 这样"一条通道 + 一段脚本"就是对接一个平台的完整应用，互不影响。
+func (f *fanout) report(models []*trcb.Model,
+	globalAssemble func([]*trcb.Model) ([]uplink.Out, error)) error {
+
+	gid := ""
+	if global.GVA_CONFIG != nil {
+		gid = global.GVA_CONFIG.Local.Number
+	}
+
+	var firstErr error
+	var plain []*channelRuntime // 没自带脚本的通道
+
+	for _, rt := range f.snapshot() {
+		if rt.cfg.ReportScript == "" {
+			plain = append(plain, rt)
+			continue
+		}
+		msgs, err := uplink.Assemble(rt.cfg.ReportScript, models, gid)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("通道 %s 组装失败: %w", rt.cfg.Name, err)
+			}
+			continue
+		}
+		for _, m := range msgs {
+			if err := rt.send(m.Topic, m.Payload); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+
+	if len(plain) == 0 || globalAssemble == nil {
+		return firstErr
+	}
+
+	msgs, err := globalAssemble(models)
+	if err != nil {
+		if firstErr == nil {
+			firstErr = err
+		}
+		return firstErr
+	}
+	for _, rt := range plain {
+		for _, m := range msgs {
+			if err := rt.send(m.Topic, m.Payload); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }

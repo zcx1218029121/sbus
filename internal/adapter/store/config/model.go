@@ -231,6 +231,12 @@ type NorthChannel struct {
 	ReceiveTopic string
 	ClientID     string
 
+	// ReportScript 本通道的上报报文组装脚本。
+	//
+	// 每个平台要的报文形状不同，所以组装归通道：一条通道 + 一段脚本
+	// 就是对接一个平台的完整"应用"。留空则用全局脚本（旧行为）。
+	ReportScript string `gorm:"type:text"`
+
 	UpdatedAt time.Time
 }
 

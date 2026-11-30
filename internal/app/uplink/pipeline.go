@@ -53,7 +53,10 @@ type Options struct {
 	Gid string
 	// Barrier 变化上报的过滤钩子（去抖、抑制等），可为 nil
 	Barrier func([]*trcb.Model) []*trcb.Model
-	Logger  Logger
+	// Fanout 按通道分别组装并发送。设置后 Pipeline 只负责触发，
+	// 不再统一组装一遍——各通道的报文形状由通道自己决定。
+	Fanout func(models []*trcb.Model) error
+	Logger Logger
 }
 
 // Pipeline 上行数据面。
@@ -209,8 +212,12 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 // ---- 组装 ----
 
-// send 组装并投递。配了组装脚本就用脚本，否则用内置格式。
+// send 组装并投递。配了 Fanout 时由它按通道分别组装。
 func (p *Pipeline) send(ctx context.Context, models []*trcb.Model) error {
+	if p.opt.Fanout != nil {
+		return p.opt.Fanout(models)
+	}
+
 	msgs, err := p.assemble(models)
 	if err != nil {
 		return err
@@ -348,4 +355,16 @@ func Assemble(script string, models any, gid string) ([]Out, error) {
 		msgs = append(msgs, Out{Topic: o.Topic, Payload: o.Payload})
 	}
 	return msgs, nil
+}
+
+// SetFanout 后置设置"按通道分发"。装配时通道还没建好，只能装配完再挂。
+func (p *Pipeline) SetFanout(f func(models []*trcb.Model) error) {
+	p.opt.Fanout = f
+}
+
+// Assemble 用全局策略组装报文（内置格式或全局脚本）。
+//
+// 导出给装配层：没有自带脚本的通道复用它，避免两处各写一份。
+func (p *Pipeline) Assemble(models []*trcb.Model) ([]Out, error) {
+	return p.assemble(models)
 }

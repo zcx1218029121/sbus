@@ -129,6 +129,7 @@ function blankChannel(name) {
     sendTopic: '',
     receiveTopic: '',
     clientId: '',
+    reportScript: '',
   }
 }
 
@@ -152,6 +153,7 @@ function openChannelEdit(row) {
     sendTopic: row.sendTopic || '',
     receiveTopic: row.receiveTopic || '',
     clientId: row.clientId || '',
+    reportScript: row.reportScript || '',
     password: '', // 留空表示不改
   })
   dialogVisible.value = true
@@ -216,6 +218,7 @@ async function toggleChannel(row, enabled) {
       sendTopic: row.sendTopic,
       receiveTopic: row.receiveTopic,
       clientId: row.clientId,
+      reportScript: row.reportScript,
     })
     ElMessage.success(enabled ? `通道 ${row.name} 已启用` : `通道 ${row.name} 已停用`)
     await loadChannels()
@@ -753,9 +756,13 @@ onBeforeUnmount(() => {
         <el-form-item label="转换脚本">
           <el-input v-model="topicForm.script" type="textarea" :rows="10" class="mono" />
           <div class="hint">
-            入站：<code class="mono">msg</code> 是平台报文，返回标准任务表；返回 nil 表示丢弃<br />
-            出站：<code class="mono">msg</code> 是标准报文、<code class="mono">kind</code> 是 report/notice；
-            返回 <code class="mono">{topic=..., data=...}</code> 或其数组
+            <b>入站</b>：入参 <code class="mono">msg</code>（平台报文/命令体）、<code class="mono">topic</code>、
+            <code class="mono">raw</code>、<code class="mono">gid</code>、<code class="mono">session</code>。<br />
+            返回<b>标准任务表</b>（会创建一次执行）；返回 <code class="mono">nil</code> 表示不处理。<br />
+            <b>要发报文必须显式调用 <code class="mono">send(topic, {...})</code></b>——返回值不等于发送。<br />
+            <br />
+            <b>出站</b>：入参 <code class="mono">msg</code>（标准报文）、<code class="mono">kind</code>（report/notice）；<br />
+            返回 <code class="mono">{topic=..., data=...}</code> 或其数组——<b>出站的返回值就是发送内容</b>。
           </div>
         </el-form-item>
 
@@ -847,6 +854,21 @@ onBeforeUnmount(() => {
                 {{ f.kind }}
               </el-tag>
             </div>
+          </div>
+        </el-form-item>
+
+        <el-form-item label="上报脚本">
+          <el-input
+            v-model="channelForm.reportScript"
+            type="textarea"
+            :rows="6"
+            class="mono"
+            placeholder="留空则用全局上报脚本；填了就由这条通道自己从原始采集值组装"
+          />
+          <div class="hint">
+            每条通道可以有自己的报文形状：<b>通道 + 脚本 = 对接一个平台的完整应用</b>。<br />
+            入参 <code class="mono">models</code>（原始采集值，含 meta）、<code class="mono">gid</code>、<code class="mono">now</code>；
+            返回 <code class="mono">{topic=..., data=...}</code> 或其数组
           </div>
         </el-form-item>
 

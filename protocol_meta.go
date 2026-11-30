@@ -14,6 +14,11 @@ type ProtocolMeta struct {
 	PointMeta []MetaField `json:"pointMeta,omitempty"`
 	// ModelMeta 该协议物模型会用到的元数据键
 	ModelMeta []MetaField `json:"modelMeta,omitempty"`
+	// Commands 该协议支持的控制命令类型。
+	//
+	// 像 IEC104 那样"遥控分好几种报文"的协议必须声明出来：
+	// 点位地址里要写命令类型，驱动才能组对报文。
+	Commands []CommandMeta `json:"commands,omitempty"`
 }
 
 // AddressSchema 描述某个协议的地址构成。
@@ -48,6 +53,16 @@ type FieldOption struct {
 }
 
 // MetaField 协议声明的一个元数据键。
+// CommandMeta 一种控制命令类型。
+type CommandMeta struct {
+	// Name 配置里用的短名，如 sc / dc / se_nc
+	Name string `json:"name"`
+	// TypeID 协议类型标识（如 104 的 45/46/50）
+	TypeID int `json:"typeId"`
+	// Label 给人看的名字
+	Label string `json:"label"`
+}
+
 type MetaField struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`

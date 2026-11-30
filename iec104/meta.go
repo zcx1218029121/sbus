@@ -9,7 +9,7 @@ import "trcb"
 func registerProtocolMeta() {
 	schema := trcb.AddressSchema{
 		Title:     "IEC104 信息对象地址",
-		Example:   "16385",
+		Example:   "16385!sc",
 		Template:  "{ioa}",
 		Separator: "!",
 		Fields: []trcb.AddressField{
@@ -17,12 +17,23 @@ func registerProtocolMeta() {
 				Key: "ioa", Label: "信息对象地址(IOA)", Type: "int", Required: true,
 				Hint: "装置点表里定义的信息对象地址，如 16385",
 			},
+			{
+				Key: "cmd", Label: "命令类型", Type: "select", Default: "sc",
+				Options: commandOptions(),
+				Hint:    "仅遥控点需要：sc 单命令 / dc 双命令 / rc 步调节 / se_* 设定值；遥测点留空",
+			},
 		},
 	}
 
+	cmds := make([]trcb.CommandMeta, 0, len(Commands))
+	for _, c := range Commands {
+		cmds = append(cmds, trcb.CommandMeta{Name: c.Name, TypeID: int(c.TypeID), Label: c.Label})
+	}
+
 	trcb.RegisterProtocolMeta(trcb.ProtocolMeta{
-		Name:    "iec104",
-		Address: schema,
+		Name:     "iec104",
+		Address:  schema,
+		Commands: cmds,
 		PointMeta: []trcb.MetaField{
 			{
 				Key: "kind", Label: "信息类型", Type: "select",
@@ -31,4 +42,13 @@ func registerProtocolMeta() {
 			},
 		},
 	})
+}
+
+// commandOptions 命令类型下拉项。
+func commandOptions() []trcb.FieldOption {
+	out := make([]trcb.FieldOption, 0, len(Commands))
+	for _, c := range Commands {
+		out = append(out, trcb.FieldOption{Value: c.Name, Label: c.Label})
+	}
+	return out
 }

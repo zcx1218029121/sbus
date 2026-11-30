@@ -182,25 +182,64 @@ func (s *iec104Server) InterrogationHandler(c asdu.Connect, pkt *asdu.ASDU, qoi 
 
 // ASDUHandler 遥控命令。
 func (s *iec104Server) ASDUHandler(c asdu.Connect, pkt *asdu.ASDU) error {
+	var (
+		ioa  asdu.InfoObjAddr
+		val  float64
+		kind string
+	)
+
 	switch pkt.Type {
 	case asdu.C_SC_NA_1, asdu.C_SC_TA_1:
 		cmd := pkt.GetSingleCmd()
-		_ = pkt.SendReplyMirror(c, asdu.ActivationCon)
-		_ = pkt.SendReplyMirror(c, asdu.ActivationTerm)
-
-		// 交给入站规则：脚本用 {action:"command", ioa, value} 判断
-		msg := map[string]any{
-			"action": "command",
-			"ioa":    uint32(cmd.Ioa),
-			"value":  cmd.Value,
-			"at":     time.Now().Unix(),
+		ioa, kind = cmd.Ioa, "sc"
+		if cmd.Value {
+			val = 1
 		}
-		raw, _ := json.Marshal(msg)
-		if s.link.onIn != nil {
-			s.link.onIn(s.link.channel, raw)
+	case asdu.C_DC_NA_1, asdu.C_DC_TA_1:
+		cmd := pkt.GetDoubleCmd()
+		ioa, kind = cmd.Ioa, "dc"
+		// 双命令：1 合、2 分
+		if cmd.Value == asdu.DCOOn {
+			val = 1
 		}
+	case asdu.C_RC_NA_1, asdu.C_RC_TA_1:
+		cmd := pkt.GetStepCmd()
+		ioa, kind = cmd.Ioa, "rc"
+		// 步调节：2 升、1 降
+		if cmd.Value == asdu.SCOStepUP {
+			val = 1
+		}
+	case asdu.C_SE_NA_1, asdu.C_SE_TA_1:
+		cmd := pkt.GetSetpointNormalCmd()
+		ioa, kind = cmd.Ioa, "se_na"
+		val = cmd.Value.Float64()
+	case asdu.C_SE_NB_1, asdu.C_SE_TB_1:
+		cmd := pkt.GetSetpointCmdScaled()
+		ioa, kind = cmd.Ioa, "se_nb"
+		val = float64(cmd.Value)
+	case asdu.C_SE_NC_1, asdu.C_SE_TC_1:
+		cmd := pkt.GetSetpointFloatCmd()
+		ioa, kind = cmd.Ioa, "se_nc"
+		val = float64(cmd.Value)
 	default:
 		gwLog.Debugf("iec104 收到未处理的类型 %v", pkt.Type)
+		return nil
+	}
+
+	_ = pkt.SendReplyMirror(c, asdu.ActivationCon)
+	_ = pkt.SendReplyMirror(c, asdu.ActivationTerm)
+
+	// 交给入站规则：脚本用 {action:"command", type, ioa, value} 判断
+	msg := map[string]any{
+		"action": "command",
+		"type":   kind,
+		"ioa":    uint32(ioa),
+		"value":  val,
+		"at":     time.Now().Unix(),
+	}
+	raw, _ := json.Marshal(msg)
+	if s.link.onIn != nil {
+		s.link.onIn(s.link.channel, raw)
 	}
 	return nil
 }

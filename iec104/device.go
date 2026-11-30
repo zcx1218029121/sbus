@@ -158,7 +158,7 @@ func (d *Device) read(lf *trcb.LogicFrame) *trcb.LogicFrame {
 	defer d.mu.RUnlock()
 
 	for _, p := range lf.Points {
-		ioa, err := ParseAddress(p.Address)
+		ioa, _, err := ParseAddressEx(p.Address)
 		if err != nil {
 			p.Code, p.StrValue = 1, err.Error()
 			out = append(out, p)
@@ -184,13 +184,13 @@ func (d *Device) read(lf *trcb.LogicFrame) *trcb.LogicFrame {
 func (d *Device) write(lf *trcb.LogicFrame) *trcb.LogicFrame {
 	out := make([]trcb.Point, 0, len(lf.Points))
 	for _, p := range lf.Points {
-		ioa, err := ParseAddress(p.Address)
+		ioa, ct, err := ParseAddressEx(p.Address)
 		if err != nil {
 			p.Code, p.StrValue = 1, err.Error()
 			out = append(out, p)
 			continue
 		}
-		if err := d.sendCommand(ioa, p.Value != 0); err != nil {
+		if err := d.sendCommand(ioa, ct, p.Value); err != nil {
 			p.Code, p.StrValue = 1, err.Error()
 		} else {
 			p.StrValue = "ok"
@@ -200,17 +200,54 @@ func (d *Device) write(lf *trcb.LogicFrame) *trcb.LogicFrame {
 	return &trcb.LogicFrame{Cmd: trcb.Write, Points: out}
 }
 
-// sendCommand 下发单命令（遥控）。
-func (d *Device) sendCommand(ioa asdu.InfoObjAddr, on bool) error {
+// sendCommand 按点位声明的命令类型下发。
+//
+// 单命令/双命令/步调节按"值是否非零"决定分合或升降；
+// 设定值类直接把数值送出去。类型写错的报文会被装置拒绝，
+// 所以这里按地址里声明的类型严格分派，而不是一律发单命令。
+func (d *Device) sendCommand(ioa asdu.InfoObjAddr, ct CommandType, v float64) error {
 	if d.cli == nil || atomic.LoadInt32(&d.state) != 1 {
 		return errors.New("iec104 未连接")
 	}
-	return asdu.SingleCmd(d.cli, asdu.C_SC_NA_1,
-		asdu.CauseOfTransmission{Cause: asdu.Activation}, asdu.CommonAddr(1),
-		asdu.SingleCommandInfo{
-			Ioa: ioa, Value: on,
-			Qoc: asdu.QualifierOfCommand{Qual: asdu.QOCShortPulseDuration},
-		})
+	coa := asdu.CauseOfTransmission{Cause: asdu.Activation}
+	ca := asdu.CommonAddr(1)
+	qoc := asdu.QualifierOfCommand{Qual: asdu.QOCShortPulseDuration}
+
+	switch ct.Kind {
+	case "setpoint":
+		switch ct.TypeID {
+		case asdu.C_SE_NC_1:
+			return asdu.SetpointCmdFloat(d.cli, ct.TypeID, coa, ca, asdu.SetpointCommandFloatInfo{
+				Ioa: ioa, Value: float32(v), Qos: asdu.QualifierOfSetpointCmd{},
+			})
+		case asdu.C_SE_NB_1:
+			return asdu.SetpointCmdScaled(d.cli, ct.TypeID, coa, ca, asdu.SetpointCommandScaledInfo{
+				Ioa: ioa, Value: int16(v), Qos: asdu.QualifierOfSetpointCmd{},
+			})
+		default:
+			return asdu.SetpointCmdNormal(d.cli, ct.TypeID, coa, ca, asdu.SetpointCommandNormalInfo{
+				Ioa: ioa, Value: asdu.Normalize(int16(v * 32767)), Qos: asdu.QualifierOfSetpointCmd{},
+			})
+		}
+
+	case "step":
+		step := asdu.SCOStepUP
+		if v <= 0 {
+			step = asdu.SCOStepDown
+		}
+		return asdu.StepCmd(d.cli, ct.TypeID, coa, ca, asdu.StepCommandInfo{Ioa: ioa, Value: step, Qoc: qoc})
+
+	default: // sc / dc 与其它按分合处理
+		if ct.TypeID == asdu.C_DC_NA_1 {
+			dc := asdu.DCOOff
+			if v != 0 {
+				dc = asdu.DCOOn
+			}
+			return asdu.DoubleCmd(d.cli, ct.TypeID, coa, ca, asdu.DoubleCommandInfo{Ioa: ioa, Value: dc, Qoc: qoc})
+		}
+		return asdu.SingleCmd(d.cli, ct.TypeID, coa, ca,
+			asdu.SingleCommandInfo{Ioa: ioa, Value: v != 0, Qoc: qoc})
+	}
 }
 
 // setValue 收到上送时更新缓存。

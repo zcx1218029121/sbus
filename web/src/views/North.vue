@@ -484,7 +484,7 @@ onBeforeUnmount(() => {
       <div>
         <el-switch v-model="auto" active-text="自动刷新" style="margin-right: 12px" />
         <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" @click="openChannelCreate">新增通道</el-button>
+        <el-button type="primary" @click="openChannelCreate">新增应用</el-button>
       </div>
     </div>
 
@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
       show-icon
       :closable="false"
       title="北向连接层未启用"
-      description="点右上角「新增通道」添加平台。"
+      description="点右上角「新增应用」添加平台。"
       style="margin-bottom: 16px"
     />
 
@@ -502,7 +502,8 @@ onBeforeUnmount(() => {
       <el-col :span="4">
         <el-card shadow="never" class="stat">
           <div class="stat-label">传输</div>
-          <div class="stat-value">{{ stats.link || '-' }}</div>
+          <div class="stat-value">{{ stats.link === 'multi' ? '多应用' : (stats.link || '-') }}</div>
+          <div v-if="stats.apps" class="hint">在线 {{ stats.online || 0 }} / 共 {{ stats.apps }}</div>
         </el-card>
       </el-col>
       <el-col :span="4">
@@ -540,13 +541,13 @@ onBeforeUnmount(() => {
     <el-card shadow="never">
       <template #header>
         <div style="display: flex; align-items: center; gap: 12px">
-          <strong>上报通道</strong>
-          <span class="hint">每个平台一条；上报会同时发往所有启用的通道</span>
+          <strong>上报应用</strong>
+          <span class="hint">一个平台一个应用：连接 + codec + handler + 自己的定时捞取脚本</span>
         </div>
       </template>
 
-      <el-table :data="channels" size="small" empty-text="还没有通道，点右上角「新增通道」">
-        <el-table-column prop="name" label="通道" width="140">
+      <el-table :data="channels" size="small" empty-text="还没有应用，点右上角「新增应用」">
+        <el-table-column prop="name" label="应用" width="140">
           <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
         </el-table-column>
 
@@ -684,7 +685,7 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="通道" width="110">
+        <el-table-column label="应用" width="110">
           <template #default="{ row }">
             <el-tag v-if="row.channel" size="small" effect="plain">{{ row.channel }}</el-tag>
             <span v-else class="hint">全部</span>
@@ -718,8 +719,8 @@ onBeforeUnmount(() => {
 
     <el-dialog v-model="topicVisible" :title="editingTopic ? '编辑适配规则' : '新增适配规则'" width="760px" top="6vh">
       <el-form label-width="100px">
-        <el-form-item label="所属通道">
-          <el-select v-model="topicForm.channel" clearable placeholder="留空 = 对所有通道生效" style="width: 260px">
+        <el-form-item label="所属应用">
+          <el-select v-model="topicForm.channel" clearable placeholder="留空 = 对所有应用生效" style="width: 260px">
             <el-option v-for="c in channels" :key="c.name" :label="c.name" :value="c.name" />
           </el-select>
         </el-form-item>
@@ -802,11 +803,11 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="dialogVisible" :title="editingChannel ? '编辑通道' : '新增通道'" width="680px">
+    <el-dialog v-model="dialogVisible" :title="editingChannel ? '编辑应用' : '新增应用'" width="680px">
       <el-form label-width="120px">
-        <el-form-item label="通道名" required>
+        <el-form-item label="应用名" required>
           <el-input v-model="channelForm.name" placeholder="如 local / cloud" style="width: 260px" />
-          <span class="hint" style="margin-left: 8px">入站规则按通道名归属</span>
+          <span class="hint" style="margin-left: 8px">入站规则按应用名归属</span>
         </el-form-item>
 
         <el-form-item label="启用">

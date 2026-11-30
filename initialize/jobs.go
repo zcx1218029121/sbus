@@ -1,6 +1,7 @@
 package initialize
 
 import (
+	"strings"
 	"time"
 	"trcb/global"
 	"trcb/internal/app/jobs"
@@ -20,6 +21,10 @@ func Jobs() {
 	}
 	global.GVA_JOBSTORE = store
 	global.GVA_JOBSCHED = jobs.NewScheduler(store, global.GVA_Branchdb, 0)
+
+	// 清理旧版本遗留的"上报·*"任务：上报已改为 app 自己的定时脚本，
+	// 不再进流程引擎。删掉而不是停用，避免列表里留一堆无主任务。
+	cleanupLegacyReportJobs()
 
 	// 接缝脚本可以按名字触发任务：协议帧 -> 一次可编排的控制
 	seam.SetJobRunner(func(name string, params map[string]any) (string, error) {
@@ -50,4 +55,25 @@ func Jobs() {
 			"code": float64(mb.Code),
 		}, nil
 	})
+}
+
+// cleanupLegacyReportJobs 删除旧版本由通道派生的"上报·*"任务。
+func cleanupLegacyReportJobs() {
+	if global.GVA_JOBSTORE == nil {
+		return
+	}
+	list, err := global.GVA_JOBSTORE.List()
+	if err != nil {
+		return
+	}
+	for _, j := range list {
+		if !strings.HasPrefix(j.Name, "上报·") {
+			continue
+		}
+		if err := global.GVA_JOBSTORE.Delete(j.ID); err != nil {
+			logger.Errorf("清理旧上报任务 %s 失败: %v", j.Name, err)
+			continue
+		}
+		logger.Infof("已清理旧上报任务：%s（上报改为 app 自己的定时脚本）", j.Name)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"trcb"
 	"trcb/conf"
@@ -21,11 +22,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// channelRuntime 一条北向通道的运行时。
+// appRuntime 一个北向上报应用（app）。
+//
+// app = 连接 + codec + handler + 自己的定时捞取脚本。
+// 上报是 app 的固有行为，不走流程引擎。
 //
 // 每条通道自己有：传输、入站规则、出站规则、会话、发送入口。
 // 平台之间报文格式不同、会话状态也不同，必须隔离。
-type channelRuntime struct {
+type appRuntime struct {
 	cfg cfgsql.NorthChannel
 
 	ing *ingress.Ingress
@@ -42,14 +46,14 @@ type channelRuntime struct {
 }
 
 // env 当前通道的脚本环境（发送目标 + 会话）。
-func (rt *channelRuntime) env() seam.Env {
+func (rt *appRuntime) env() seam.Env {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	return seam.Env{Session: rt.session, Sender: rt.send}
 }
 
 // send 发到本通道。多通道时回帧必须回到来源通道。
-func (rt *channelRuntime) send(topic string, payload []byte) error {
+func (rt *appRuntime) send(topic string, payload []byte) error {
 	if rt.ch == nil {
 		return errors.New("通道未就绪: " + rt.cfg.Name)
 	}
@@ -59,14 +63,14 @@ func (rt *channelRuntime) send(topic string, payload []byte) error {
 	return rt.ch.Publish(payload)
 }
 
-func (rt *channelRuntime) setSession(s *seam.Session) {
+func (rt *appRuntime) setSession(s *seam.Session) {
 	rt.mu.Lock()
 	rt.session = s
 	rt.mu.Unlock()
 	rt.ing.SetEnv(rt.env())
 }
 
-func (rt *channelRuntime) close() {
+func (rt *appRuntime) close() {
 	for _, c := range rt.cancels {
 		c()
 	}
@@ -85,23 +89,23 @@ type fanout struct {
 	recv chan *model.MainBranch
 
 	mu   sync.RWMutex
-	runs []*channelRuntime
+	runs []*appRuntime
 }
 
 func newFanout(recv chan *model.MainBranch) *fanout {
 	return &fanout{recv: recv}
 }
 
-func (f *fanout) set(runs []*channelRuntime) {
+func (f *fanout) set(runs []*appRuntime) {
 	f.mu.Lock()
 	f.runs = runs
 	f.mu.Unlock()
 }
 
-func (f *fanout) snapshot() []*channelRuntime {
+func (f *fanout) snapshot() []*appRuntime {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	return append([]*channelRuntime(nil), f.runs...)
+	return append([]*appRuntime(nil), f.runs...)
 }
 
 // Publish 上报数据：每条通道各发一份。
@@ -189,8 +193,8 @@ func rulesFor(rows []cfgsql.NorthTopic, channel string, dir string) (in []ingres
 }
 
 // buildChannel 构建一条通道的传输与适配，并接上入站 worker。
-func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, fan *fanout) (*channelRuntime, error) {
-	rt := &channelRuntime{cfg: c}
+func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, fan *fanout) (*appRuntime, error) {
+	rt := &appRuntime{cfg: c}
 
 	inRules, _ := rulesFor(rows, c.Name, cfgsql.TopicIn)
 	_, outRules := rulesFor(rows, c.Name, cfgsql.TopicOut)
@@ -253,6 +257,12 @@ func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, f
 	}
 	rt.lnk = link
 
+	// app 自己的定时脚本：不走流程引擎，就是一个 ticker 跑它的捞取脚本
+	if c.ReportIntervalSec > 0 {
+		stop := startAppReportLoop(fan, c.Name, time.Duration(c.ReportIntervalSec)*time.Second)
+		rt.cancels = append(rt.cancels, stop)
+	}
+
 	rt.ch = north.NewChannel(c.ReportTopic, c.ReportTopic, fan.recv, rt.out)
 	gw := north.NewGateway(link, 512)
 	rt.ch.SetGateway(gw)
@@ -264,7 +274,7 @@ func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, f
 }
 
 // stats 本通道的连接状态与投递计数。
-func (rt *channelRuntime) stats() map[string]any {
+func (rt *appRuntime) stats() map[string]any {
 	out := map[string]any{
 		"name":    rt.cfg.Name,
 		"enabled": rt.cfg.Enabled,
@@ -292,7 +302,7 @@ func (f *fanout) statsOf(name string) (map[string]any, bool) {
 }
 
 // startIEC104Link 起一条 104 装置侧通道，并把入站 worker 挂上。
-func startIEC104Link(c cfgsql.NorthChannel, rt *channelRuntime, handle func(topic string, payload []byte)) north.Link {
+func startIEC104Link(c cfgsql.NorthChannel, rt *appRuntime, handle func(topic string, payload []byte)) north.Link {
 	deliver, cancel := startInboundWorker(handle)
 	rt.cancels = append(rt.cancels, cancel)
 	return north.NewIEC104Link(c.TCPAddr, c.ReceiveTopic, deliver)
@@ -311,7 +321,7 @@ func (f *fanout) report(models []*trcb.Model,
 	}
 
 	var firstErr error
-	var plain []*channelRuntime // 没自带脚本的通道
+	var plain []*appRuntime // 没自带脚本的通道
 
 	for _, rt := range f.snapshot() {
 		if rt.cfg.ReportScript == "" {
@@ -358,7 +368,7 @@ func (f *fanout) report(models []*trcb.Model,
 // 这是"app 的上报"：通道带脚本就用它的脚本从原始采集值捞报文，
 // 没带就用全局组装策略。无论哪种，都只发给这一条通道。
 func (f *fanout) reportOne(name string, globalAssemble func([]*trcb.Model) ([]uplink.Out, error)) error {
-	var rt *channelRuntime
+	var rt *appRuntime
 	for _, r := range f.snapshot() {
 		if r.cfg.Name == name {
 			rt = r
@@ -399,4 +409,115 @@ func (f *fanout) models() []*trcb.Model {
 		return nil
 	}
 	return global.GVA_STORE.All()
+}
+
+// startAppReportLoop 启动一条 app 的定时上报。
+//
+// 这是 app 自己的"定时捞取脚本"：ticker 到点就跑它自己的脚本，
+// 不经过流程引擎——上报就是这条 app 的固有行为，不需要变成一次任务。
+func startAppReportLoop(f *fanout, name string, interval time.Duration) context.CancelFunc {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	go func() {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := f.reportAppOnly(name); err != nil {
+					northLog.Errorf("[%s] 定时上报失败: %v", name, err)
+				}
+			}
+		}
+	}()
+	return cancel
+}
+
+// reportAppOnly 用 app 自己的脚本组装并发送一次。
+func (f *fanout) reportAppOnly(name string) error {
+	var rt *appRuntime
+	for _, r := range f.snapshot() {
+		if r.cfg.Name == name {
+			rt = r
+			break
+		}
+	}
+	if rt == nil {
+		return fmt.Errorf("app %q 不存在或未启用", name)
+	}
+
+	gid := ""
+	if global.GVA_CONFIG != nil {
+		gid = global.GVA_CONFIG.Local.Number
+	}
+
+	var (
+		msgs []uplink.Out
+		err  error
+	)
+	if rt.cfg.ReportScript != "" {
+		msgs, err = uplink.Assemble(rt.cfg.ReportScript, f.models(), gid)
+	} else {
+		msgs, err = uplink.Assemble("", f.models(), gid)
+	}
+	if err != nil {
+		return err
+	}
+	for _, m := range msgs {
+		if err := rt.send(m.Topic, m.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// aggregateStats 全部在跑应用的合计统计。
+func (f *fanout) aggregateStats() map[string]any {
+	out := map[string]any{
+		"enabled": false,
+		"link":    "multi",
+		"state":   "offline",
+	}
+	runs := f.snapshot()
+	if len(runs) == 0 {
+		return out
+	}
+
+	out["enabled"] = true
+	var sent, failed, dropped, queued uint64
+	online := 0
+	for _, rt := range runs {
+		st := rt.stats()
+		if st["state"] == "online" {
+			online++
+		}
+		sent += toU64(st["sent"])
+		failed += toU64(st["failed"])
+		dropped += toU64(st["dropped"])
+		queued += toU64(st["queued"])
+	}
+	out["sent"] = sent
+	out["failed"] = failed
+	out["dropped"] = dropped
+	out["queued"] = queued
+	if online > 0 {
+		out["state"] = "online"
+	}
+	out["apps"] = len(runs)
+	out["online"] = online
+	return out
+}
+
+func toU64(v any) uint64 {
+	switch x := v.(type) {
+	case uint64:
+		return x
+	case int:
+		return uint64(x)
+	case int64:
+		return uint64(x)
+	}
+	return 0
 }

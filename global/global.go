@@ -126,3 +126,8 @@ var UplinkReport func(mode string, models []string) error
 //
 // 每条通道有自己的定时任务（定时捞取脚本），任务步骤调用它。
 var UplinkReportApp func(name string) error
+
+// NorthStats 由装配层注入：所有上报应用的合计统计。
+//
+// 多应用之后没有"单一的北向网关"了，页面顶部要的是合计。
+var NorthStats func() map[string]any

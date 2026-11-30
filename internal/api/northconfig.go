@@ -45,8 +45,11 @@ func (a *NorthConfigApi) Get(ctx *gin.Context) {
 	hasPassword := currentNorth(&cfg)
 	cfg.Password = "" // 不回传明文
 
+	// 多应用之后没有单一网关：合计由装配层提供
 	stats := gin.H{"enabled": false}
-	if gw := global.GetNorth(); gw != nil {
+	if global.NorthStats != nil {
+		stats = gin.H(global.NorthStats())
+	} else if gw := global.GetNorth(); gw != nil {
 		st := gw.Stats()
 		stats = gin.H{
 			"enabled": true,

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"time"
+	"trcb/internal/seam"
 	"trcb/logger"
 )
 
@@ -32,8 +33,8 @@ type TCPLink struct {
 	// codec 解析协议：帧 -> 报文（帧类型 + 内容）
 	// framer 拆包/封包：字节流 -> 帧
 	// 链路两者都不认识，换协议只需换 codec。
-	codec  Codec
-	framer Framer
+	codec  seam.Codec
+	framer seam.Framer
 
 	// dialTimeout 建连超时
 	dialTimeout time.Duration
@@ -52,7 +53,7 @@ type TCPLink struct {
 // channel 是"逻辑主题"：TCP 没有主题概念，入站规则用这个名字匹配，
 // 一般配成平台上标识本机的通道名或直接沿用 ReceiveTopic。
 func NewTCPLink(addr, channel, codecName string, onInbound func(topic string, payload []byte)) (*TCPLink, error) {
-	codec, err := CodecByName(codecName)
+	codec, err := seam.CodecByName(codecName)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +62,7 @@ func NewTCPLink(addr, channel, codecName string, onInbound func(topic string, pa
 		channel:     channel,
 		onInbound:   onInbound,
 		codec:       codec,
-		framer:      FramerOf(codec),
+		framer:      seam.FramerOf(codec),
 		dialTimeout: 5 * time.Second,
 		state:       StateConnecting,
 		done:        make(chan struct{}),

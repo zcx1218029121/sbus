@@ -288,6 +288,7 @@ internal/
     configsvc/      配置写入：校验 → 落库 → 只重建受影响的部分
     configcheck/    保存前的配置校验
   seam/             接缝：标准 JSON ↔ 平台报文的 Lua 转换
+                    以及拆包器（Framer）与解析协议（Codec）注册表
   north/            北向连接层：Gateway（队列/重试/幂等）+ Link（MQTT/HTTP）
   bus/              局域网总线：hub（master）/ agent（slave）/ 步骤路由
   adapter/          持久化与接口适配

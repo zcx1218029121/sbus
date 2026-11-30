@@ -8,7 +8,7 @@ import (
 	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/app/ingress"
 	"trcb/internal/app/uplink"
-	"trcb/internal/north"
+	"trcb/internal/seam"
 	"trcb/response"
 
 	"github.com/gin-gonic/gin"
@@ -212,5 +212,5 @@ func (e errInvalid) Error() string { return string(e) }
 //
 // 私有协议注册进来后，页面下拉自动出现，不需要改前端。
 func (a *NorthTopicApi) Codecs(ctx *gin.Context) {
-	response.OkWithData(gin.H{"items": north.CodecNames()}, ctx)
+	response.OkWithData(gin.H{"items": seam.CodecNames()}, ctx)
 }

@@ -1,4 +1,4 @@
-package north
+package seam
 
 import (
 	"bufio"

@@ -3,10 +3,13 @@ package north
 import (
 	"bufio"
 	"context"
+	"errors"
 	"net"
 	"sync"
 	"testing"
+
 	"time"
+	"trcb/internal/seam"
 )
 
 // tcpStub 一个裸 TCP 对端：收行、发线。
@@ -246,7 +249,7 @@ func TestTCPLinkReconnects(t *testing.T) {
 // 这是"挂解析协议"的关键：连接层不认识帧结构，codec 解出帧类型，
 // 链路拼成 通道/kind，入站规则就能只接某一类报文。
 func TestTCPLinkKindRoutesTopic(t *testing.T) {
-	RegisterCodec(stxCodec{})
+	seam.RegisterCodec(kindedCodec{})
 	stub := startTCPStub(t)
 
 	type got struct {
@@ -255,7 +258,7 @@ func TestTCPLinkKindRoutesTopic(t *testing.T) {
 	}
 	ch := make(chan got, 4)
 
-	link, err := NewTCPLink(stub.addr, "tcp-chan", "stx", func(topic string, payload []byte) {
+	link, err := NewTCPLink(stub.addr, "tcp-chan", "kinded", func(topic string, payload []byte) {
 		select {
 		case ch <- got{topic, string(payload)}:
 		default:
@@ -274,8 +277,8 @@ func TestTCPLinkKindRoutesTopic(t *testing.T) {
 
 	waitOnline(t, link)
 
-	// STX + 帧类型 'C' + 正文 + ETX（帧格式由 stxCodec 自己的 Framer 决定）
-	stub.writeRaw(t, []byte{0x02, 'C', '{', '"', 'a', '"', ':', '1', '}', 0x03})
+	// 帧类型 'C' + 正文，行分帧
+	stub.writeRaw(t, []byte{'C', '{', '"', 'a', '"', ':', '1', '}', '\n'})
 
 	select {
 	case g := <-ch:
@@ -288,4 +291,27 @@ func TestTCPLinkKindRoutesTopic(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("没收到报文")
 	}
+}
+
+// kindedCodec 测试用：帧内容 = 帧类型字节 + 正文。
+// 分帧沿用 seam 的默认行分帧。
+type kindedCodec struct{}
+
+func (kindedCodec) Name() string { return "kinded" }
+
+func (kindedCodec) Parse(frame []byte) (string, []byte, error) {
+	if len(frame) < 1 {
+		return "", nil, errors.New("帧太短")
+	}
+	return string(frame[0]), frame[1:], nil
+}
+
+func (kindedCodec) Build(kind string, payload []byte) ([]byte, error) {
+	k := byte('0')
+	if kind != "" {
+		k = kind[0]
+	}
+	out := make([]byte, 0, len(payload)+1)
+	out = append(out, k)
+	return append(out, payload...), nil
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"trcb/conf"
+	"trcb/internal/seam"
 )
 
 // ValidateConfig 校验北向配置。纯规则，装配层与接口层共用。
@@ -27,7 +28,7 @@ func ValidateConfig(cfg conf.North) error {
 		if strings.TrimSpace(cfg.TCPAddr) == "" {
 			return errors.New("TCP 模式必须配置对端地址（tcpAddr）")
 		}
-		if _, err := CodecByName(cfg.TCPCodec); err != nil {
+		if _, err := seam.CodecByName(cfg.TCPCodec); err != nil {
 			return err
 		}
 		return nil

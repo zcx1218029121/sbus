@@ -130,6 +130,10 @@ export const api = {
     request('/report/config', { method: 'PUT', body: JSON.stringify(c) }),
   pointOptions: () => request('/point-options'),
   northCodecs: () => request('/north/codecs'),
+  listNorthChannels: () => request('/north/channels'),
+  saveNorthChannel: (c) =>
+    request('/north/channels', { method: 'POST', body: JSON.stringify(c) }),
+  deleteNorthChannel: (id) => request(`/north/channels/${id}`, { method: 'DELETE' }),
   listNorthTopics: () => request('/north/topics'),
   createNorthTopic: (t) =>
     request('/north/topics', { method: 'POST', body: JSON.stringify(t) }),

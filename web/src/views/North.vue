@@ -13,8 +13,11 @@ const stats = ref({ enabled: false })
 const hasPassword = ref(false)
 const auto = ref(true)
 const dialogVisible = ref(false)
+const channelSaving = ref(false)
+const channels = ref([])
+const editingChannel = ref(null)
 
-const cfg = reactive({
+const channelForm = reactive({
   type: 'http',
   tcpAddr: '',
   tcpCodec: 'line',
@@ -81,6 +84,7 @@ const editingTopic = ref(null)
 const testSample = ref('')
 const testResult = ref(null)
 const topicForm = reactive({
+  channel: '',
   direction: 'in',
   topic: '',
   script: '',
@@ -102,22 +106,7 @@ async function load() {
     const r = await api.getNorthConfig()
     stats.value = r.stats || { enabled: false }
     hasPassword.value = !!r.hasPassword
-    const c = r.config || {}
-    // 配置弹窗打开时不要覆盖表单：自动刷新每 2 秒跑一次，
-    // 会把用户正在改的值打回原样（改到一半突然变回 HTTP 这种情况）。
-    if (!dialogVisible.value) Object.assign(cfg, {
-      type: c.type || 'http',
-      tcpAddr: c.tcpAddr || '',
-      tcpCodec: c.tcpCodec || 'line',
-      callBack: c.callBack || '',
-      broker: c.broker || '',
-      username: c.username || '',
-      password: '',
-      reportTopic: c.reportTopic || '',
-      sendTopic: c.sendTopic || '',
-      receiveTopic: c.receiveTopic || '',
-      clientId: c.clientId || '',
-    })
+    // 通道配置由 loadChannels 单独维护，这里只更新统计
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -125,36 +114,99 @@ async function load() {
   }
 }
 
-function openConfig() {
-  cfg.password = ''
+function blankChannel(name) {
+  return {
+    name: name || '',
+    enabled: true,
+    type: 'http',
+    tcpAddr: '',
+    tcpCodec: 'line',
+    callBack: '',
+    broker: '',
+    username: '',
+    password: '',
+    reportTopic: '',
+    sendTopic: '',
+    receiveTopic: '',
+    clientId: '',
+  }
+}
+
+function openChannelCreate() {
+  editingChannel.value = null
+  Object.assign(channelForm, blankChannel(''))
   dialogVisible.value = true
 }
 
-async function save() {
-  saving.value = true
-  try {
-    const payload = {
-      type: cfg.type,
-      callBack: cfg.callBack,
-      broker: cfg.broker,
-      username: cfg.username,
-      reportTopic: cfg.reportTopic,
-      sendTopic: cfg.sendTopic,
-      receiveTopic: cfg.receiveTopic,
-      clientId: cfg.clientId,
-    }
-    // 留空表示沿用原密码
-    if (cfg.password !== '') payload.password = cfg.password
+function openChannelEdit(row) {
+  editingChannel.value = row
+  Object.assign(channelForm, blankChannel(row.name), {
+    enabled: row.enabled,
+    type: row.type || 'http',
+    tcpAddr: row.tcpAddr || '',
+    tcpCodec: row.tcpCodec || 'line',
+    callBack: row.callBack || '',
+    broker: row.broker || '',
+    username: row.username || '',
+    reportTopic: row.reportTopic || '',
+    sendTopic: row.sendTopic || '',
+    receiveTopic: row.receiveTopic || '',
+    clientId: row.clientId || '',
+    password: '', // 留空表示不改
+  })
+  dialogVisible.value = true
+}
 
-    await api.saveNorthConfig(payload)
+async function loadChannels() {
+  try {
+    const r = await api.listNorthChannels()
+    channels.value = (r && r.items) || []
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+async function save() {
+  if (!channelForm.name.trim()) {
+    ElMessage.warning('通道名不能为空')
+    return
+  }
+  channelSaving.value = true
+  try {
+    const payload = { ...channelForm }
+    if (payload.password === '') delete payload.password
+    await api.saveNorthChannel(payload)
     dialogVisible.value = false
     ElMessage.success('已保存并生效')
-    await load()
+    await loadChannels()
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
-    saving.value = false
+    channelSaving.value = false
   }
+}
+
+async function removeChannel(row) {
+  try {
+    await ElMessageBox.confirm(`删除通道「${row.name}」？它的入站规则会一并删除。`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    await api.deleteNorthChannel(row.id)
+    ElMessage.success('已删除')
+    await loadChannels()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+function typeLabel(t) {
+  return t === 'mqtt' ? 'MQTT' : t === 'tcp' ? '裸 TCP' : 'HTTP 回调'
 }
 
 async function loadReport() {
@@ -223,7 +275,7 @@ async function loadCodecs() {
 
 // 当前协议声明的帧类型：有声明就列出来，编辑规则时照着写 通道/kind
 const currentFrames = computed(() => {
-  const c = codecFrames.value.find((x) => x && x.name === cfg.tcpCodec)
+  const c = codecFrames.value.find((x) => x && x.name === channelForm.tcpCodec)
   return (c && c.frames) || []
 })
 
@@ -239,6 +291,7 @@ async function loadTopics() {
 function openTopicCreate() {
   editingTopic.value = null
   Object.assign(topicForm, {
+    channel: '',
     direction: 'in',
     topic: '',
     script: DEMO_SCRIPTS.in,
@@ -253,6 +306,7 @@ function openTopicCreate() {
 function openTopicEdit(row) {
   editingTopic.value = row
   Object.assign(topicForm, {
+    channel: row.channel || '',
     direction: row.direction,
     topic: row.topic,
     script: row.script,
@@ -273,6 +327,7 @@ async function saveTopic() {
   topicSaving.value = true
   try {
     const payload = {
+      channel: topicForm.channel,
       direction: topicForm.direction,
       topic: topicForm.topic,
       script: topicForm.script,
@@ -332,6 +387,7 @@ async function runTest() {
 
 onMounted(() => {
   load()
+  loadChannels()
   loadTopics()
   loadCodecs()
   loadReport()
@@ -356,7 +412,7 @@ onBeforeUnmount(() => {
       <div>
         <el-switch v-model="auto" active-text="自动刷新" style="margin-right: 12px" />
         <el-button :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" @click="openConfig">配置</el-button>
+        <el-button type="primary" @click="openChannelCreate">新增通道</el-button>
       </div>
     </div>
 
@@ -366,7 +422,7 @@ onBeforeUnmount(() => {
       show-icon
       :closable="false"
       title="北向连接层未启用"
-      description="点击右上角「配置」选择传输方式与地址。"
+      description="点右上角「新增通道」添加平台。"
       style="margin-bottom: 16px"
     />
 
@@ -410,32 +466,50 @@ onBeforeUnmount(() => {
     </el-row>
 
     <el-card shadow="never">
-      <template #header><strong>当前配置</strong></template>
-      <el-descriptions :column="2" border size="small">
-        <el-descriptions-item label="传输方式">
-          {{ cfg.type === 'mqtt' ? 'MQTT' : cfg.type === 'tcp' ? '裸 TCP' : 'HTTP 回调' }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="cfg.type === 'tcp'" label="对端地址">
-          <span class="mono">{{ cfg.tcpAddr || '-' }}</span>
-        </el-descriptions-item>
-        <el-descriptions-item v-if="cfg.type === 'tcp'" label="解析协议">
-          <span class="mono">{{ cfg.tcpCodec || 'line' }}</span>
-        </el-descriptions-item>
-        <el-descriptions-item v-if="currentFrames.length" label="协议帧类型">
-          <el-tag v-for="f in currentFrames" :key="f.kind" size="small" effect="plain" style="margin-right: 6px">
-            {{ f.kind }}{{ f.name ? ' · ' + f.name : '' }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item v-if="cfg.type === 'http'" label="回调地址">
-          <span class="mono">{{ cfg.callBack || '-' }}</span>
-        </el-descriptions-item>
-        <template v-else>
-          <el-descriptions-item label="Broker"><span class="mono">{{ cfg.broker || '-' }}</span></el-descriptions-item>
-          <el-descriptions-item label="上报主题"><span class="mono">{{ cfg.reportTopic || '-' }}</span></el-descriptions-item>
-          <el-descriptions-item label="通知主题"><span class="mono">{{ cfg.sendTopic || '-' }}</span></el-descriptions-item>
-          <el-descriptions-item label="接收主题"><span class="mono">{{ cfg.receiveTopic || '-' }}</span></el-descriptions-item>
-        </template>
-      </el-descriptions>
+      <template #header>
+        <div style="display: flex; align-items: center; gap: 12px">
+          <strong>上报通道</strong>
+          <span class="hint">每个平台一条；上报会同时发往所有启用的通道</span>
+        </div>
+      </template>
+
+      <el-table :data="channels" size="small" empty-text="还没有通道，点右上角「新增通道」">
+        <el-table-column prop="name" label="通道" width="140">
+          <template #default="{ row }"><span class="mono">{{ row.name }}</span></template>
+        </el-table-column>
+
+        <el-table-column label="传输" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" effect="plain">{{ typeLabel(row.type) }}</el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="地址" min-width="220">
+          <template #default="{ row }">
+            <span class="mono">{{ row.type === 'tcp' ? row.tcpAddr : row.type === 'mqtt' ? row.broker : row.callBack }}</span>
+            <span v-if="row.type === 'tcp'" class="hint" style="margin-left: 8px">{{ row.tcpCodec || 'line' }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="接收主题" min-width="140">
+          <template #default="{ row }"><span class="mono">{{ row.receiveTopic || '-' }}</span></template>
+        </el-table-column>
+
+        <el-table-column label="启用" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
+              {{ row.enabled ? '是' : '否' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="130" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openChannelEdit(row)">编辑</el-button>
+            <el-button link type="danger" @click="removeChannel(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </el-card>
 
     <el-card shadow="never" style="margin-top: 16px">
@@ -521,6 +595,13 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
 
+        <el-table-column label="通道" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.channel" size="small" effect="plain">{{ row.channel }}</el-tag>
+            <span v-else class="hint">全部</span>
+          </template>
+        </el-table-column>
+
         <el-table-column label="主题" min-width="200">
           <template #default="{ row }">
             <span class="mono">{{ row.topic || '（所有出站消息）' }}</span>
@@ -548,6 +629,12 @@ onBeforeUnmount(() => {
 
     <el-dialog v-model="topicVisible" :title="editingTopic ? '编辑适配规则' : '新增适配规则'" width="760px" top="6vh">
       <el-form label-width="100px">
+        <el-form-item label="所属通道">
+          <el-select v-model="topicForm.channel" clearable placeholder="留空 = 对所有通道生效" style="width: 260px">
+            <el-option v-for="c in channels" :key="c.name" :label="c.name" :value="c.name" />
+          </el-select>
+        </el-form-item>
+
         <el-form-item label="方向">
           <el-radio-group v-model="topicForm.direction" @change="onDirectionChange">
             <el-radio-button value="in">入站（平台 → 标准）</el-radio-button>
@@ -606,10 +693,19 @@ onBeforeUnmount(() => {
       </template>
     </el-dialog>
 
-    <el-dialog v-model="dialogVisible" title="北向配置" width="640px">
+    <el-dialog v-model="dialogVisible" :title="editingChannel ? '编辑通道' : '新增通道'" width="680px">
       <el-form label-width="120px">
+        <el-form-item label="通道名" required>
+          <el-input v-model="channelForm.name" placeholder="如 local / cloud" style="width: 260px" />
+          <span class="hint" style="margin-left: 8px">入站规则按通道名归属</span>
+        </el-form-item>
+
+        <el-form-item label="启用">
+          <el-switch v-model="channelForm.enabled" />
+        </el-form-item>
+
         <el-form-item label="传输方式" required>
-          <el-radio-group v-model="cfg.type">
+          <el-radio-group v-model="channelForm.type">
             <el-radio-button value="http">HTTP 回调</el-radio-button>
             <el-radio-button value="mqtt">MQTT</el-radio-button>
             <el-radio-button value="tcp">裸 TCP</el-radio-button>
@@ -620,12 +716,12 @@ onBeforeUnmount(() => {
           </div>
         </el-form-item>
 
-        <el-form-item v-if="cfg.type === 'tcp'" label="对端地址" required>
-          <el-input v-model="cfg.tcpAddr" placeholder="如 192.168.1.20:9000" />
+        <el-form-item v-if="channelForm.type === 'tcp'" label="对端地址" required>
+          <el-input v-model="channelForm.tcpAddr" placeholder="如 192.168.1.20:9000" />
         </el-form-item>
 
-        <el-form-item v-if="cfg.type === 'tcp'" label="解析协议">
-          <el-select v-model="cfg.tcpCodec" style="width: 260px" filterable allow-create>
+        <el-form-item v-if="channelForm.type === 'tcp'" label="解析协议">
+          <el-select v-model="channelForm.tcpCodec" style="width: 260px" filterable allow-create>
             <el-option v-for="c in codecs" :key="c" :label="c" :value="c" />
           </el-select>
           <div class="hint">
@@ -643,27 +739,27 @@ onBeforeUnmount(() => {
           </div>
         </el-form-item>
 
-        <template v-if="cfg.type !== 'mqtt' && cfg.type !== 'tcp'">
+        <template v-if="channelForm.type !== 'mqtt' && channelForm.type !== 'tcp'">
           <el-form-item label="回调地址" required>
-            <el-input v-model="cfg.callBack" placeholder="如 http://192.168.1.20:8080/report" />
+            <el-input v-model="channelForm.callBack" placeholder="如 http://192.168.1.20:8080/report" />
             <div class="hint">上报数据与分支通知都发往这个地址</div>
           </el-form-item>
         </template>
 
-        <template v-if="cfg.type === 'mqtt'">
+        <template v-if="channelForm.type === 'mqtt'">
           <el-form-item label="Broker" required>
-            <el-input v-model="cfg.broker" placeholder="如 tcp://192.168.1.20:1883" />
+            <el-input v-model="channelForm.broker" placeholder="如 tcp://192.168.1.20:1883" />
           </el-form-item>
           <el-row :gutter="12">
             <el-col :span="12">
               <el-form-item label="用户名">
-                <el-input v-model="cfg.username" />
+                <el-input v-model="channelForm.username" />
               </el-form-item>
             </el-col>
             <el-col :span="12">
               <el-form-item label="密码">
                 <el-input
-                  v-model="cfg.password"
+                  v-model="channelForm.password"
                   type="password"
                   show-password
                   :placeholder="hasPassword ? '已配置，留空则不修改' : ''"
@@ -672,20 +768,20 @@ onBeforeUnmount(() => {
             </el-col>
           </el-row>
           <el-form-item label="ClientID">
-            <el-input v-model="cfg.clientId" placeholder="留空则随机生成" />
+            <el-input v-model="channelForm.clientId" placeholder="留空则随机生成" />
           </el-form-item>
           <el-form-item label="上报主题" required>
-            <el-input v-model="cfg.reportTopic" placeholder="采集数据主题" />
+            <el-input v-model="channelForm.reportTopic" placeholder="采集数据主题" />
           </el-form-item>
           <el-row :gutter="12">
             <el-col :span="12">
               <el-form-item label="通知主题">
-                <el-input v-model="cfg.sendTopic" placeholder="分支执行结果" />
+                <el-input v-model="channelForm.sendTopic" placeholder="分支执行结果" />
               </el-form-item>
             </el-col>
             <el-col :span="12">
               <el-form-item label="接收主题">
-                <el-input v-model="cfg.receiveTopic" placeholder="北向下发任务" />
+                <el-input v-model="channelForm.receiveTopic" placeholder="北向下发任务" />
               </el-form-item>
             </el-col>
           </el-row>

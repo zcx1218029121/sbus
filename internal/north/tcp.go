@@ -29,9 +29,11 @@ type TCPLink struct {
 	channel   string
 	onInbound func(topic string, payload []byte)
 
-	// codec 解析协议：把字节流切成一条条报文。
-	// 链路本身不认识任何协议，换协议只需换 codec。
-	codec Codec
+	// codec 解析协议：帧 -> 报文（帧类型 + 内容）
+	// framer 拆包/封包：字节流 -> 帧
+	// 链路两者都不认识，换协议只需换 codec。
+	codec  Codec
+	framer Framer
 
 	// dialTimeout 建连超时
 	dialTimeout time.Duration
@@ -59,6 +61,7 @@ func NewTCPLink(addr, channel, codecName string, onInbound func(topic string, pa
 		channel:     channel,
 		onInbound:   onInbound,
 		codec:       codec,
+		framer:      FramerOf(codec),
 		dialTimeout: 5 * time.Second,
 		state:       StateConnecting,
 		done:        make(chan struct{}),
@@ -137,6 +140,20 @@ func (l *TCPLink) run(ctx context.Context) {
 	}
 }
 
+// topic 把"逻辑通道 + 帧类型"拼成入站规则匹配用的主题。
+//
+// 一个 TCP 连接上可能跑多种帧（遥测/遥信/命令），
+// 拼成 通道/kind 之后，规则既可以写 通道/+ 全接，也可以只接某一种。
+func (l *TCPLink) topic(kind string) string {
+	if kind == "" {
+		return l.channel
+	}
+	if l.channel == "" {
+		return kind
+	}
+	return l.channel + "/" + kind
+}
+
 // readLoop 用解析协议把字节流切成报文，交给回调。
 func (l *TCPLink) readLoop(ctx context.Context, conn net.Conn) {
 	r := bufio.NewReaderSize(conn, 64*1024)
@@ -144,19 +161,24 @@ func (l *TCPLink) readLoop(ctx context.Context, conn net.Conn) {
 		if ctx.Err() != nil {
 			return
 		}
-		payload, err := l.codec.Decode(r)
+		frame, err := l.framer.ReadFrame(r)
 		if err != nil {
 			if err != io.EOF {
 				// 解析失败就断链重连：继续读只会错位
-				tcpLog.Errorf("tcp 解析失败 codec=%s: %v", l.codec.Name(), err)
+				tcpLog.Errorf("tcp 拆包失败 codec=%s: %v", l.codec.Name(), err)
 			}
 			return
+		}
+		kind, payload, perr := l.codec.Parse(frame)
+		if perr != nil {
+			tcpLog.Errorf("tcp 解包失败 codec=%s: %v", l.codec.Name(), perr)
+			continue // 单帧解析失败不必然断链，但语义对不上就丢这一帧
 		}
 		if len(payload) == 0 {
 			continue
 		}
 		if l.onInbound != nil {
-			l.onInbound(l.channel, payload)
+			l.onInbound(l.topic(kind), payload)
 		}
 	}
 }
@@ -170,7 +192,12 @@ func (l *TCPLink) Send(ctx context.Context, topic string, payload []byte) error 
 		return fmt.Errorf("tcp: 连接未就绪（%s）", l.addr)
 	}
 
-	frame, err := l.codec.Encode(payload)
+	// 出站把 topic 当帧类型交给 codec：私有协议可以据此决定帧头
+	frame, err := l.codec.Build(topic, payload)
+	if err != nil {
+		return fmt.Errorf("tcp: 封包失败: %w", err)
+	}
+	frame, err = l.framer.WriteFrame(frame)
 	if err != nil {
 		return fmt.Errorf("tcp: 编码失败: %w", err)
 	}

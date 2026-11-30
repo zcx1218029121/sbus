@@ -9,25 +9,44 @@ import (
 	"sync"
 )
 
-// Codec 解析协议：把字节流切成一条条报文，也能把报文编回字节。
+// Framer 拆包 / 封包：字节流 ↔ 帧。
 //
-// 裸 TCP 只负责连接；"这一串字节怎么算一条报文"是协议的事。
-// 电网协议、私有订阅协议各写一个 Codec 注册进来即可，
-// 连接层与上层（seam / 编排）都不用改。
-//
-// 分工：
-//
-//	Codec.Decode  bytes -> 一条报文（JSON 字节，或原文交给接缝）
-//	Codec.Encode  报文 -> bytes
-//	seam          报文 <-Lua-> 标准任务 / 平台格式
-type Codec interface {
-	// Name 注册名，配置里用它选择，如 line / len2
-	Name() string
-	// Decode 从流里读出一条完整报文。返回 io.EOF 表示对端正常关闭。
-	Decode(r *bufio.Reader) ([]byte, error)
-	// Encode 把一条报文编成字节。
-	Encode(payload []byte) ([]byte, error)
+// 它只关心"哪里是一条报文的边界"，以及转义、校验、长度这类物理层问题，
+// 不关心帧里装的是什么协议。同一个 Framer 可以配不同的 Codec。
+type Framer interface {
+	// ReadFrame 从流里读出一个完整帧。返回 io.EOF 表示对端正常关闭。
+	ReadFrame(r *bufio.Reader) ([]byte, error)
+	// WriteFrame 把一帧编成可发送的字节。
+	WriteFrame(frame []byte) ([]byte, error)
 }
+
+// Codec 解析协议：帧 ↔ 报文。
+//
+// 它负责帧内的字段布局与帧类型；分帧交给 Framer。
+// 把两者分开，才能自由组合：例如"4 字节长度前缀分帧 + 自定义 TLV 报文"，
+// 或者"行分帧 + JSON 报文"。
+type Codec interface {
+	// Name 注册名，配置里用它选择
+	Name() string
+	// Parse 把一个完整帧解析成帧类型与报文内容。
+	//
+	// kind 非空时会被拼成逻辑主题 "通道/kind"，入站规则据此只接某类帧。
+	// payload 是交给接缝（Lua）的内容，通常就是 JSON。
+	Parse(frame []byte) (kind string, payload []byte, err error)
+	// Build 把报文内容编成一帧。
+	Build(kind string, payload []byte) (frame []byte, err error)
+}
+
+// FramedCodec 自带分帧的 Codec（可选实现）。
+//
+// 不实现它就用默认的行分帧；实现了就用它自己的，适合 STX/ETX、
+// 带转义、带校验这类私有帧格式。
+type FramedCodec interface {
+	Codec
+	Framer() Framer
+}
+
+// ---- 注册表 ----
 
 var (
 	codecMu sync.RWMutex
@@ -67,16 +86,23 @@ func CodecNames() []string {
 	return out
 }
 
-// LineCodec 行分隔 JSON：一行一条报文，\n 结尾。
-//
-// 文本协议便于抓包排查，适合大多数平台。
-type LineCodec struct{}
+// FramerOf 取 codec 的拆包器；没自带就用行分帧。
+func FramerOf(c Codec) Framer {
+	if fc, ok := c.(FramedCodec); ok {
+		if f := fc.Framer(); f != nil {
+			return f
+		}
+	}
+	return LineFramer{}
+}
 
-// Name 实现 Codec。
-func (LineCodec) Name() string { return "line" }
+// ---- 内置拆包器 ----
 
-// Decode 读一行。空行跳过。
-func (LineCodec) Decode(r *bufio.Reader) ([]byte, error) {
+// LineFramer 行分帧：一行一帧，\n 结尾。
+type LineFramer struct{}
+
+// ReadFrame 读一行，跳过空行。
+func (LineFramer) ReadFrame(r *bufio.Reader) ([]byte, error) {
 	for {
 		line, err := r.ReadBytes('\n')
 		if err != nil {
@@ -91,31 +117,18 @@ func (LineCodec) Decode(r *bufio.Reader) ([]byte, error) {
 	}
 }
 
-// Encode 补一个换行。
-func (LineCodec) Encode(payload []byte) ([]byte, error) {
-	out := make([]byte, 0, len(payload)+1)
-	out = append(out, payload...)
+// WriteFrame 补一个换行。
+func (LineFramer) WriteFrame(frame []byte) ([]byte, error) {
+	out := make([]byte, 0, len(frame)+1)
+	out = append(out, frame...)
 	return append(out, '\n'), nil
 }
 
-func trimEOL(b []byte) []byte {
-	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r') {
-		b = b[:len(b)-1]
-	}
-	return b
-}
+// Len4Framer 长度前缀分帧：4 字节大端长度 + 帧。
+type Len4Framer struct{}
 
-// LenPrefixCodec 长度前缀分帧：4 字节大端长度 + 报文。
-//
-// 二进制协议常用这种分帧，报文本身可能是 JSON，也可能是需要
-// 交给接缝再解的自定义格式。
-type LenPrefixCodec struct{}
-
-// Name 实现 Codec。
-func (LenPrefixCodec) Name() string { return "len4" }
-
-// Decode 读 4 字节长度再读正文。
-func (LenPrefixCodec) Decode(r *bufio.Reader) ([]byte, error) {
+// ReadFrame 读长度前缀再读正文。
+func (Len4Framer) ReadFrame(r *bufio.Reader) ([]byte, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
 		return nil, err
@@ -134,19 +147,44 @@ func (LenPrefixCodec) Decode(r *bufio.Reader) ([]byte, error) {
 	return buf, nil
 }
 
-// Encode 加 4 字节长度前缀。
-func (LenPrefixCodec) Encode(payload []byte) ([]byte, error) {
-	n := len(payload)
+// WriteFrame 加 4 字节长度前缀。
+func (Len4Framer) WriteFrame(frame []byte) ([]byte, error) {
+	n := len(frame)
 	out := make([]byte, 4+n)
 	out[0] = byte(n >> 24)
 	out[1] = byte(n >> 16)
 	out[2] = byte(n >> 8)
 	out[3] = byte(n)
-	copy(out[4:], payload)
+	copy(out[4:], frame)
 	return out, nil
 }
 
+func trimEOL(b []byte) []byte {
+	for len(b) > 0 && (b[len(b)-1] == '\n' || b[len(b)-1] == '\r') {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
+// ---- 内置解析协议 ----
+
+// rawCodec 报文就是帧内容，不做字段解析。
+//
+// 行分帧与长度前缀分帧都属于这一类：帧里直接是 JSON，交给接缝处理。
+type rawCodec struct {
+	name   string
+	framer Framer
+}
+
+func (c rawCodec) Name() string { return c.name }
+
+func (c rawCodec) Parse(frame []byte) (string, []byte, error) { return "", frame, nil }
+
+func (c rawCodec) Build(_ string, payload []byte) ([]byte, error) { return payload, nil }
+
+func (c rawCodec) Framer() Framer { return c.framer }
+
 func init() {
-	RegisterCodec(LineCodec{})
-	RegisterCodec(LenPrefixCodec{})
+	RegisterCodec(rawCodec{name: "line", framer: LineFramer{}})
+	RegisterCodec(rawCodec{name: "len4", framer: Len4Framer{}})
 }

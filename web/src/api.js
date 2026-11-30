@@ -129,6 +129,7 @@ export const api = {
   saveReportConfig: (c) =>
     request('/report/config', { method: 'PUT', body: JSON.stringify(c) }),
   pointOptions: () => request('/point-options'),
+  northCodecs: () => request('/north/codecs'),
   listNorthTopics: () => request('/north/topics'),
   createNorthTopic: (t) =>
     request('/north/topics', { method: 'POST', body: JSON.stringify(t) }),

@@ -8,6 +8,7 @@ import (
 	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/app/ingress"
 	"trcb/internal/app/uplink"
+	"trcb/internal/north"
 	"trcb/response"
 
 	"github.com/gin-gonic/gin"
@@ -206,3 +207,10 @@ func reapplyNorth(ctx *gin.Context) {
 type errInvalid string
 
 func (e errInvalid) Error() string { return string(e) }
+
+// Codecs 列出已注册的解析协议。
+//
+// 私有协议注册进来后，页面下拉自动出现，不需要改前端。
+func (a *NorthTopicApi) Codecs(ctx *gin.Context) {
+	response.OkWithData(gin.H{"items": north.CodecNames()}, ctx)
+}

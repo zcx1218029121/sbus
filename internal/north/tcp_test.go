@@ -77,6 +77,20 @@ func (s *tcpStub) push(t *testing.T, line string) {
 	}
 }
 
+// writeRaw 直接写字节（测试自定义分帧用）。
+func (s *tcpStub) writeRaw(t *testing.T, b []byte) {
+	t.Helper()
+	s.mu.Lock()
+	c := s.conn
+	s.mu.Unlock()
+	if c == nil {
+		t.Fatal("没有已连接的对端")
+	}
+	if _, err := c.Write(b); err != nil {
+		t.Fatalf("写入失败: %v", err)
+	}
+}
+
 func waitOnline(t *testing.T, l *TCPLink) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -225,4 +239,53 @@ func TestTCPLinkReconnects(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("未重连，状态 %s", link.State())
+}
+
+// TestTCPLinkKindRoutesTopic 一个连接上多种帧：按帧类型拼出逻辑主题。
+//
+// 这是"挂解析协议"的关键：连接层不认识帧结构，codec 解出帧类型，
+// 链路拼成 通道/kind，入站规则就能只接某一类报文。
+func TestTCPLinkKindRoutesTopic(t *testing.T) {
+	RegisterCodec(stxCodec{})
+	stub := startTCPStub(t)
+
+	type got struct {
+		topic   string
+		payload string
+	}
+	ch := make(chan got, 4)
+
+	link, err := NewTCPLink(stub.addr, "tcp-chan", "stx", func(topic string, payload []byte) {
+		select {
+		case ch <- got{topic, string(payload)}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatalf("创建失败: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := link.Start(ctx); err != nil {
+		t.Fatalf("启动失败: %v", err)
+	}
+	defer func() { _ = link.Close(ctx) }()
+
+	waitOnline(t, link)
+
+	// STX + 帧类型 'C' + 正文 + ETX（帧格式由 stxCodec 自己的 Framer 决定）
+	stub.writeRaw(t, []byte{0x02, 'C', '{', '"', 'a', '"', ':', '1', '}', 0x03})
+
+	select {
+	case g := <-ch:
+		if g.topic != "tcp-chan/C" {
+			t.Fatalf("逻辑主题 = %q，期望 tcp-chan/C", g.topic)
+		}
+		if g.payload != `{"a":1}` {
+			t.Fatalf("payload = %q", g.payload)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("没收到报文")
+	}
 }

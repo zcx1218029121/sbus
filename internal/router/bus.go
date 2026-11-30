@@ -37,6 +37,8 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 	// 编排编辑器用的点位选项（含从机模型）
 	v1.GET("/point-options", api.ApiGroupApp.PointApi.Options)
 
+	// 已注册的解析协议（裸 TCP 用）
+	v1.GET("/north/codecs", api.ApiGroupApp.NorthTopicApi.Codecs)
 	v1.GET("/north/topics", api.ApiGroupApp.NorthTopicApi.List)
 	v1.POST("/north/topics", api.ApiGroupApp.NorthTopicApi.Create)
 	v1.PUT("/north/topics/:id", api.ApiGroupApp.NorthTopicApi.Update)

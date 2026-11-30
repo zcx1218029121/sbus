@@ -69,6 +69,7 @@ const reportSaving = ref(false)
 const reportTesting = ref(false)
 const reportTestResult = ref(null)
 const allModels = ref([])
+const codecs = ref([])
 
 // 主题适配
 const topics = ref([])
@@ -207,6 +208,15 @@ async function saveReport() {
   }
 }
 
+async function loadCodecs() {
+  try {
+    const r = await api.northCodecs()
+    codecs.value = (r && r.items) || []
+  } catch (e) {
+    // 老后端没有这个接口时忽略，下拉仍可手工输入
+  }
+}
+
 async function loadTopics() {
   try {
     const r = await api.listNorthTopics()
@@ -313,6 +323,7 @@ async function runTest() {
 onMounted(() => {
   load()
   loadTopics()
+  loadCodecs()
   loadReport()
   timer = setInterval(() => {
     if (auto.value) load()
@@ -599,13 +610,15 @@ onBeforeUnmount(() => {
         </el-form-item>
 
         <el-form-item v-if="cfg.type === 'tcp'" label="解析协议">
-          <el-select v-model="cfg.tcpCodec" style="width: 260px">
-            <el-option label="line · 行分隔 JSON" value="line" />
-            <el-option label="len4 · 4 字节长度前缀" value="len4" />
+          <el-select v-model="cfg.tcpCodec" style="width: 260px" filterable allow-create>
+            <el-option v-for="c in codecs" :key="c" :label="c" :value="c" />
           </el-select>
           <div class="hint">
             裸 TCP 只负责连接，分帧由解析协议决定；私有协议在
-            <code class="mono">internal/north/codec.go</code> 注册后即可在此选用
+            <code class="mono">internal/north/codec.go</code> 注册后即可在此选用。
+            一个连接上跑多种帧时，codec 会给出帧类型，入站规则可写
+            <code class="mono">通道名/帧类型</code> 只接其中一类，写
+            <code class="mono">通道名/+</code> 全接
           </div>
         </el-form-item>
 

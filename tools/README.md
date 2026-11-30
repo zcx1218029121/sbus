@@ -47,3 +47,37 @@ curl -s http://127.0.0.1:18099/api/v1/live
 
 > 注意：mbsim 只在 macOS 上构建。它用到的 PTY ioctl（`TIOCPTYGRANT` 等）
 > 是 Darwin 专有的，Linux 上 `go build ./...` 会自动跳过这个工具。
+
+## IEC 60870-5-104（电网调度）
+
+两个联调工具，基于 `github.com/thinkgos/go-iecp5`：
+
+### iec104rtu —— 装置侧（从站）
+
+把 sbus 的采集点位映射成 104 的遥测，供电网主站召唤：
+
+```bash
+go run ./tools/iec104rtu -listen :2404 -sbus http://127.0.0.1:9999 -job 1
+```
+
+启动时会打印点位与信息对象地址（IOA）的映射表。
+- 收到**总召唤**：把当前值整包上送（原因 20）
+- 每 `-change` 秒把**有变化的点**自发上送（原因 3）
+- 收到**单命令/双命令**（遥控）：回调 sbus 触发任务 `-job` 指定的任务
+
+### iec104master —— 主站侧（客户端）
+
+```bash
+go run ./tools/iec104master -addr 127.0.0.1:2404 -cmd-ioa 16387
+```
+
+连上后发总召唤，打印收到的遥测；带 `-cmd-ioa` 时再下发一条单命令。
+
+### 实测
+
+```
+从站  点位映射：16385 battery.current … 16390 meter.u
+主站  收到遥测 6 个（原因=20 总召唤），自发 6 个（原因=3）
+主站  下发单命令 IOA=16387
+从站  遥控 IOA=16387 → 触发任务 1 → job-巡检-... 执行完成
+```

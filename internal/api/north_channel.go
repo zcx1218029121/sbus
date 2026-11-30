@@ -32,13 +32,24 @@ func (a *NorthChannelApi) List(ctx *gin.Context) {
 
 	out := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, gin.H{
+		item := gin.H{
 			"id": r.ID, "name": r.Name, "enabled": r.Enabled, "type": r.Type,
 			"tcpAddr": r.TCPAddr, "tcpCodec": r.TCPCodec, "callBack": r.CallBack,
 			"broker": r.Broker, "username": r.Username, "hasPassword": r.Password != "",
 			"reportTopic": r.ReportTopic, "sendTopic": r.SendTopic,
 			"receiveTopic": r.ReceiveTopic, "clientId": r.ClientID,
-		})
+		}
+		// 带上运行期状态：双发时才能看出哪一路在丢包
+		if global.NorthChannelStats != nil {
+			if st, ok := global.NorthChannelStats(r.Name); ok {
+				item["state"] = st["state"]
+				item["queued"] = st["queued"]
+				item["sent"] = st["sent"]
+				item["failed"] = st["failed"]
+				item["dropped"] = st["dropped"]
+			}
+		}
+		out = append(out, item)
 	}
 	response.OkWithData(gin.H{"total": len(out), "items": out}, ctx)
 }

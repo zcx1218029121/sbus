@@ -255,3 +255,31 @@ func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, f
 	rt.gw = gw
 	return rt, nil
 }
+
+// stats 本通道的连接状态与投递计数。
+func (rt *channelRuntime) stats() map[string]any {
+	out := map[string]any{
+		"name":    rt.cfg.Name,
+		"enabled": rt.cfg.Enabled,
+	}
+	if rt.gw != nil {
+		st := rt.gw.Stats()
+		out["link"] = st.Link
+		out["state"] = st.State
+		out["queued"] = st.Queued
+		out["sent"] = st.Sent
+		out["failed"] = st.Failed
+		out["dropped"] = st.Dropped
+	}
+	return out
+}
+
+// statsOf 按通道名取统计，供接口层使用。
+func (f *fanout) statsOf(name string) (map[string]any, bool) {
+	for _, rt := range f.snapshot() {
+		if rt.cfg.Name == name {
+			return rt.stats(), true
+		}
+	}
+	return nil, false
+}

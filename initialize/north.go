@@ -30,6 +30,12 @@ var northCancels []context.CancelFunc
 // 配置以数据库为准；库里没有时用 config.toml 播种一次。
 func BranchChannel() {
 	global.ReloadNorthChannels = ReloadNorthChannels
+	global.NorthChannelStats = func(name string) (map[string]any, bool) {
+		if northFan == nil {
+			return nil, false
+		}
+		return northFan.statsOf(name)
+	}
 	northFan = newFanout(make(chan *model.MainBranch, 8))
 
 	channels, err := loadChannels()

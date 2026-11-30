@@ -112,3 +112,6 @@ var ApplyReportConfig func(s uplink.Settings) error
 
 // ReloadNorthChannels 由装配层注入：通道/规则改动后重建北向连接。
 var ReloadNorthChannels func() error
+
+// NorthChannelStats 由装配层注入：按通道名取连接状态与投递计数。
+var NorthChannelStats func(name string) (map[string]any, bool)

@@ -186,6 +186,45 @@ async function save() {
   }
 }
 
+// 链路状态 → 标签样式
+function stateOf(state) {
+  switch (state) {
+    case 'online':
+      return { type: 'success', label: '在线' }
+    case 'connecting':
+      return { type: 'warning', label: '连接中' }
+    case 'backoff':
+      return { type: 'warning', label: '重连中' }
+    default:
+      return { type: 'info', label: '已关闭' }
+  }
+}
+
+// 列表里直接启停，不用进弹窗
+async function toggleChannel(row, enabled) {
+  try {
+    await api.saveNorthChannel({
+      name: row.name,
+      enabled,
+      type: row.type,
+      tcpAddr: row.tcpAddr,
+      tcpCodec: row.tcpCodec,
+      callBack: row.callBack,
+      broker: row.broker,
+      username: row.username,
+      reportTopic: row.reportTopic,
+      sendTopic: row.sendTopic,
+      receiveTopic: row.receiveTopic,
+      clientId: row.clientId,
+    })
+    ElMessage.success(enabled ? `通道 ${row.name} 已启用` : `通道 ${row.name} 已停用`)
+    await loadChannels()
+  } catch (e) {
+    ElMessage.error(e.message)
+    await loadChannels()
+  }
+}
+
 async function removeChannel(row) {
   try {
     await ElMessageBox.confirm(`删除通道「${row.name}」？它的入站规则会一并删除。`, '删除确认', {
@@ -491,15 +530,30 @@ onBeforeUnmount(() => {
           </template>
         </el-table-column>
 
-        <el-table-column label="接收主题" min-width="140">
+        <el-table-column label="接收主题" min-width="120">
           <template #default="{ row }"><span class="mono">{{ row.receiveTopic || '-' }}</span></template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.state" :type="stateOf(row.state).type" size="small" effect="plain">
+              {{ stateOf(row.state).label }}
+            </el-tag>
+            <span v-else class="hint">未运行</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="已发送 / 失败" width="130" align="center">
+          <template #default="{ row }">
+            <span class="mono">{{ row.sent || 0 }}</span>
+            <span class="hint"> / </span>
+            <span class="mono" :style="row.failed ? 'color:#f56c6c' : ''">{{ row.failed || 0 }}</span>
+          </template>
         </el-table-column>
 
         <el-table-column label="启用" width="80" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.enabled ? '是' : '否' }}
-            </el-tag>
+            <el-switch :model-value="row.enabled" size="small" @change="(v) => toggleChannel(row, v)" />
           </template>
         </el-table-column>
 

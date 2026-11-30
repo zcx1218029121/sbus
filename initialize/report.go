@@ -72,5 +72,7 @@ func ApplyReportConfig(s uplink.Settings) error {
 	if global.GVA_REPORTCFG != nil {
 		global.GVA_REPORTCFG.Set(s)
 	}
+	// 节奏的实际执行者是两个内置任务，改配置要同步过去
+	syncReportJobs(s.FullIntervalSec, s.ChangeIntervalSec)
 	return nil
 }

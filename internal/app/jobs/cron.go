@@ -39,8 +39,10 @@ func Validate(trigger string, intervalSec int, expr string) error {
 	case "manual", "":
 		return nil
 	case "interval":
-		if intervalSec < 5 {
-			return fmt.Errorf("间隔不能小于 5 秒")
+		// 下限 1 秒：调度器本身每秒扫一次，再低没有意义；
+		// 原来卡 5 秒会让"上报节奏 1~4 秒"这类组合配不出来。
+		if intervalSec < 1 {
+			return fmt.Errorf("间隔不能小于 1 秒")
 		}
 		return nil
 	case "cron":

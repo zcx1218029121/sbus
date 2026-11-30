@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 	"trcb"
 	"trcb/logger"
@@ -165,6 +166,8 @@ var exports = map[string]lua.LGFunction{
 	"publish": publish,
 	// 按任务名触发一次可编排的控制流程，入参是对象
 	"runJob": runJob,
+	// 立即上报：all 全量 / changed 变化
+	"report": report,
 	//执行时间量任务时修改状态时使用
 	"getBachAll":   getBachAll,
 	"setBachBySeq": setBachBySeq,
@@ -825,5 +828,38 @@ func runJob(L *lua.LState) int {
 		return 2
 	}
 	L.Push(lua.LString(seq))
+	return 1
+}
+
+// report 立即执行一次上报。
+//
+//	ctx.report("all")                   全量
+//	ctx.report("all", "battery")        指定模型
+//	ctx.report("changed")               只报有变化的点
+//
+// 定时上报由任务驱动：任务里放一步 report，间隔就是上报间隔。
+// 这样上报节奏与其他业务动作走同一套调度，不再有独立的循环。
+func report(L *lua.LState) int {
+	mode := strings.ToLower(strings.TrimSpace(L.OptString(1, "all")))
+	if mode == "" {
+		mode = "all"
+	}
+	if mode != "all" && mode != "changed" {
+		L.Push(lua.LNil)
+		L.Push(lua.LString("report: mode 只能是 all 或 changed"))
+		return 2
+	}
+
+	var models []string
+	if L.GetTop() >= 2 && L.Get(2).Type() == lua.LTString {
+		models = append(models, L.Get(2).String())
+	}
+
+	if err := host().Report(mode, models); err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+	L.Push(lua.LTrue)
 	return 1
 }

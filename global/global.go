@@ -115,3 +115,9 @@ var ReloadNorthChannels func() error
 
 // NorthChannelStats 由装配层注入：按通道名取连接状态与投递计数。
 var NorthChannelStats func(name string) (map[string]any, bool)
+
+// UplinkReport 由装配层注入：立即执行一次上报。
+//
+// mode: all 全量 / changed 变化；models 仅 all 模式使用，空表示全部。
+// 定时上报不再由 app 层硬编码循环，而是任务调用这个能力。
+var UplinkReport func(mode string, models []string) error

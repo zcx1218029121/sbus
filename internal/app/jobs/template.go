@@ -87,6 +87,23 @@ end
 return resp.ok()`,
 		},
 		{
+			ID:          "report",
+			Name:        "上报",
+			Description: "立即把当前数据上报到北向通道。放在定时任务里就是定时上报。",
+			Fields: []TemplateField{
+				{Key: "mode", Label: "上报内容", Type: "select", Required: true, Default: "all",
+					Options: []string{"all", "changed"},
+					Hint:    "all 全量 / changed 自上次以来有变化的点"},
+				{Key: "models", Label: "限定模型", Type: "text",
+					Hint: "仅 all 模式有效，逗号分隔；留空表示全部"},
+			},
+			Template: `local ok, err = ctx.report("{mode}", "{models}")
+if err == nil and ok == nil then
+  return resp.fail("上报失败: " .. tostring(err))
+end
+return resp.ok()`,
+		},
+		{
 			ID:          "wait",
 			Name:        "等待一段时间",
 			Description: "原地等待指定毫秒数后继续。",

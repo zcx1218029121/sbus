@@ -213,7 +213,8 @@ func TestSaveRejectsInvalidTrigger(t *testing.T) {
 
 	for _, j := range []*model.Job{
 		{Name: "bad1", Steps: `[{"script":"x"}]`, Trigger: "cron", Cron: "nope"},
-		{Name: "bad2", Steps: `[{"script":"x"}]`, Trigger: "interval", IntervalSec: 1},
+		// 间隔下限已降到 1 秒（调度器每秒扫一次），0 才是非法值
+		{Name: "bad2", Steps: `[{"script":"x"}]`, Trigger: "interval", IntervalSec: 0},
 		{Name: "bad3", Steps: `[{"script":"x"}]`, Trigger: "whatever"},
 	} {
 		if err := store.Save(j, now); err == nil {

@@ -15,6 +15,12 @@ import (
 //
 // 改造前这是不可能的 —— internal/vm 直接引用 global.* 共 36 处，
 // 想跑一个脚本就得先把整个进程的环境搭起来。
+// reportCall 一次脚本触发的上报。
+type reportCall struct {
+	mode   string
+	models []string
+}
+
 // runCall 一次脚本触发的任务。
 type runCall struct {
 	name   string
@@ -23,6 +29,7 @@ type runCall struct {
 
 type fakeHost struct {
 	jobs      []runCall
+	reports   []reportCall
 	luaPath   string
 	deviceID  string
 	models    map[string]*trcb.Model
@@ -90,6 +97,12 @@ func (h *fakeHost) Param(key string) (*model.Param, error) {
 func (h *fakeHost) InsertParam(p *model.Param) error { h.params[p.Key] = p; return nil }
 func (h *fakeHost) SaveParam(p *model.Param) error   { h.params[p.Key] = p; return nil }
 func (h *fakeHost) DeleteParam(key string) error     { delete(h.params, key); return nil }
+
+// Report 记录脚本触发的上报。
+func (h *fakeHost) Report(mode string, models []string) error {
+	h.reports = append(h.reports, reportCall{mode: mode, models: models})
+	return nil
+}
 
 // RunJob 记录脚本触发的任务，供用例断言。
 func (h *fakeHost) RunJob(name string, params map[string]any) (string, error) {

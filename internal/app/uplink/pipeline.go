@@ -214,6 +214,9 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 // send 组装并投递。配了 Fanout 时由它按通道分别组装。
 func (p *Pipeline) send(ctx context.Context, models []*trcb.Model) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if p.opt.Fanout != nil {
 		return p.opt.Fanout(models)
 	}

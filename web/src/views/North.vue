@@ -600,7 +600,9 @@ onBeforeUnmount(() => {
       <template #header>
         <div style="display: flex; align-items: center; gap: 12px">
           <strong>上报节奏</strong>
-          <span class="hint">改完立即生效，不用重启</span>
+          <span class="hint">
+            改的是「系统·全量上报」「系统·变化上报」两个任务的间隔，改完立即生效
+          </span>
         </div>
       </template>
 
@@ -609,13 +611,13 @@ onBeforeUnmount(() => {
           <el-col :span="8">
             <el-form-item label="全量上报间隔">
               <el-input-number v-model="reportCfg.fullIntervalSec" :min="0" :step="5" controls-position="right" style="width: 100%" />
-              <div class="hint">秒；0 表示暂停全量上报</div>
+              <div class="hint">秒；0 表示停用该上报任务</div>
             </el-form-item>
           </el-col>
           <el-col :span="8">
             <el-form-item label="变化上报间隔">
               <el-input-number v-model="reportCfg.changeIntervalSec" :min="0" :step="1" controls-position="right" style="width: 100%" />
-              <div class="hint">秒；0 表示关闭变化上报</div>
+              <div class="hint">秒；0 表示停用该上报任务</div>
             </el-form-item>
           </el-col>
           <el-col :span="8">

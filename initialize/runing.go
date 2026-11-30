@@ -71,11 +71,12 @@ func Run() {
 	// 上行数据面：触发 / 组装 / 选通道 都在 app 层，这里只接线
 	up := newUplink()
 
+	// 上报不再单独跑循环：全量/变化都由任务调用 ctx.report 触发
+	_ = up
+
 	runWithName(map[string]func(){
 		"充电检查  ": core.ChargeCheck,
 		"分支调度器 ": func() { engine.Start(runCtx) },
-		"全量数据上报": func() { up.RunFull(runCtx) },
-		"数据变动上送": func() { up.RunChange(runCtx) },
 	})
 }
 
@@ -113,6 +114,14 @@ func newUplink() *uplink.Pipeline {
 		p.SetFanout(func(models []*trcb.Model) error {
 			return fan.report(models, p.Assemble)
 		})
+	}
+
+	// 上报能力交给脚本/任务：定时上报由任务驱动，变化上报是一个函数调用
+	global.UplinkReport = func(mode string, models []string) error {
+		if mode == uplink.ModeChanged {
+			return p.ReportChanged()
+		}
+		return p.ReportAll(models)
 	}
 
 	return p

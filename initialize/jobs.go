@@ -3,6 +3,7 @@ package initialize
 import (
 	"trcb/global"
 	"trcb/internal/app/jobs"
+	"trcb/internal/seam"
 	"trcb/logger"
 )
 
@@ -18,4 +19,9 @@ func Jobs() {
 	}
 	global.GVA_JOBSTORE = store
 	global.GVA_JOBSCHED = jobs.NewScheduler(store, global.GVA_Branchdb, 0)
+
+	// 接缝脚本可以按名字触发任务：协议帧 -> 一次可编排的控制
+	seam.SetJobRunner(func(name string, params map[string]any) (string, error) {
+		return global.GVA_JOBSCHED.TriggerByName(name, params)
+	})
 }

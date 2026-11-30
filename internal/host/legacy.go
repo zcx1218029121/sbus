@@ -126,6 +126,18 @@ var activeRuns func() []*model.MainBranch
 // BindActiveRuns 绑定在途任务来源，取代对 global.GVA_BACH 的依赖。
 func BindActiveRuns(f func() []*model.MainBranch) { activeRuns = f }
 
+// RunJob 按任务名触发一次执行。
+//
+// 脚本通过 ctx.runJob("名字", { ... }) 调用：协议帧进来 → 接缝转成标准任务
+// → 触发一段预先编排好的控制流程。控制逻辑不写在协议脚本里，改流程不用
+// 动协议适配。
+func (Legacy) RunJob(name string, params map[string]any) (string, error) {
+	if global.GVA_JOBSCHED == nil {
+		return "", errors.New("host: 任务调度未初始化")
+	}
+	return global.GVA_JOBSCHED.TriggerByName(name, params)
+}
+
 func (Legacy) ActiveBranches() []*model.MainBranch {
 	if activeRuns != nil {
 		return activeRuns()

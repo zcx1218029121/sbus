@@ -45,6 +45,13 @@ func (f *Fun) Do() (H, error) {
 	for key, value := range f.Params {
 		req.RawSet(lua.LString(key), lua.LString(value))
 	}
+	// req.main：把 mainParms 解码成对象，脚本可以直接 req.main.cabinet
+	if mp, ok := f.Params["mainParms"]; ok && mp != "" {
+		var decoded any
+		if json.Unmarshal([]byte(mp), &decoded) == nil {
+			req.RawSetString("main", toLua(l, decoded))
+		}
+	}
 	// 传递 params 给fun
 	l.SetGlobal("req", req)
 	l.PreloadModule("context", Loader)
@@ -156,6 +163,8 @@ var exports = map[string]lua.LGFunction{
 	"del":  del,
 	// 不推荐使用 可能导致脚本的复杂度过高
 	"publish": publish,
+	// 按任务名触发一次可编排的控制流程，入参是对象
+	"runJob": runJob,
 	//执行时间量任务时修改状态时使用
 	"getBachAll":   getBachAll,
 	"setBachBySeq": setBachBySeq,
@@ -705,7 +714,7 @@ func LogCall(L *lua.LState) int {
 		var logEntry LogEntry
 		err = json.Unmarshal([]byte(line), &logEntry)
 		if err != nil {
-			continue 
+			continue
 		}
 		if logEntry.Time.After(startTime) && logEntry.Time.Before(endTime) {
 			filteredLogs = append(filteredLogs, logEntry)
@@ -787,4 +796,34 @@ func cleanGroupedData(groupedData map[string]map[string][]trcb.Point) []model.Da
 		}
 	}
 	return result
+}
+
+// runJob 触发一个已定义的任务。
+//
+//	ctx.runJob("夜间巡检", { cabinet = 3, reason = "远端遥调" })
+//
+// 返回本次执行的 Seq；失败返回 nil + 错误信息（脚本可据此决定是否 abort）。
+//
+// 这样协议适配脚本只负责"把帧翻译成一次控制意图"，
+// 真正的控制序列留在任务定义里，改流程不用动协议脚本。
+func runJob(L *lua.LState) int {
+	name := L.CheckString(1)
+
+	params := map[string]any{}
+	if L.GetTop() >= 2 {
+		if t, ok := L.Get(2).(*lua.LTable); ok {
+			t.ForEach(func(k, v lua.LValue) {
+				params[k.String()] = fromLua(v)
+			})
+		}
+	}
+
+	seq, err := host().RunJob(name, params)
+	if err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+	L.Push(lua.LString(seq))
+	return 1
 }

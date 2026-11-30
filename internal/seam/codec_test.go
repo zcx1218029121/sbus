@@ -205,3 +205,80 @@ func TestCodecByNameUnknown(t *testing.T) {
 		t.Fatalf("错误信息应列出可用协议: %v", err)
 	}
 }
+
+// TestScriptCallsJob 接缝脚本可以按名字触发任务，入参是对象。
+//
+// 有了它，协议帧（遥调/遥测）就能触发一段可编排的控制流程，
+// 而不是把控制逻辑写死在协议适配脚本里。
+func TestScriptCallsJob(t *testing.T) {
+	type call struct {
+		name   string
+		params map[string]any
+	}
+	var calls []call
+
+	SetJobRunner(func(name string, params map[string]any) (string, error) {
+		calls = append(calls, call{name, params})
+		return "seq-1", nil
+	})
+	t.Cleanup(func() { SetJobRunner(nil) })
+
+	out, err := Run(`
+local seq = runJob("夜间巡检", { cabinet = 3, mode = "auto" })
+return { seq = seq }`, nil)
+	if err != nil {
+		t.Fatalf("脚本执行失败: %v", err)
+	}
+
+	if len(calls) != 1 {
+		t.Fatalf("应触发 1 次，实际 %d", len(calls))
+	}
+	if calls[0].name != "夜间巡检" {
+		t.Fatalf("任务名 = %q", calls[0].name)
+	}
+	if calls[0].params["cabinet"] != 3.0 || calls[0].params["mode"] != "auto" {
+		t.Fatalf("对象入参不对: %v", calls[0].params)
+	}
+
+	m, _ := out.(map[string]any)
+	if m["seq"] != "seq-1" {
+		t.Fatalf("应把执行标识回给脚本: %v", out)
+	}
+}
+
+// TestScriptJobErrorIsReported 触发失败要把原因交给脚本。
+func TestScriptJobErrorIsReported(t *testing.T) {
+	SetJobRunner(func(string, map[string]any) (string, error) {
+		return "", errors.New("没有名为 \"x\" 的任务")
+	})
+	t.Cleanup(func() { SetJobRunner(nil) })
+
+	out, err := Run(`
+local seq, err = runJob("x")
+if err ~= nil then
+  return { ok = false, err = err }
+end
+return { ok = true }`, nil)
+	if err != nil {
+		t.Fatalf("脚本不该失败: %v", err)
+	}
+
+	m, _ := out.(map[string]any)
+	if m["ok"] != false {
+		t.Fatalf("应把错误交给脚本: %v", m)
+	}
+}
+
+// TestScriptWithoutJobRunner 没装钩子时 runJob 不存在，脚本按 nil 处理。
+func TestScriptWithoutJobRunner(t *testing.T) {
+	SetJobRunner(nil)
+
+	out, err := Run(`return { has = (runJob ~= nil) }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["has"] != false {
+		t.Fatalf("未安装钩子时不应暴露 runJob: %v", m)
+	}
+}

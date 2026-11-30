@@ -147,7 +147,8 @@ func ApplyNorthConfig(cfg conf.North) error {
 			return
 		}
 		if !ok {
-			northLog.Warnf("北向报文被适配规则丢弃 topic=%s", topic)
+			// 脚本可以自行处理（例如直接 runJob 触发一段控制），不生成任务
+			northLog.Debugf("北向报文未生成任务 topic=%s", topic)
 			return
 		}
 		northSwitch.Exec(mb)

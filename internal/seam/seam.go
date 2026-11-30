@@ -24,6 +24,17 @@ import (
 // Timeout 单段脚本的执行上限。转换不该做重活，超时直接判失败。
 const Timeout = 300 * time.Millisecond
 
+// JobRunner 按任务名触发一次执行，返回执行标识。
+//
+// 由装配层注入（seam 不能反向依赖 app/jobs，否则循环）。
+// 装上之后，脚本里可以调用 runJob("夜间巡检", { cabinet = 3 })。
+type JobRunner func(name string, params map[string]any) (string, error)
+
+var jobRunner JobRunner
+
+// SetJobRunner 安装任务触发钩子。传 nil 卸载。
+func SetJobRunner(f JobRunner) { jobRunner = f }
+
 // Out 一条要发出去的报文。
 type Out struct {
 	Topic   string
@@ -43,6 +54,11 @@ func Run(script string, globals map[string]any) (any, error) {
 
 	for k, v := range globals {
 		L.SetGlobal(k, toLua(L, v))
+	}
+
+	// 接缝脚本也能触发任务：协议帧 -> 一次可编排的控制
+	if jobRunner != nil {
+		L.SetGlobal("runJob", L.NewFunction(jobFunc))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
@@ -215,4 +231,32 @@ func Plain(v any) (any, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// jobFunc 链接缝与任务定义。
+//
+//	runJob("夜间巡检", { cabinet = 3 })   -> seq
+//	runJob("夜间巡检")                    -> seq
+//
+// 失败返回 nil + 错误信息，脚本可据此 abort 或改写处理方式。
+func jobFunc(L *lua.LState) int {
+	name := L.CheckString(1)
+
+	params := map[string]any{}
+	if L.GetTop() >= 2 {
+		if t, ok := L.Get(2).(*lua.LTable); ok {
+			t.ForEach(func(k, v lua.LValue) {
+				params[k.String()] = fromLua(v)
+			})
+		}
+	}
+
+	seq, err := jobRunner(name, params)
+	if err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+	L.Push(lua.LString(seq))
+	return 1
 }

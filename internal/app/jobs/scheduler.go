@@ -129,3 +129,26 @@ func (s *Scheduler) TriggerNow(id uint, now time.Time) (string, error) {
 	_ = s.store.MarkRun(job.ID, now.Unix(), job.NextRunAt)
 	return seq, nil
 }
+
+// TriggerByName 按任务名触发一次执行，params 为对象入参。
+//
+// 脚本里写成 ctx.runJob("夜间巡检", { cabinet = 3 })，
+// 这样协议帧就能触发一段可编排的复杂控制，而不是把控制逻辑写死在脚本里。
+//
+// 入参会和任务定义里的默认参数合并（脚本传的优先）。
+func (s *Scheduler) TriggerByName(name string, params map[string]any) (string, error) {
+	job, err := s.store.ByName(name)
+	if err != nil {
+		return "", fmt.Errorf("没有名为 %q 的任务: %w", name, err)
+	}
+
+	if len(params) > 0 {
+		merged, err := mergeParams(job.Params, params)
+		if err != nil {
+			return "", err
+		}
+		job.Params = merged
+	}
+
+	return s.Launch(&job, time.Now())
+}

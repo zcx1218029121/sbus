@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -453,5 +454,91 @@ func TestRenderRejectsBadSelect(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("非法 select 取值应被拒绝")
+	}
+}
+
+// ---- 脚本按名字触发任务 ----
+
+// TestMergeParams 任务默认参数与脚本入参合并，后者覆盖同名键。
+func TestMergeParams(t *testing.T) {
+	got, err := mergeParams(`{"a":1,"b":"x"}`, map[string]any{"b": "y", "c": []any{1.0, 2.0}})
+	if err != nil {
+		t.Fatalf("合并失败: %v", err)
+	}
+
+	var m map[string]any
+	if err := json.Unmarshal([]byte(got), &m); err != nil {
+		t.Fatalf("结果不是 JSON: %v", err)
+	}
+	if m["a"] != 1.0 {
+		t.Fatalf("默认参数应保留: %v", m)
+	}
+	if m["b"] != "y" {
+		t.Fatalf("脚本入参应覆盖默认值: %v", m["b"])
+	}
+	if arr, ok := m["c"].([]any); !ok || len(arr) != 2 {
+		t.Fatalf("数组入参应原样保留: %v", m["c"])
+	}
+}
+
+// TestMergeParamsBadBase 默认参数不是对象时不影响脚本入参。
+func TestMergeParamsBadBase(t *testing.T) {
+	got, err := mergeParams(`not-json`, map[string]any{"k": "v"})
+	if err != nil {
+		t.Fatalf("合并失败: %v", err)
+	}
+	var m map[string]any
+	_ = json.Unmarshal([]byte(got), &m)
+	if m["k"] != "v" {
+		t.Fatalf("脚本入参应生效: %v", m)
+	}
+}
+
+// TestTriggerByName 脚本按名字触发任务，并把对象入参带进执行。
+func TestTriggerByName(t *testing.T) {
+	db := openDB(t)
+	store, _ := NewStore(db)
+	sch := NewScheduler(store, db, time.Second)
+
+	now := at("2026-03-02 10:00:00")
+	newJob(t, store, now, &model.Job{
+		Name: "夜间巡检", Params: `{"mode":"auto"}`,
+		Steps:   `[{"des":"local","script":"return resp.ok()"}]`,
+		Trigger: "manual", Enabled: true,
+	})
+
+	seq, err := sch.TriggerByName("夜间巡检", map[string]any{"cabinet": 3.0})
+	if err != nil {
+		t.Fatalf("触发失败: %v", err)
+	}
+	if seq == "" {
+		t.Fatal("应返回执行标识")
+	}
+
+	var mb model.MainBranch
+	if err := db.Where("seq = ?", seq).First(&mb).Error; err != nil {
+		t.Fatalf("找不到执行记录: %v", err)
+	}
+
+	var params map[string]any
+	if err := json.Unmarshal([]byte(mb.Params), &params); err != nil {
+		t.Fatalf("执行参数不是 JSON: %v (%q)", err, mb.Params)
+	}
+	if params["cabinet"] != 3.0 {
+		t.Fatalf("脚本入参没带进执行: %v", params)
+	}
+	if params["mode"] != "auto" {
+		t.Fatalf("任务默认参数丢了: %v", params)
+	}
+}
+
+// TestTriggerByNameUnknown 名字不存在要报错，别静默什么都不做。
+func TestTriggerByNameUnknown(t *testing.T) {
+	db := openDB(t)
+	store, _ := NewStore(db)
+	sch := NewScheduler(store, db, time.Second)
+
+	if _, err := sch.TriggerByName("不存在", nil); err == nil {
+		t.Fatal("未知任务应报错")
 	}
 }

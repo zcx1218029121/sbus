@@ -67,6 +67,15 @@ func (s *Store) Delete(id uint) error {
 	return s.db.Delete(&model.Job{}, id).Error
 }
 
+// ByName 按任务名取定义。脚本里用名字触发任务。
+func (s *Store) ByName(name string) (model.Job, error) {
+	var j model.Job
+	if err := s.db.Where("name = ?", name).First(&j).Error; err != nil {
+		return j, err
+	}
+	return j, nil
+}
+
 // Due 取出到点该执行的任务。
 func (s *Store) Due(now time.Time) ([]model.Job, error) {
 	var out []model.Job

@@ -376,3 +376,76 @@ func TestScriptWithoutJobWaiter(t *testing.T) {
 		t.Fatalf("未安装钩子时不应暴露 runJobWait: %v", m)
 	}
 }
+
+// TestScriptSend 接缝可以直接发报文（握手/心跳当场回）。
+func TestScriptSend(t *testing.T) {
+	type sent struct {
+		topic   string
+		payload string
+	}
+	var got []sent
+
+	SetSender(func(topic string, payload []byte) error {
+		got = append(got, sent{topic, string(payload)})
+		return nil
+	})
+	t.Cleanup(func() { SetSender(nil) })
+
+	_, err := Run(`
+send("grid/reply", { device = "WJ-01", ok = true })
+send({ device = "WJ-02" })
+send("raw/frame", "HELLO-0123")
+return { ok = true }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+
+	if len(got) != 3 {
+		t.Fatalf("应发出 3 条，实际 %d", len(got))
+	}
+	if got[0].topic != "grid/reply" {
+		t.Fatalf("主题 = %q", got[0].topic)
+	}
+	if !strings.Contains(got[0].payload, `"device":"WJ-01"`) {
+		t.Fatalf("对象应序列化成 JSON: %s", got[0].payload)
+	}
+	if got[1].topic != "" {
+		t.Fatalf("单参数应走默认主题，实际 %q", got[1].topic)
+	}
+	// 字符串原样发：私有协议常回非 JSON 的定长报文
+	if got[2].payload != "HELLO-0123" {
+		t.Fatalf("字符串不该被 JSON 包装: %q", got[2].payload)
+	}
+}
+
+// TestScriptSendError 发送失败要把原因交给脚本。
+func TestScriptSendError(t *testing.T) {
+	SetSender(func(string, []byte) error { return errors.New("北向通道未就绪") })
+	t.Cleanup(func() { SetSender(nil) })
+
+	out, err := Run(`
+local ok, e = send("t", { a = 1 })
+if ok == nil then return { failed = true } end
+return { failed = false }`, nil)
+	if err != nil {
+		t.Fatalf("脚本不该失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["failed"] != true {
+		t.Fatalf("应把发送失败交给脚本: %v", m)
+	}
+}
+
+// TestScriptWithoutSender 没装钩子时 send 不存在。
+func TestScriptWithoutSender(t *testing.T) {
+	SetSender(nil)
+
+	out, err := Run(`return { has = (send ~= nil) }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["has"] != false {
+		t.Fatalf("未安装钩子时不应暴露 send: %v", m)
+	}
+}

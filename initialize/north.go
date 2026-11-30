@@ -12,6 +12,7 @@ import (
 	"trcb/internal/app/ingress"
 	"trcb/internal/app/uplink"
 	"trcb/internal/north"
+	"trcb/internal/seam"
 	"trcb/logger"
 )
 
@@ -194,6 +195,7 @@ func ApplyNorthConfig(cfg conf.North) error {
 
 	northSwitch.Set(ch)
 	global.SetNorth(gw)
+	initSendHook()
 	northLog.Infof("北向连接层已就绪：传输=%s", typ)
 	return nil
 }
@@ -310,4 +312,25 @@ func startInboundWorker(handle func(topic string, payload []byte)) func(topic st
 			northLog.Warnf("入站队列已满，丢弃报文 topic=%s", topic)
 		}
 	}
+}
+
+// initSendHook 给接缝装发送能力。
+//
+// 握手/心跳这类协议必须在接缝当场回（平台问"你是谁"，回设备编码），
+// 走任务编排太重。闭包里读全局通道，热切换后仍指向当前通道。
+func initSendHook() {
+	seam.SetSender(func(topic string, payload []byte) error {
+		ch := global.BranchChannel
+		if ch == nil {
+			return errors.New("北向通道未就绪")
+		}
+		if topic != "" {
+			if tp, ok := ch.(interface {
+				PublishTo(string, []byte) error
+			}); ok {
+				return tp.PublishTo(topic, payload)
+			}
+		}
+		return ch.Publish(payload)
+	})
 }

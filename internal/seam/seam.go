@@ -47,6 +47,17 @@ var jobWaiter JobWaiter
 // SetJobWaiter 安装"触发并等待"钩子。传 nil 卸载。
 func SetJobWaiter(f JobWaiter) { jobWaiter = f }
 
+// Sender 把一条报文发出去（发到当前北向通道）。
+//
+// 用于握手/心跳这类必须在接缝就回的协议：平台问"你是谁"，脚本当场回设备编码，
+// 不需要经过任务编排。
+type Sender func(topic string, payload []byte) error
+
+var sender Sender
+
+// SetSender 安装发送钩子。传 nil 卸载。
+func SetSender(f Sender) { sender = f }
+
 // Out 一条要发出去的报文。
 type Out struct {
 	Topic   string
@@ -74,6 +85,9 @@ func Run(script string, globals map[string]any) (any, error) {
 	}
 	if jobWaiter != nil {
 		L.SetGlobal("runJobWait", L.NewFunction(jobWaitFunc))
+	}
+	if sender != nil {
+		L.SetGlobal("send", L.NewFunction(sendFunc))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
@@ -329,5 +343,44 @@ func jobWaitFunc(L *lua.LState) int {
 	}
 
 	L.Push(table)
+	return 1
+}
+
+// sendFunc 从接缝直接把一条报文发出去。
+//
+//	send("grid/reply", { device = "WJ-01", ok = true })   指定主题（TCP 下即帧类型）
+//	send({ device = "WJ-01" })                            用通道默认主题
+//	send("grid/reply", "RAW-0123")                        字符串按原样发，不套 JSON
+//
+// 失败返回 nil + 错误信息。
+func sendFunc(L *lua.LState) int {
+	topic := ""
+	var data lua.LValue
+	if L.GetTop() >= 2 && L.Get(1).Type() == lua.LTString {
+		topic = L.Get(1).String()
+		data = L.Get(2)
+	} else {
+		data = L.Get(1)
+	}
+	if data == nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString("send: 缺少报文内容"))
+		return 2
+	}
+
+	var payload []byte
+	if data.Type() == lua.LTString {
+		// 字符串按原样发：私有协议经常要回非 JSON 的定长报文
+		payload = []byte(data.String())
+	} else {
+		payload = mustJSON(fromLua(data))
+	}
+
+	if err := sender(topic, payload); err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+	L.Push(lua.LTrue)
 	return 1
 }

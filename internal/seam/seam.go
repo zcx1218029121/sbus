@@ -35,6 +35,18 @@ var jobRunner JobRunner
 // SetJobRunner 安装任务触发钩子。传 nil 卸载。
 func SetJobRunner(f JobRunner) { jobRunner = f }
 
+// JobWaiter 触发并等待执行结束，返回执行结果摘要。
+//
+// 只用于"请求/应答型"入站：平台下发一帧，要等控制执行完才能回帧。
+// 它在 app 层的入站处理里执行，不占用引擎的执行槽；
+// 步骤脚本不提供这个入口（会死锁，见 jobs.Scheduler.WaitRun 注释）。
+type JobWaiter func(name string, params map[string]any, timeout time.Duration) (map[string]any, error)
+
+var jobWaiter JobWaiter
+
+// SetJobWaiter 安装"触发并等待"钩子。传 nil 卸载。
+func SetJobWaiter(f JobWaiter) { jobWaiter = f }
+
 // Out 一条要发出去的报文。
 type Out struct {
 	Topic   string
@@ -59,6 +71,9 @@ func Run(script string, globals map[string]any) (any, error) {
 	// 接缝脚本也能触发任务：协议帧 -> 一次可编排的控制
 	if jobRunner != nil {
 		L.SetGlobal("runJob", L.NewFunction(jobFunc))
+	}
+	if jobWaiter != nil {
+		L.SetGlobal("runJobWait", L.NewFunction(jobWaitFunc))
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
@@ -258,5 +273,61 @@ func jobFunc(L *lua.LState) int {
 		return 2
 	}
 	L.Push(lua.LString(seq))
+	return 1
+}
+
+// jobWaitFunc 触发一个任务并等它执行结束。
+//
+//	local r = runJobWait("开门", { cabinet = 3 }, 8000)
+//	-- r = { seq = "...", code = 0, done = true }
+//
+// 第四个参数是可选的 Lua 回调，执行结束后先回调再把结果返回给脚本：
+//
+//	runJobWait("开门", { cabinet = 3 }, 8000, function(r)
+//	  if r.code ~= 0 then error("开门失败") end
+//	end)
+//
+// 超时或任务不存在返回 nil + 错误信息。
+func jobWaitFunc(L *lua.LState) int {
+	name := L.CheckString(1)
+
+	params := map[string]any{}
+	if t, ok := L.Get(2).(*lua.LTable); ok {
+		t.ForEach(func(k, v lua.LValue) {
+			params[k.String()] = fromLua(v)
+		})
+	}
+
+	timeout := 10 * time.Second
+	if L.GetTop() >= 3 && L.Get(3).Type() == lua.LTNumber {
+		timeout = time.Duration(float64(lua.LVAsNumber(L.Get(3))) * float64(time.Millisecond))
+	}
+
+	var onDone *lua.LFunction
+	if L.GetTop() >= 4 {
+		if f, ok := L.Get(4).(*lua.LFunction); ok {
+			onDone = f
+		}
+	}
+
+	res, err := jobWaiter(name, params, timeout)
+	if err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+
+	table := toLua(L, res)
+	if onDone != nil {
+		L.Push(onDone)
+		L.Push(table)
+		if cerr := L.PCall(1, 0, nil); cerr != nil {
+			L.Push(lua.LNil)
+			L.Push(lua.LString("回调执行失败: " + cerr.Error()))
+			return 2
+		}
+	}
+
+	L.Push(table)
 	return 1
 }

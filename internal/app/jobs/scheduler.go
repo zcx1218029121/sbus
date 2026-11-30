@@ -152,3 +152,37 @@ func (s *Scheduler) TriggerByName(name string, params map[string]any) (string, e
 
 	return s.Launch(&job, time.Now())
 }
+
+// maxWaitRun 单次等待的硬上限。做成变量便于测试把时间压短。
+var maxWaitRun = time.Minute
+
+// ErrWaitTimeout 等执行结果超时。
+var ErrWaitTimeout = errors.New("等待任务执行超时")
+
+// WaitRun 等待一次执行结束，最多等 timeout。
+//
+// 只给 app 层的入站处理用（请求/应答型协议要拿到结果才能回帧）。
+// 不能在步骤脚本里调用：引擎的并发闸门是整个 Run 持有的，
+// 步骤里等待子任务会把自己的闸门拿着不放，子任务永远起不来。
+func (s *Scheduler) WaitRun(seq string, timeout time.Duration) (model.MainBranch, error) {
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	if timeout > maxWaitRun {
+		timeout = maxWaitRun // 上限：别让一条异常帧把入站处理卡死太久
+	}
+
+	deadline := time.Now().Add(timeout)
+	var mb model.MainBranch
+	for {
+		mb = model.MainBranch{}
+		err := s.db.Where("seq = ?", seq).First(&mb).Error
+		if err == nil && mb.Done {
+			return mb, nil
+		}
+		if time.Now().After(deadline) {
+			return mb, ErrWaitTimeout
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}

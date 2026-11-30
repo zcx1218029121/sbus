@@ -589,3 +589,63 @@ func TestTriggerByNameIsNonBlocking(t *testing.T) {
 	}
 	_ = db.Where("seq = ?", seq).First(&mb).Error
 }
+
+// TestWaitRun 等执行结束：完成即返回，超时给错误。
+func TestWaitRun(t *testing.T) {
+	db := openDB(t)
+	store, _ := NewStore(db)
+	sch := NewScheduler(store, db, time.Second)
+
+	now := at("2026-03-02 10:00:00")
+	newJob(t, store, now, &model.Job{
+		Name: "开门", Steps: `[{"des":"local","script":"return resp.ok()"}]`,
+		Trigger: "manual", Enabled: true,
+	})
+
+	seq, err := sch.TriggerByName("开门", nil)
+	if err != nil {
+		t.Fatalf("触发失败: %v", err)
+	}
+
+	// 还没跑完：应超时（这里给个很短的超时）
+	if _, err := sch.WaitRun(seq, 100*time.Millisecond); err == nil {
+		t.Fatal("未完成时应超时")
+	}
+
+	// 标记完成后应立即返回
+	if err := db.Model(&model.MainBranch{}).Where("seq = ?", seq).Updates(map[string]any{
+		"done": true, "code": 0,
+	}).Error; err != nil {
+		t.Fatalf("标记完成失败: %v", err)
+	}
+	mb, err := sch.WaitRun(seq, 2*time.Second)
+	if err != nil {
+		t.Fatalf("等待失败: %v", err)
+	}
+	if !mb.Done || mb.Code != 0 {
+		t.Fatalf("结果不对: done=%v code=%d", mb.Done, mb.Code)
+	}
+}
+
+// TestWaitRunCapsTimeout 超时上限 1 分钟，防止一条异常帧把入站卡太久。
+func TestWaitRunCapsTimeout(t *testing.T) {
+	db := openDB(t)
+	store, _ := NewStore(db)
+	sch := NewScheduler(store, db, time.Second)
+
+	// 把上限压到 200ms，验证"传入的超时被上限截住"
+	old := maxWaitRun
+	maxWaitRun = 200 * time.Millisecond
+	t.Cleanup(func() { maxWaitRun = old })
+
+	start := time.Now()
+	_, err := sch.WaitRun("does-not-exist", 10*time.Minute)
+	cost := time.Since(start)
+
+	if err == nil {
+		t.Fatal("应超时")
+	}
+	if cost > 2*time.Second {
+		t.Fatalf("耗时 %s，说明没有把超时上限收住", cost)
+	}
+}

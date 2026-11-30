@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ---- 拆包 / 封包 ----
@@ -280,5 +281,98 @@ func TestScriptWithoutJobRunner(t *testing.T) {
 	m, _ := out.(map[string]any)
 	if m["has"] != false {
 		t.Fatalf("未安装钩子时不应暴露 runJob: %v", m)
+	}
+}
+
+// TestScriptRunJobWait 接缝脚本可以触发任务并等结果（请求/应答型入站）。
+func TestScriptRunJobWait(t *testing.T) {
+	type call struct {
+		name    string
+		params  map[string]any
+		timeout time.Duration
+	}
+	var got call
+
+	SetJobWaiter(func(name string, params map[string]any, timeout time.Duration) (map[string]any, error) {
+		got = call{name, params, timeout}
+		return map[string]any{"seq": "seq-9", "done": true, "code": float64(0)}, nil
+	})
+	t.Cleanup(func() { SetJobWaiter(nil) })
+
+	out, err := Run(`
+local r = runJobWait("开门", { cabinet = 2 }, 8000)
+if r == nil then return nil end
+return { seq = r.seq, code = r.code, done = r.done }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+
+	if got.name != "开门" {
+		t.Fatalf("任务名 = %q", got.name)
+	}
+	if got.params["cabinet"] != 2.0 {
+		t.Fatalf("对象入参不对: %v", got.params)
+	}
+	if got.timeout != 8*time.Second {
+		t.Fatalf("超时 = %s，期望 8s", got.timeout)
+	}
+
+	m, _ := out.(map[string]any)
+	if m["seq"] != "seq-9" || m["code"] != 0.0 || m["done"] != true {
+		t.Fatalf("结果不对: %v", m)
+	}
+}
+
+// TestScriptRunJobWaitCallback 第四个参数是回调，先回调再返回。
+func TestScriptRunJobWaitCallback(t *testing.T) {
+	SetJobWaiter(func(string, map[string]any, time.Duration) (map[string]any, error) {
+		return map[string]any{"seq": "s", "done": true, "code": float64(7)}, nil
+	})
+	t.Cleanup(func() { SetJobWaiter(nil) })
+
+	out, err := Run(`
+local seen = nil
+local r = runJobWait("x", {}, 1000, function(res) seen = res.code end)
+return { code = r.code, seen = seen }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["seen"] != 7.0 {
+		t.Fatalf("回调没收到结果: %v", m)
+	}
+}
+
+// TestScriptRunJobWaitTimeout 等待超时要把错误交给脚本处理。
+func TestScriptRunJobWaitTimeout(t *testing.T) {
+	SetJobWaiter(func(string, map[string]any, time.Duration) (map[string]any, error) {
+		return nil, errors.New("等待任务执行超时")
+	})
+	t.Cleanup(func() { SetJobWaiter(nil) })
+
+	out, err := Run(`
+local r, err = runJobWait("slow", {}, 100)
+if err ~= nil then return { timedout = true } end
+return { timedout = false }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["timedout"] != true {
+		t.Fatalf("应把超时交给脚本: %v", m)
+	}
+}
+
+// TestScriptWithoutJobWaiter 没装钩子时 runJobWait 不存在。
+func TestScriptWithoutJobWaiter(t *testing.T) {
+	SetJobWaiter(nil)
+
+	out, err := Run(`return { has = (runJobWait ~= nil) }`, nil)
+	if err != nil {
+		t.Fatalf("脚本失败: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	if m["has"] != false {
+		t.Fatalf("未安装钩子时不应暴露 runJobWait: %v", m)
 	}
 }

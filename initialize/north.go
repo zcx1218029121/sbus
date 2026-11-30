@@ -136,8 +136,12 @@ func ApplyNorthConfig(cfg conf.North) error {
 	// 主题适配规则：新平台只需在页面加一条规则，不用改代码
 	ing, outAd, subs := loadTopics(cfg.ReceiveTopic)
 
-	// 入站：传输层把原始字节交过来，由 app 层理解成标准任务
-	onInbound := func(topic string, payload []byte) {
+	// 入站处理放到独立 worker，串行执行。
+	//
+	// 为什么不直接在链路的读回调里处理：适配脚本可能调用 runJobWait 等
+	// 执行结果（请求/应答型协议要拿到结果才能回帧），阻塞在那里会把
+	// 整条连接的读循环卡住。串行 worker 保证帧顺序，又不堵读循环。
+	handleInbound := func(topic string, payload []byte) {
 		if ing == nil {
 			return
 		}
@@ -147,12 +151,14 @@ func ApplyNorthConfig(cfg conf.North) error {
 			return
 		}
 		if !ok {
-			// 脚本可以自行处理（例如直接 runJob 触发一段控制），不生成任务
+			// 脚本可以自行处理（例如 runJob 触发一段控制），不生成任务
 			northLog.Debugf("北向报文未生成任务 topic=%s", topic)
 			return
 		}
 		northSwitch.Exec(mb)
 	}
+
+	onInbound := startInboundWorker(handleInbound)
 
 	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv(), outAd)
 
@@ -263,4 +269,45 @@ func (s branchSink) Send(_ context.Context, topic string, payload []byte) error 
 // NorthSink 当前北向通道作为上报通道。
 func NorthSink() uplink.Sink {
 	return branchSink{ch: global.BranchChannel}
+}
+
+// inboundMsg 一条待处理的入站报文。
+type inboundMsg struct {
+	topic   string
+	payload []byte
+}
+
+// inboundCancel 上一次入站 worker 的取消函数。
+//
+// 北向配置热切换会重建通道，旧 worker 必须停掉，否则每改一次配置就多一个协程。
+var inboundCancel context.CancelFunc
+
+// startInboundWorker 启动串行入站 worker，返回给链路用的投递函数。
+func startInboundWorker(handle func(topic string, payload []byte)) func(topic string, payload []byte) {
+	if inboundCancel != nil {
+		inboundCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	inboundCancel = cancel
+
+	queue := make(chan inboundMsg, 256)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case m := <-queue:
+				handle(m.topic, m.payload)
+			}
+		}
+	}()
+
+	return func(topic string, payload []byte) {
+		select {
+		case <-ctx.Done():
+		case queue <- inboundMsg{topic: topic, payload: payload}:
+		default:
+			northLog.Warnf("入站队列已满，丢弃报文 topic=%s", topic)
+		}
+	}
 }

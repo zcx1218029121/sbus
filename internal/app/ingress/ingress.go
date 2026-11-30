@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"trcb/internal/seam"
 	"trcb/model"
@@ -27,6 +28,12 @@ type Rule struct {
 	Enabled bool
 }
 
+// InboundTimeout 入站脚本的默认预算。
+//
+// 入站可能要 runJobWait 等一段控制流程跑完（几秒级），
+// 用转换脚本那 300ms 会把它提前掐死。
+const InboundTimeout = 60 * time.Second
+
 // Ingress 入站适配器。
 //
 // rules 为空时退化为"报文本身就是标准任务"（旧行为），
@@ -35,6 +42,8 @@ type Ingress struct {
 	rules []Rule
 	// gid 终端编号。脚本里用 gid 取，握手时正好回给平台。
 	gid string
+	// Timeout 单条报文的处理预算。入站可能等任务跑完，比转换脚本宽。
+	Timeout time.Duration
 }
 
 // New 由规则构建。
@@ -42,7 +51,7 @@ func New(rules []Rule) *Ingress { return &Ingress{rules: rules} }
 
 // NewWithGid 由规则构建，并带上终端编号供脚本使用。
 func NewWithGid(rules []Rule, gid string) *Ingress {
-	return &Ingress{rules: rules, gid: gid}
+	return &Ingress{rules: rules, gid: gid, Timeout: InboundTimeout}
 }
 
 // Topics 需要订阅的全部主题。
@@ -77,12 +86,12 @@ func (i *Ingress) Accept(topic string, payload []byte) (*model.MainBranch, bool,
 		return nil, false, fmt.Errorf("没有匹配 %q 的入站规则", topic)
 	}
 
-	v, err := seam.Run(rule.Script, map[string]any{
+	v, err := seam.RunWith(rule.Script, map[string]any{
 		"topic": topic,
 		"msg":   seam.Decode(payload),
 		"raw":   string(payload),
 		"gid":   i.gid,
-	})
+	}, i.timeout())
 	if err != nil {
 		return nil, false, fmt.Errorf("入站适配脚本出错: %w", err)
 	}
@@ -134,4 +143,12 @@ func Match(pattern, topic string) bool {
 		}
 	}
 	return len(p) == len(t)
+}
+
+// timeout 当前预算，未设置时用默认值。
+func (i *Ingress) timeout() time.Duration {
+	if i.Timeout > 0 {
+		return i.Timeout
+	}
+	return InboundTimeout
 }

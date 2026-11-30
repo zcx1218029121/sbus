@@ -95,8 +95,19 @@ type Out struct {
 
 // Run 在受限环境里执行一段转换脚本，返回脚本的返回值（Go 结构）。
 //
-// globals 会被注入为脚本的全局变量；脚本通过 return 返回结果。
+// 用默认预算（Timeout）。需要等任务结果的接缝脚本请用 RunWith 给更大预算。
 func Run(script string, globals map[string]any) (any, error) {
+	return RunWith(script, globals, Timeout)
+}
+
+// RunWith 指定执行预算。
+//
+// 两种脚本的合理预算差很远：
+//   - 上行组装/格式转换：几百毫秒，跑久了就是死循环
+//   - 入站处理：可能 runJobWait 等任务跑完，要几秒到几十秒
+//
+// 用一个数去卡两种场景，不是把转换脚本放太宽，就是把等待脚本提前掐死。
+func RunWith(script string, globals map[string]any, timeout time.Duration) (any, error) {
 	if strings.TrimSpace(script) == "" {
 		return nil, errors.New("脚本为空")
 	}
@@ -121,7 +132,17 @@ func Run(script string, globals map[string]any) (any, error) {
 	// 连接级会话：握手/鉴权状态跨帧保留
 	pushSession(L)
 
-	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	// 进程级去重：平台重发同一条指令时不要执行两遍
+	L.SetGlobal("seen", L.NewFunction(func(L *lua.LState) int {
+		key := L.CheckString(1)
+		L.Push(lua.LBool(Seen(key)))
+		return 1
+	}))
+
+	if timeout <= 0 {
+		timeout = Timeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	L.SetContext(ctx)
 

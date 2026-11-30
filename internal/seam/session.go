@@ -188,3 +188,15 @@ func sessionNewIndex(L *lua.LState) int {
 	s.Set(key, fromLua(L.Get(3)))
 	return 0
 }
+
+// pushSessionObj 把指定会话挂到脚本全局（多通道时用来源通道的会话）。
+func pushSessionObj(L *lua.LState, s *Session) {
+	if s == nil {
+		L.SetGlobal("session", lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = s
+	L.SetMetatable(ud, sessionMetaTable(L))
+	L.SetGlobal("session", ud)
+}

@@ -39,6 +39,10 @@ func (s *BusRouter) Init(group *gin.RouterGroup) {
 
 	// 已注册的解析协议（裸 TCP 用）
 	v1.GET("/north/codecs", api.ApiGroupApp.NorthTopicApi.Codecs)
+	// 多平台：通道列表（每个平台一条）
+	v1.GET("/north/channels", api.ApiGroupApp.NorthChannelApi.List)
+	v1.POST("/north/channels", api.ApiGroupApp.NorthChannelApi.Save)
+	v1.DELETE("/north/channels/:id", api.ApiGroupApp.NorthChannelApi.Delete)
 	v1.GET("/north/topics", api.ApiGroupApp.NorthTopicApi.List)
 	v1.POST("/north/topics", api.ApiGroupApp.NorthTopicApi.Create)
 	v1.PUT("/north/topics/:id", api.ApiGroupApp.NorthTopicApi.Update)

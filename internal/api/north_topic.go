@@ -3,7 +3,6 @@ package api
 import (
 	"strconv"
 
-	"trcb/conf"
 	"trcb/global"
 	cfgsql "trcb/internal/adapter/store/config"
 	"trcb/internal/app/ingress"
@@ -36,6 +35,7 @@ func (a *NorthTopicApi) List(ctx *gin.Context) {
 		out = append(out, gin.H{
 			"id":        r.ID,
 			"direction": r.Direction,
+			"channel":   r.Channel,
 			"topic":     r.Topic,
 			"script":    r.Script,
 			"note":      r.Note,
@@ -46,6 +46,8 @@ func (a *NorthTopicApi) List(ctx *gin.Context) {
 }
 
 type northTopicReq struct {
+	// Channel 归属通道名；空表示对所有通道生效
+	Channel   string `json:"channel"`
 	Direction string `json:"direction"`
 	Topic     string `json:"topic"`
 	Script    string `json:"script"`
@@ -65,6 +67,7 @@ func toNorthTopic(req northTopicReq, id uint) (cfgsql.NorthTopic, error) {
 	}
 	return cfgsql.NorthTopic{
 		ID:        id,
+		Channel:   req.Channel,
 		Direction: req.Direction,
 		Topic:     req.Topic,
 		Script:    req.Script,
@@ -181,27 +184,11 @@ func (a *NorthTopicApi) Test(ctx *gin.Context) {
 }
 
 // reapplyNorth 规则变动后重建北向通道，让订阅与适配立即生效。
-func reapplyNorth(ctx *gin.Context) {
-	if global.ApplyNorthConfig == nil || global.GVA_CFGSTORE == nil {
+func reapplyNorth(_ *gin.Context) {
+	if global.ReloadNorthChannels == nil {
 		return
 	}
-	nc, err := global.GVA_CFGSTORE.NorthConfig()
-	if err != nil {
-		return
-	}
-	_ = global.ApplyNorthConfig(conf.North{
-		Type:         nc.Type,
-		TCPAddr:      nc.TCPAddr,
-		TCPCodec:     nc.TCPCodec,
-		CallBack:     nc.CallBack,
-		Broker:       nc.Broker,
-		Username:     nc.Username,
-		Password:     nc.Password,
-		ReportTopic:  nc.ReportTopic,
-		SendTopic:    nc.SendTopic,
-		ReceiveTopic: nc.ReceiveTopic,
-		ClientID:     nc.ClientID,
-	})
+	_ = global.ReloadNorthChannels()
 }
 
 type errInvalid string

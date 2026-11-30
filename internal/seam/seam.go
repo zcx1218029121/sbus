@@ -24,6 +24,16 @@ import (
 // Timeout 单段脚本的执行上限。转换不该做重活，超时直接判失败。
 const Timeout = 300 * time.Millisecond
 
+// Env 一次脚本调用的环境：发送目标与会话。
+//
+// 多通道时，同一条脚本由不同平台触发，回帧必须回到**来源通道**、
+// 会话也必须是那条连接的。所以这两样不能放全局。
+// Env 为零值时退回全局（单通道/上行组装的场景）。
+type Env struct {
+	Sender  Sender
+	Session *Session
+}
+
 // JobRunner 按任务名触发一次执行，返回执行标识。
 //
 // 由装配层注入（seam 不能反向依赖 app/jobs，否则循环）。
@@ -97,7 +107,7 @@ type Out struct {
 //
 // 用默认预算（Timeout）。需要等任务结果的接缝脚本请用 RunWith 给更大预算。
 func Run(script string, globals map[string]any) (any, error) {
-	return RunWith(script, globals, Timeout)
+	return run(script, globals, Timeout, Env{})
 }
 
 // RunWith 指定执行预算。
@@ -108,6 +118,15 @@ func Run(script string, globals map[string]any) (any, error) {
 //
 // 用一个数去卡两种场景，不是把转换脚本放太宽，就是把等待脚本提前掐死。
 func RunWith(script string, globals map[string]any, timeout time.Duration) (any, error) {
+	return run(script, globals, timeout, Env{})
+}
+
+// RunIn 指定环境执行。多通道的入站处理用它把回帧与会话绑定到来源通道。
+func RunIn(script string, globals map[string]any, timeout time.Duration, env Env) (any, error) {
+	return run(script, globals, timeout, env)
+}
+
+func run(script string, globals map[string]any, timeout time.Duration, env Env) (any, error) {
 	if strings.TrimSpace(script) == "" {
 		return nil, errors.New("脚本为空")
 	}
@@ -119,6 +138,11 @@ func RunWith(script string, globals map[string]any, timeout time.Duration) (any,
 		L.SetGlobal(k, toLua(L, v))
 	}
 
+	senderFn := sender
+	if env.Sender != nil {
+		senderFn = env.Sender
+	}
+
 	// 接缝脚本也能触发任务：协议帧 -> 一次可编排的控制
 	if jobRunner != nil {
 		L.SetGlobal("runJob", L.NewFunction(jobFunc))
@@ -126,11 +150,17 @@ func RunWith(script string, globals map[string]any, timeout time.Duration) (any,
 	if jobWaiter != nil {
 		L.SetGlobal("runJobWait", L.NewFunction(jobWaitFunc))
 	}
-	if sender != nil {
-		L.SetGlobal("send", L.NewFunction(sendFunc))
+	if senderFn != nil {
+		L.SetGlobal("send", L.NewFunction(func(L *lua.LState) int {
+			return sendWith(L, senderFn)
+		}))
 	}
 	// 连接级会话：握手/鉴权状态跨帧保留
-	pushSession(L)
+	if env.Session != nil {
+		pushSessionObj(L, env.Session)
+	} else {
+		pushSession(L)
+	}
 
 	// 进程级去重：平台重发同一条指令时不要执行两遍
 	L.SetGlobal("seen", L.NewFunction(func(L *lua.LState) int {
@@ -405,7 +435,9 @@ func jobWaitFunc(L *lua.LState) int {
 //	send("grid/reply", "RAW-0123")                        字符串按原样发，不套 JSON
 //
 // 失败返回 nil + 错误信息。
-func sendFunc(L *lua.LState) int {
+func sendFunc(L *lua.LState) int { return sendWith(L, sender) }
+
+func sendWith(L *lua.LState, snd Sender) int {
 	topic := ""
 	var data lua.LValue
 	if L.GetTop() >= 2 && L.Get(1).Type() == lua.LTString {
@@ -428,7 +460,7 @@ func sendFunc(L *lua.LState) int {
 		payload = mustJSON(fromLua(data))
 	}
 
-	if err := sender(topic, payload); err != nil {
+	if err := snd(topic, payload); err != nil {
 		L.Push(lua.LNil)
 		L.Push(lua.LString(err.Error()))
 		return 2

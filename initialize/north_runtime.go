@@ -1,0 +1,257 @@
+package initialize
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
+
+	"trcb/conf"
+	cfgsql "trcb/internal/adapter/store/config"
+	"trcb/internal/app/ingress"
+	"trcb/internal/app/uplink"
+	"trcb/internal/north"
+	"trcb/internal/seam"
+	"trcb/model"
+
+	"github.com/gin-gonic/gin"
+)
+
+// channelRuntime 一条北向通道的运行时。
+//
+// 每条通道自己有：传输、入站规则、出站规则、会话、发送入口。
+// 平台之间报文格式不同、会话状态也不同，必须隔离。
+type channelRuntime struct {
+	cfg cfgsql.NorthChannel
+
+	ing *ingress.Ingress
+	out *uplink.OutRules
+	ch  *north.Channel
+	gw  *north.Gateway
+	lnk north.Link
+
+	mu      sync.RWMutex
+	session *seam.Session
+
+	// cancels 本通道的入站 worker 取消函数
+	cancels []context.CancelFunc
+}
+
+// env 当前通道的脚本环境（发送目标 + 会话）。
+func (rt *channelRuntime) env() seam.Env {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	return seam.Env{Session: rt.session, Sender: rt.send}
+}
+
+// send 发到本通道。多通道时回帧必须回到来源通道。
+func (rt *channelRuntime) send(topic string, payload []byte) error {
+	if rt.ch == nil {
+		return errors.New("通道未就绪: " + rt.cfg.Name)
+	}
+	if topic != "" {
+		return rt.ch.PublishTo(topic, payload)
+	}
+	return rt.ch.Publish(payload)
+}
+
+func (rt *channelRuntime) setSession(s *seam.Session) {
+	rt.mu.Lock()
+	rt.session = s
+	rt.mu.Unlock()
+	rt.ing.SetEnv(rt.env())
+}
+
+func (rt *channelRuntime) close() {
+	for _, c := range rt.cancels {
+		c()
+	}
+	if rt.gw != nil {
+		_ = rt.gw.Close()
+	}
+	if rt.lnk != nil {
+		_ = rt.lnk.Close(context.Background())
+	}
+}
+
+// fanout 同时向所有启用的通道上报。
+//
+// 它实现 trcb.BranchChannel：上报/通知发到每条通道，命令仍进同一个引擎。
+type fanout struct {
+	recv chan *model.MainBranch
+
+	mu   sync.RWMutex
+	runs []*channelRuntime
+}
+
+func newFanout(recv chan *model.MainBranch) *fanout {
+	return &fanout{recv: recv}
+}
+
+func (f *fanout) set(runs []*channelRuntime) {
+	f.mu.Lock()
+	f.runs = runs
+	f.mu.Unlock()
+}
+
+func (f *fanout) snapshot() []*channelRuntime {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return append([]*channelRuntime(nil), f.runs...)
+}
+
+// Publish 上报数据：每条通道各发一份。
+func (f *fanout) Publish(res any) error {
+	raw, ok := res.([]byte)
+	if !ok {
+		b, err := json.Marshal(res)
+		if err != nil {
+			return err
+		}
+		raw = b
+	}
+	return f.broadcast("", raw)
+}
+
+// Notice 分支通知：同样发到每条通道。
+func (f *fanout) Notice(payload []byte) error { return f.broadcast("", payload) }
+
+// PublishTo 指定主题发到每条通道。
+func (f *fanout) PublishTo(topic string, payload []byte) error {
+	return f.broadcast(topic, payload)
+}
+
+func (f *fanout) broadcast(topic string, payload []byte) error {
+	var firstErr error
+	n := 0
+	for _, rt := range f.snapshot() {
+		if err := rt.send(topic, payload); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		n++
+	}
+	if n == 0 && firstErr == nil {
+		return errors.New("没有可用的上报通道")
+	}
+	return firstErr
+}
+
+func (f *fanout) ReciveChan() chan *model.MainBranch { return f.recv }
+
+// Mount HTTP 回调入口：平台把任务 POST 过来。
+//
+// 多通道下 HTTP 通道各自有回调地址，但任务只进一个引擎，
+// 所以这里直接解析标准报文交给引擎。
+func (f *fanout) Mount(ctx *gin.Context) {
+	var mb model.MainBranch
+	if err := ctx.BindJSON(&mb); err != nil {
+		ctx.JSON(400, gin.H{"code": 400, "msg": "请求体解析失败: " + err.Error()})
+		return
+	}
+	f.Exec(&mb)
+	ctx.JSON(200, gin.H{"code": 200, "msg": "操作成功"})
+}
+
+func (f *fanout) Exec(mb *model.MainBranch) {
+	if mb == nil {
+		return
+	}
+	select {
+	case f.recv <- mb:
+	default:
+		northLog.Warnf("命令队列已满，丢弃 seq=%s", mb.Seq)
+	}
+}
+
+// rulesFor 取生效于某条通道的规则（Channel 为空表示对所有通道生效）。
+func rulesFor(rows []cfgsql.NorthTopic, channel string, dir string) (in []ingress.Rule, out []uplink.OutRule) {
+	for _, r := range rows {
+		if r.Direction != dir {
+			continue
+		}
+		if r.Channel != "" && r.Channel != channel {
+			continue
+		}
+		if dir == cfgsql.TopicIn {
+			in = append(in, ingress.Rule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
+		} else {
+			out = append(out, uplink.OutRule{Topic: r.Topic, Script: r.Script, Enabled: r.Enabled})
+		}
+	}
+	return in, out
+}
+
+// buildChannel 构建一条通道的传输与适配，并接上入站 worker。
+func buildChannel(c cfgsql.NorthChannel, rows []cfgsql.NorthTopic, gid string, fan *fanout) (*channelRuntime, error) {
+	rt := &channelRuntime{cfg: c}
+
+	inRules, _ := rulesFor(rows, c.Name, cfgsql.TopicIn)
+	_, outRules := rulesFor(rows, c.Name, cfgsql.TopicOut)
+	rt.out = uplink.NewOutRules(outRules)
+
+	ing := ingress.NewWithGid(inRules, gid)
+	ing.SetEnv(rt.env())
+	rt.ing = ing
+
+	// 入站 worker：脚本可能等待任务结果，不能堵链路读循环
+	rt.ch = north.NewChannel(c.ReportTopic, c.ReportTopic, nil, rt.out)
+	handle := func(topic string, payload []byte) {
+		ing.SetEnv(rt.env())
+		mb, ok, err := ing.Accept(topic, payload)
+		if err != nil {
+			northLog.Errorf("[%s] 报文适配失败 topic=%s: %v（原文前 200 字节: %.200s）", c.Name, topic, err, payload)
+			return
+		}
+		if !ok {
+			northLog.Debugf("[%s] 报文未生成任务 topic=%s", c.Name, topic)
+			return
+		}
+		fan.Exec(mb)
+	}
+
+	var link north.Link
+	switch strings.ToLower(strings.TrimSpace(c.Type)) {
+	case "tcp":
+		deliver, cancel := startInboundWorker(handle)
+		rt.cancels = append(rt.cancels, cancel)
+		tl, err := north.NewTCPLink(c.TCPAddr, c.ReceiveTopic, c.TCPCodec, deliver)
+		if err != nil {
+			return nil, err
+		}
+		tl.OnConnect = func(remote string) {
+			rt.setSession(seam.NewSession(c.Name+"/"+remote, remote))
+			northLog.Infof("[%s] TCP 已连接 %s", c.Name, remote)
+		}
+		tl.OnDisconnect = func() {
+			rt.setSession(nil)
+			northLog.Infof("[%s] TCP 已断开", c.Name)
+		}
+		link = tl
+	case "mqtt":
+		deliver, cancel := startInboundWorker(handle)
+		rt.cancels = append(rt.cancels, cancel)
+		link = north.NewMQTTLink(conf.Mqtt{
+			Broker: c.Broker, Username: c.Username, Password: c.Password,
+			ReportTopic: c.ReportTopic, SendTopic: c.SendTopic,
+			ReceiveTopic: c.ReceiveTopic, Client: c.ClientID,
+		}, ing.Topics(), deliver)
+		rt.setSession(seam.NewSession(c.Name, "mqtt"))
+	default:
+		link = north.NewHTTPLink(c.CallBack)
+		rt.setSession(seam.NewSession(c.Name, "http"))
+	}
+	rt.lnk = link
+
+	rt.ch = north.NewChannel(c.ReportTopic, c.ReportTopic, fan.recv, rt.out)
+	gw := north.NewGateway(link, 512)
+	rt.ch.SetGateway(gw)
+	if err := gw.Start(context.Background()); err != nil {
+		return nil, err
+	}
+	rt.gw = gw
+	return rt, nil
+}

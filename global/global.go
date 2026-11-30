@@ -109,3 +109,6 @@ var ApplyNorthConfig func(cfg conf.North) error
 
 // ApplyReportConfig 由装配层注入：保存上报配置后立即生效。
 var ApplyReportConfig func(s uplink.Settings) error
+
+// ReloadNorthChannels 由装配层注入：通道/规则改动后重建北向连接。
+var ReloadNorthChannels func() error

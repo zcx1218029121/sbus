@@ -173,6 +173,11 @@ type NorthTopic struct {
 	ID uint `gorm:"primaryKey"`
 	// Direction in / out
 	Direction string `gorm:"size:8;index"`
+	// Channel 规则归属的通道名。空表示对所有通道生效。
+	//
+	// 平台之间报文格式往往不同，所以规则要能按通道分开；
+	// 只接一个平台时留空即可。
+	Channel string `gorm:"size:64;index"`
 	// Topic 主题；out 方向留空表示"所有出站消息都用这条规则"
 	Topic string `gorm:"size:255"`
 	// Script Lua 转换脚本
@@ -201,3 +206,32 @@ type ReportConfig struct {
 }
 
 func (ReportConfig) TableName() string { return "cfg_report" }
+
+// NorthChannel 一个北向上报通道（一个平台）。
+//
+// 同时上报多个平台时，每个平台一条记录：各自的传输、地址、主题、
+// 以及各自的入站规则（NorthTopic.Channel 指向它）。
+type NorthChannel struct {
+	ID uint `gorm:"primaryKey"`
+	// Name 通道名，规则与日志里用它标识
+	Name string `gorm:"size:64;uniqueIndex"`
+	// Enabled 是否启用
+	Enabled bool
+
+	Type     string
+	TCPAddr  string
+	TCPCodec string
+	CallBack string
+
+	Broker       string
+	Username     string
+	Password     string
+	ReportTopic  string
+	SendTopic    string
+	ReceiveTopic string
+	ClientID     string
+
+	UpdatedAt time.Time
+}
+
+func (NorthChannel) TableName() string { return "cfg_north_channel" }

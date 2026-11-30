@@ -44,6 +44,8 @@ type Ingress struct {
 	gid string
 	// Timeout 单条报文的处理预算。入站可能等任务跑完，比转换脚本宽。
 	Timeout time.Duration
+	// env 这次通道的发送目标与会话（多通道时按通道绑定）
+	env seam.Env
 }
 
 // New 由规则构建。
@@ -53,6 +55,9 @@ func New(rules []Rule) *Ingress { return &Ingress{rules: rules} }
 func NewWithGid(rules []Rule, gid string) *Ingress {
 	return &Ingress{rules: rules, gid: gid, Timeout: InboundTimeout}
 }
+
+// SetEnv 绑定这条通道的发送目标与会话。
+func (i *Ingress) SetEnv(env seam.Env) { i.env = env }
 
 // Topics 需要订阅的全部主题。
 func (i *Ingress) Topics() []string {
@@ -86,12 +91,12 @@ func (i *Ingress) Accept(topic string, payload []byte) (*model.MainBranch, bool,
 		return nil, false, fmt.Errorf("没有匹配 %q 的入站规则", topic)
 	}
 
-	v, err := seam.RunWith(rule.Script, map[string]any{
+	v, err := seam.RunIn(rule.Script, map[string]any{
 		"topic": topic,
 		"msg":   seam.Decode(payload),
 		"raw":   string(payload),
 		"gid":   i.gid,
-	}, i.timeout())
+	}, i.timeout(), i.env)
 	if err != nil {
 		return nil, false, fmt.Errorf("入站适配脚本出错: %w", err)
 	}

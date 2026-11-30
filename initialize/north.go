@@ -3,7 +3,6 @@ package initialize
 import (
 	"context"
 	"errors"
-	"strings"
 	"trcb"
 
 	"trcb/conf"
@@ -14,27 +13,32 @@ import (
 	"trcb/internal/north"
 	"trcb/internal/seam"
 	"trcb/logger"
+	"trcb/model"
 )
 
 var northLog = logger.WithField("North🧭", "装配")
 
 // northSwitch 北向通道的稳定门面：引擎持有它的接收通道，
 // 配置变更时只替换内部的通道实现。
-var northSwitch *north.Switchable
+var northFan *fanout
+
+// northCancel 上一次装配的入站 worker 取消函数
+var northCancels []context.CancelFunc
 
 // BranchChannel 创建北向通道门面并应用配置。
 //
 // 配置以数据库为准；库里没有时用 config.toml 播种一次。
 func BranchChannel() {
-	northSwitch = north.NewSwitchable(32)
-	global.BranchChannel = northSwitch
+	global.ReloadNorthChannels = ReloadNorthChannels
+	northFan = newFanout(make(chan *model.MainBranch, 8))
 
-	// 供接口层调用：改完配置即时生效
-	global.ApplyNorthConfig = ApplyNorthConfig
-
-	cfg := loadNorthConfig()
-	if err := ApplyNorthConfig(cfg); err != nil {
-		northLog.Errorf("北向连接层未启动: %v", err)
+	channels, err := loadChannels()
+	if err != nil {
+		northLog.Errorf("读取北向通道失败: %v", err)
+		return
+	}
+	if err := ApplyNorthChannels(channels); err != nil {
+		northLog.Errorf("北向通道装配失败: %v", err)
 	}
 }
 
@@ -115,97 +119,96 @@ func saveNorthConfig(cfg conf.North) error {
 }
 
 // ApplyNorthConfig 应用北向配置：关闭旧连接，按新配置重建。
+// ApplyNorthConfig 更新默认通道（保留旧的单通道接口）。
 func ApplyNorthConfig(cfg conf.North) error {
 	if err := north.ValidateConfig(cfg); err != nil {
 		return err
 	}
-	if northSwitch == nil {
-		return errors.New("北向通道未初始化")
+	if global.GVA_CFGSTORE == nil {
+		return errors.New("配置库不可用")
 	}
 
-	// 先拆旧的
-	if old := global.GetNorth(); old != nil {
-		_ = old.Close()
-		global.SetNorth(nil)
-	}
-
-	typ := strings.ToLower(strings.TrimSpace(cfg.Type))
-	if typ == "" {
-		typ = "http"
-	}
-
-	// 主题适配规则：新平台只需在页面加一条规则，不用改代码
-	ing, outAd, subs := loadTopics(cfg.ReceiveTopic)
-
-	// 入站处理放到独立 worker，串行执行。
-	//
-	// 为什么不直接在链路的读回调里处理：适配脚本可能调用 runJobWait 等
-	// 执行结果（请求/应答型协议要拿到结果才能回帧），阻塞在那里会把
-	// 整条连接的读循环卡住。串行 worker 保证帧顺序，又不堵读循环。
-	handleInbound := func(topic string, payload []byte) {
-		if ing == nil {
-			return
-		}
-		mb, ok, err := ing.Accept(topic, payload)
-		if err != nil {
-			northLog.Errorf("北向报文适配失败 topic=%s: %v（原文前 200 字节: %.200s）", topic, err, payload)
-			return
-		}
-		if !ok {
-			// 脚本可以自行处理（例如 runJob 触发一段控制），不生成任务
-			northLog.Debugf("北向报文未生成任务 topic=%s", topic)
-			return
-		}
-		northSwitch.Exec(mb)
-	}
-
-	onInbound := startInboundWorker(handleInbound)
-
-	ch := north.NewChannel(cfg.SendTopic, cfg.ReportTopic, northSwitch.Recv(), outAd)
-
-	var link north.Link
-	switch typ {
-	case "tcp":
-		// 裸 TCP：只负责连接，分帧与解析挂在 codec 上。
-		// ReceiveTopic 在这里当"逻辑通道名"用，入站规则按它匹配。
-		tcpLink, err := north.NewTCPLink(cfg.TCPAddr, cfg.ReceiveTopic, cfg.TCPCodec, onInbound)
-		if err != nil {
-			return err
-		}
-		// 会话跟着连接走：新连接全新会话，断开即丢弃（不留鉴权残留）
-		tcpLink.OnConnect = func(remote string) {
-			seam.OpenSession(cfg.TCPAddr, remote)
-			northLog.Infof("北向 TCP 已连接 %s → %s，会话已重建", remote, cfg.TCPAddr)
-		}
-		tcpLink.OnDisconnect = func() {
-			seam.CloseSession()
-			northLog.Infof("北向 TCP 已断开，会话已清除")
-		}
-		link = tcpLink
-	case "mqtt":
-		link = north.NewMQTTLink(conf.Mqtt{
-			Broker:       cfg.Broker,
-			Username:     cfg.Username,
-			Password:     cfg.Password,
-			ReportTopic:  cfg.ReportTopic,
-			SendTopic:    cfg.SendTopic,
-			ReceiveTopic: cfg.ReceiveTopic,
-			Client:       cfg.ClientID,
-		}, subs, onInbound)
-	default:
-		link = north.NewHTTPLink(cfg.CallBack)
-	}
-
-	gw := north.NewGateway(link, 512)
-	ch.SetGateway(gw)
-	if err := gw.Start(context.Background()); err != nil {
+	channels, err := loadChannels()
+	if err != nil {
 		return err
 	}
 
-	northSwitch.Set(ch)
-	global.SetNorth(gw)
+	c := channelFromConf("default", cfg)
+	if err := mergeIntoStore(c); err != nil {
+		return err
+	}
+	for i := range channels {
+		if channels[i].Name == "default" {
+			channels[i] = c
+		}
+	}
+	// 库里可能还没有 default 通道
+	found := false
+	for _, x := range channels {
+		if x.Name == "default" {
+			found = true
+		}
+	}
+	if !found {
+		channels = append(channels, c)
+	}
+
+	return ApplyNorthChannels(channels)
+}
+
+// ApplyNorthChannels 按通道列表重建全部北向连接。
+func ApplyNorthChannels(channels []cfgsql.NorthChannel) error {
+	if northFan == nil {
+		return errors.New("北向未初始化")
+	}
+
+	rows, err := allRules()
+	if err != nil {
+		return err
+	}
+
+	gid := ""
+	if global.GVA_CONFIG != nil {
+		gid = global.GVA_CONFIG.Local.Number
+	}
+
+	// 先拆旧的
+	for _, cancel := range northCancels {
+		cancel()
+	}
+	northCancels = nil
+	for _, rt := range northFan.snapshot() {
+		rt.close()
+	}
+	northFan.set(nil)
+
+	var runs []*channelRuntime
+	for _, c := range channels {
+		if !c.Enabled {
+			continue
+		}
+		// 配置不完整的通道跳过并明确报出来，不要带病启动
+		if err := north.ValidateConfig(channelConf(c)); err != nil {
+			northLog.Errorf("通道 %s 配置无效，已跳过: %v", c.Name, err)
+			continue
+		}
+		rt, err := buildChannel(c, rows, gid, northFan)
+		if err != nil {
+			northLog.Errorf("通道 %s 装配失败: %v", c.Name, err)
+			continue
+		}
+		runs = append(runs, rt)
+		northFan.set(append(northFan.snapshot(), rt))
+		northLog.Infof("北向通道已就绪：%s 传输=%s", c.Name, c.Type)
+	}
+
+	global.SetNorth(nil)
+	global.BranchChannel = northFan
 	initSendHook()
-	northLog.Infof("北向连接层已就绪：传输=%s", typ)
+
+	if len(runs) == 0 {
+		northLog.Warnf("没有启用的北向通道，上报将无处可去")
+	}
 	return nil
 }
 
@@ -298,12 +301,9 @@ type inboundMsg struct {
 var inboundCancel context.CancelFunc
 
 // startInboundWorker 启动串行入站 worker，返回给链路用的投递函数。
-func startInboundWorker(handle func(topic string, payload []byte)) func(topic string, payload []byte) {
-	if inboundCancel != nil {
-		inboundCancel()
-	}
+func startInboundWorker(handle func(topic string, payload []byte)) (func(topic string, payload []byte), context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
-	inboundCancel = cancel
+	northCancels = append(northCancels, cancel)
 
 	queue := make(chan inboundMsg, 256)
 	go func() {
@@ -317,7 +317,7 @@ func startInboundWorker(handle func(topic string, payload []byte)) func(topic st
 		}
 	}()
 
-	return func(topic string, payload []byte) {
+	deliver := func(topic string, payload []byte) {
 		select {
 		case <-ctx.Done():
 		case queue <- inboundMsg{topic: topic, payload: payload}:
@@ -325,6 +325,7 @@ func startInboundWorker(handle func(topic string, payload []byte)) func(topic st
 			northLog.Warnf("入站队列已满，丢弃报文 topic=%s", topic)
 		}
 	}
+	return deliver, cancel
 }
 
 // initSendHook 给接缝装发送能力。
@@ -346,4 +347,86 @@ func initSendHook() {
 		}
 		return ch.Publish(payload)
 	})
+}
+
+// ---- 通道装载与持久化 ----
+
+// loadChannels 读取通道列表；库里为空时从旧的单通道配置播种一条 default。
+func loadChannels() ([]cfgsql.NorthChannel, error) {
+	if global.GVA_CFGSTORE == nil {
+		return []cfgsql.NorthChannel{channelFromConf("default", northFromTOML())}, nil
+	}
+
+	rows, err := global.GVA_CFGSTORE.NorthChannels()
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > 0 {
+		return rows, nil
+	}
+
+	// 迁移：把旧的单通道配置变成 default 通道
+	seed := channelFromConf("default", loadNorthConfig())
+	seed.Enabled = true
+	saved, err := global.GVA_CFGSTORE.SaveNorthChannel(seed)
+	if err != nil {
+		return nil, err
+	}
+	northLog.Infof("北向通道已从旧配置播种：default")
+	return []cfgsql.NorthChannel{saved}, nil
+}
+
+// channelFromConf 把单通道配置转成通道记录。
+func channelFromConf(name string, c conf.North) cfgsql.NorthChannel {
+	return cfgsql.NorthChannel{
+		Name:         name,
+		Enabled:      true,
+		Type:         c.Type,
+		TCPAddr:      c.TCPAddr,
+		TCPCodec:     c.TCPCodec,
+		CallBack:     c.CallBack,
+		Broker:       c.Broker,
+		Username:     c.Username,
+		Password:     c.Password,
+		ReportTopic:  c.ReportTopic,
+		SendTopic:    c.SendTopic,
+		ReceiveTopic: c.ReceiveTopic,
+		ClientID:     c.ClientID,
+	}
+}
+
+// mergeIntoStore 写入通道（同名覆盖）。
+func mergeIntoStore(c cfgsql.NorthChannel) error {
+	if global.GVA_CFGSTORE == nil {
+		return errors.New("配置库不可用")
+	}
+	_, err := global.GVA_CFGSTORE.SaveNorthChannel(c)
+	return err
+}
+
+// allRules 全部规则。通道装配时按 Channel 字段过滤。
+func allRules() ([]cfgsql.NorthTopic, error) {
+	if global.GVA_CFGSTORE == nil {
+		return nil, nil
+	}
+	return global.GVA_CFGSTORE.NorthTopics()
+}
+
+// ReloadNorthChannels 重新读取通道并重建（供接口层调用）。
+func ReloadNorthChannels() error {
+	channels, err := loadChannels()
+	if err != nil {
+		return err
+	}
+	return ApplyNorthChannels(channels)
+}
+
+// channelConf 通道记录 → 校验用的单通道配置。
+func channelConf(c cfgsql.NorthChannel) conf.North {
+	return conf.North{
+		Type: c.Type, TCPAddr: c.TCPAddr, TCPCodec: c.TCPCodec, CallBack: c.CallBack,
+		Broker: c.Broker, Username: c.Username, Password: c.Password,
+		ReportTopic: c.ReportTopic, SendTopic: c.SendTopic,
+		ReceiveTopic: c.ReceiveTopic, ClientID: c.ClientID,
+	}
 }

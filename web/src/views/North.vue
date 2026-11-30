@@ -130,6 +130,7 @@ function blankChannel(name) {
     receiveTopic: '',
     clientId: '',
     reportScript: '',
+    reportIntervalSec: 0,
   }
 }
 
@@ -154,6 +155,7 @@ function openChannelEdit(row) {
     receiveTopic: row.receiveTopic || '',
     clientId: row.clientId || '',
     reportScript: row.reportScript || '',
+    reportIntervalSec: row.reportIntervalSec || 0,
     password: '', // 留空表示不改
   })
   dialogVisible.value = true
@@ -219,6 +221,7 @@ async function toggleChannel(row, enabled) {
       receiveTopic: row.receiveTopic,
       clientId: row.clientId,
       reportScript: row.reportScript,
+      reportIntervalSec: row.reportIntervalSec,
     })
     ElMessage.success(enabled ? `通道 ${row.name} 已启用` : `通道 ${row.name} 已停用`)
     await loadChannels()
@@ -857,6 +860,13 @@ onBeforeUnmount(() => {
               </el-tag>
             </div>
           </div>
+        </el-form-item>
+
+        <el-form-item label="上报间隔">
+          <el-input-number v-model="channelForm.reportIntervalSec" :min="0" :step="5" controls-position="right" style="width: 160px" />
+          <span class="hint" style="margin-left: 8px">
+            秒；0 表示不自动上报（只响应主站召唤）。会生成一个「上报·通道名」任务
+          </span>
         </el-form-item>
 
         <el-form-item label="上报脚本">

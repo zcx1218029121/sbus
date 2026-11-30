@@ -31,6 +31,8 @@ type MainBranch struct {
 	Retry  uint
 	// 最大重试次数
 	MaxRetry uint
+	// Silent 静默：不向平台发通知（系统内部任务）
+	Silent bool `json:"silent"`
 	//时间量状态下 是否在执行该任务  0 默认 1执行
 	Mod int
 	// NextTryTs 下次可重试的时间戳（毫秒）。失败退避用；0 表示立即可执行。

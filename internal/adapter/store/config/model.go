@@ -236,6 +236,11 @@ type NorthChannel struct {
 	// 每个平台要的报文形状不同，所以组装归通道：一条通道 + 一段脚本
 	// 就是对接一个平台的完整"应用"。留空则用全局脚本（旧行为）。
 	ReportScript string `gorm:"type:text"`
+	// ReportIntervalSec 本通道的自动上报间隔（秒）。
+	//
+	// 上报是"这条通道自己的定时捞取脚本"：间隔 + 脚本 = 这个 app 的上报行为。
+	// 0 表示不自动上报（只响应主站召唤，如 IEC104 装置侧）。
+	ReportIntervalSec uint
 
 	UpdatedAt time.Time
 }

@@ -352,3 +352,51 @@ func (f *fanout) report(models []*trcb.Model,
 	}
 	return firstErr
 }
+
+// reportOne 只向一条通道上报（这条通道自己的定时任务调用）。
+//
+// 这是"app 的上报"：通道带脚本就用它的脚本从原始采集值捞报文，
+// 没带就用全局组装策略。无论哪种，都只发给这一条通道。
+func (f *fanout) reportOne(name string, globalAssemble func([]*trcb.Model) ([]uplink.Out, error)) error {
+	var rt *channelRuntime
+	for _, r := range f.snapshot() {
+		if r.cfg.Name == name {
+			rt = r
+			break
+		}
+	}
+	if rt == nil {
+		return fmt.Errorf("通道 %q 不存在或未启用", name)
+	}
+
+	gid := ""
+	if global.GVA_CONFIG != nil {
+		gid = global.GVA_CONFIG.Local.Number
+	}
+
+	var msgs []uplink.Out
+	var err error
+	if rt.cfg.ReportScript != "" {
+		msgs, err = uplink.Assemble(rt.cfg.ReportScript, f.models(), gid)
+	} else if globalAssemble != nil {
+		msgs, err = globalAssemble(f.models())
+	}
+	if err != nil {
+		return err
+	}
+
+	for _, m := range msgs {
+		if err := rt.send(m.Topic, m.Payload); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// models 当前采集快照。
+func (f *fanout) models() []*trcb.Model {
+	if global.GVA_STORE == nil {
+		return nil
+	}
+	return global.GVA_STORE.All()
+}

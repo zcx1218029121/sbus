@@ -168,6 +168,8 @@ var exports = map[string]lua.LGFunction{
 	"runJob": runJob,
 	// 立即上报：all 全量 / changed 变化
 	"report": report,
+	// 向指定通道上报（该通道的定时任务用）
+	"reportApp": reportApp,
 	//执行时间量任务时修改状态时使用
 	"getBachAll":   getBachAll,
 	"setBachBySeq": setBachBySeq,
@@ -856,6 +858,22 @@ func report(L *lua.LState) int {
 	}
 
 	if err := host().Report(mode, models); err != nil {
+		L.Push(lua.LNil)
+		L.Push(lua.LString(err.Error()))
+		return 2
+	}
+	L.Push(lua.LTrue)
+	return 1
+}
+
+// reportApp 向指定通道上报一次。
+//
+//	ctx.reportApp("platform")
+//
+// 每条通道的定时任务就是一步这个：间隔 + 通道的捞取脚本 = 该 app 的上报行为。
+func reportApp(L *lua.LState) int {
+	name := L.CheckString(1)
+	if err := host().ReportApp(name); err != nil {
 		L.Push(lua.LNil)
 		L.Push(lua.LString(err.Error()))
 		return 2

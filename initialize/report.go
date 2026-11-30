@@ -72,7 +72,7 @@ func ApplyReportConfig(s uplink.Settings) error {
 	if global.GVA_REPORTCFG != nil {
 		global.GVA_REPORTCFG.Set(s)
 	}
-	// 节奏的实际执行者是两个内置任务，改配置要同步过去
-	syncReportJobs(s.FullIntervalSec, s.ChangeIntervalSec)
+	// 上报节奏不再是全局概念：每条通道在自己的配置里定间隔与脚本。
+	// 这里只保留全局脚本（作为没配脚本的通道的默认组装策略）。
 	return nil
 }

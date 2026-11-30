@@ -121,3 +121,8 @@ var NorthChannelStats func(name string) (map[string]any, bool)
 // mode: all 全量 / changed 变化；models 仅 all 模式使用，空表示全部。
 // 定时上报不再由 app 层硬编码循环，而是任务调用这个能力。
 var UplinkReport func(mode string, models []string) error
+
+// UplinkReportApp 由装配层注入：只向指定通道上报一次。
+//
+// 每条通道有自己的定时任务（定时捞取脚本），任务步骤调用它。
+var UplinkReportApp func(name string) error

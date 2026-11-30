@@ -126,6 +126,14 @@ var activeRuns func() []*model.MainBranch
 // BindActiveRuns 绑定在途任务来源，取代对 global.GVA_BACH 的依赖。
 func BindActiveRuns(f func() []*model.MainBranch) { activeRuns = f }
 
+// ReportApp 向指定通道上报一次。
+func (Legacy) ReportApp(name string) error {
+	if global.UplinkReportApp == nil {
+		return errors.New("host: 上报未初始化")
+	}
+	return global.UplinkReportApp(name)
+}
+
 // Report 立即执行一次上报。
 //
 // 定时上报现在是任务（见 app/jobs），任务步骤调用它；

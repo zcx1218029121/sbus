@@ -21,9 +21,6 @@ func Jobs() {
 	global.GVA_JOBSTORE = store
 	global.GVA_JOBSCHED = jobs.NewScheduler(store, global.GVA_Branchdb, 0)
 
-	// 定时上报做成任务，不再由 app 层跑循环
-	ensureReportJobs()
-
 	// 接缝脚本可以按名字触发任务：协议帧 -> 一次可编排的控制
 	seam.SetJobRunner(func(name string, params map[string]any) (string, error) {
 		return global.GVA_JOBSCHED.TriggerByName(name, params)

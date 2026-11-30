@@ -28,13 +28,14 @@ type runCall struct {
 }
 
 type fakeHost struct {
-	jobs      []runCall
-	reports   []reportCall
-	luaPath   string
-	deviceID  string
-	models    map[string]*trcb.Model
-	params    map[string]*model.Param
-	published []string
+	jobs       []runCall
+	reports    []reportCall
+	appReports []string
+	luaPath    string
+	deviceID   string
+	models     map[string]*trcb.Model
+	params     map[string]*model.Param
+	published  []string
 }
 
 func newFakeHost(t *testing.T) *fakeHost {
@@ -97,6 +98,12 @@ func (h *fakeHost) Param(key string) (*model.Param, error) {
 func (h *fakeHost) InsertParam(p *model.Param) error { h.params[p.Key] = p; return nil }
 func (h *fakeHost) SaveParam(p *model.Param) error   { h.params[p.Key] = p; return nil }
 func (h *fakeHost) DeleteParam(key string) error     { delete(h.params, key); return nil }
+
+// ReportApp 记录按通道上报。
+func (h *fakeHost) ReportApp(name string) error {
+	h.appReports = append(h.appReports, name)
+	return nil
+}
 
 // Report 记录脚本触发的上报。
 func (h *fakeHost) Report(mode string, models []string) error {

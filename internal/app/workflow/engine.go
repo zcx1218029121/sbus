@@ -572,6 +572,11 @@ func (e *Engine) notice(run *model.MainBranch) {
 	if e.ch == nil {
 		return
 	}
+	// 系统内部任务（如通道定时上报）不产生平台通知，
+	// 否则每次上报的"任务完成"都会广播到所有平台。
+	if run.Silent {
+		return
+	}
 
 	var fresh model.MainBranch
 	if err := e.db.Preload("Branch").First(&fresh, run.ID).Error; err != nil {

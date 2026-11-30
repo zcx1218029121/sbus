@@ -37,6 +37,11 @@ type Job struct {
 	MaxRetry uint
 	// Params 任务级入参（JSON 字符串）
 	Params string
+	// Silent 静默执行：不向平台发分支通知。
+	//
+	// 系统内部任务（比如通道的定时上报）用它——上报动作本身不需要
+	// 再产生一条"任务完成"通知广播到所有平台。
+	Silent bool `json:"silent"`
 	// Enabled 是否启用调度
 	Enabled bool
 	// LastRunAt 上次触发时间（Unix 秒）

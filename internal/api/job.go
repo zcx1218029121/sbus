@@ -28,6 +28,7 @@ type JobReq struct {
 	Cron        string          `json:"cron"`
 	MaxRetry    uint            `json:"maxRetry"`
 	Params      string          `json:"params"`
+	Silent      bool            `json:"silent"`
 	Enabled     bool            `json:"enabled"`
 }
 
@@ -57,6 +58,7 @@ func toJob(req JobReq) (*model.Job, error) {
 		Cron:        req.Cron,
 		MaxRetry:    req.MaxRetry,
 		Params:      req.Params,
+		Silent:      req.Silent,
 		Enabled:     req.Enabled,
 	}, nil
 }
@@ -80,6 +82,7 @@ func jobView(j model.Job) gin.H {
 		"cron":        j.Cron,
 		"maxRetry":    j.MaxRetry,
 		"params":      j.Params,
+		"silent":      j.Silent,
 		"enabled":     j.Enabled,
 		"lastRunAt":   j.LastRunAt,
 		"nextRunAt":   j.NextRunAt,

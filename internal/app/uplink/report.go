@@ -1,6 +1,7 @@
 package uplink
 
 import (
+	"context"
 	"strconv"
 	"sync"
 
@@ -99,4 +100,28 @@ func (p *Pipeline) pick(ids []string) []*trcb.Model {
 		}
 	}
 	return out
+}
+
+// ReportWith 用指定脚本组装并投递一次。
+//
+// 通道自己的定时上报用它：脚本从原始采集值"捞"出报文，只发这条通道。
+// 脚本为空时用全局组装策略。
+func (p *Pipeline) ReportWith(script string) error {
+	if script == "" {
+		return p.send(nil, p.pick(nil))
+	}
+	gid := p.opt.Gid
+	msgs, err := Assemble(script, p.pick(nil), gid)
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	for _, m := range msgs {
+		for _, sink := range p.route(ctx, m) {
+			if err := sink.Send(ctx, m.Topic, m.Payload); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

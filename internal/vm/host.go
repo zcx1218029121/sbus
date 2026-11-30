@@ -56,6 +56,8 @@ type Host interface {
 	DeleteParam(key string) error
 
 	// ---- 编排运行时 ----
+	// ReportApp 向指定通道上报一次（该通道的定时任务调用）。
+	ReportApp(name string) error
 	// Report 立即执行一次上报。mode: all 全量 / changed 变化。
 	Report(mode string, models []string) error
 	// RunJob 按任务名触发一次执行，params 为对象入参（会合并进任务参数）。

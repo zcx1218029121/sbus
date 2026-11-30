@@ -116,12 +116,19 @@ func newUplink() *uplink.Pipeline {
 		})
 	}
 
-	// 上报能力交给脚本/任务：定时上报由任务驱动，变化上报是一个函数调用
+	// 上报能力交给脚本：每条通道的定时任务调 reportApp(通道名)，
+	// 全局 report() 仍保留给"一次性手动上报"的场景。
 	global.UplinkReport = func(mode string, models []string) error {
 		if mode == uplink.ModeChanged {
 			return p.ReportChanged()
 		}
 		return p.ReportAll(models)
+	}
+	if northFan != nil {
+		fan := northFan
+		global.UplinkReportApp = func(name string) error {
+			return fan.reportOne(name, p.Assemble)
+		}
 	}
 
 	return p

@@ -100,6 +100,7 @@ func (s *Scheduler) Launch(job *model.Job, now time.Time) (string, error) {
 		Seq:      seq,
 		MaxRetry: job.MaxRetry,
 		Params:   job.Params,
+		Silent:   job.Silent,
 	}
 	for i, st := range steps {
 		mb.Branch = append(mb.Branch, &model.ForkBranch{

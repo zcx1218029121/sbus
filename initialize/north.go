@@ -178,6 +178,9 @@ func ApplyNorthChannels(channels []cfgsql.NorthChannel) error {
 		gid = global.GVA_CONFIG.Local.Number
 	}
 
+	// 通道列表里没有的（被删掉的），把它遗留的上报任务停掉
+	stopMissingChannelJobs(channels)
+
 	// 先拆旧的
 	for _, cancel := range northCancels {
 		cancel()
@@ -205,6 +208,8 @@ func ApplyNorthChannels(channels []cfgsql.NorthChannel) error {
 		}
 		runs = append(runs, rt)
 		northFan.set(append(northFan.snapshot(), rt))
+		// 每条通道有自己的定时捞取任务
+		ensureChannelJob(c)
 		northLog.Infof("北向通道已就绪：%s 传输=%s", c.Name, c.Type)
 	}
 
